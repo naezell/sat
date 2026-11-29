@@ -14,11 +14,12 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `
 
 ## Study workflow
 
-- **Learn** covers linear systems, quadratic roots, and translating word problems into equations. Each lesson has an example, three guided questions, and four separately reserved skill checks. Guided work starts the review cycle. The next check comes due after two days, and the second comes due five days after the first successful check.
+- **Learn** covers linear systems, quadratic roots, and translating word problems into equations. Eight more lessons cover inequalities, equivalent expressions, nonlinear functions, percentage changes, mean and totals, right-triangle trig, sentence boundaries, and choosing evidence. Each of the 11 lessons has an example, three guided questions, and four separately reserved skill checks. Guided work starts the review cycle. The next check comes due after two days, and the second comes due five days after the first successful check.
 - **Desmos practice** includes three interactive graphs for intersections, roots, and an unknown slope. Each has instructions for reproducing it in the SAT calculator.
-- **Practice** has a 12-question Math diagnostic, a 22-question timed Math module, and a 9-question Reading and Writing set. Original mock questions are reserved for the full-length session.
+- **Practice** has a 12-question Math diagnostic, a 22-question timed Math module, and a 9-question Reading and Writing set. The 10-question pacing sprint rehearses flagging and returning during a 16-minute timer. Original mock questions are reserved for the full-length session.
 - **Mistake log** tracks a first wrong step, a prevention cue, confidence, and timing. Two recent misses or guesses on distinct questions in a skill start a review cycle outside guided practice. Guesses and guided answers do not fulfill delayed checks.
-- **Progress** stores baseline and official scores, completed mock reports, and exportable local records. Enter a total even if section scores are unavailable.
+- **Today** includes a rolling seven-day plan based on recent practice and due reviews. Choose three, four, or five sessions and an optional test date.
+- **Progress** stores baseline and official scores, completed practice reports, and exportable local records. New timed reports show time spent on each question while it was selected in the practice view. Enter a total even if section scores are unavailable.
 
 ## Full-length original rehearsal
 

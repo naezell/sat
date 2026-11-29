@@ -1,0 +1,98 @@
+import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
+
+export const defaults = { testDate: '', sessions: 4 };
+const cadence = { 3: [0, 2, 5], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 6] };
+
+const strong = entry => entry.outcome === 'correct' && entry.confidence !== 'low';
+const fragile = entry => ['miss', 'guess', 'help'].includes(entry.outcome) ||
+  (entry.outcome === 'correct' && entry.confidence === 'low');
+
+export function skillEvidence(attempts) {
+  const counts = new Map();
+  for (const entry of attemptFreshness(attempts)) {
+    if (!entry.fresh || entry.guided || !fragile(entry)) continue;
+    const existing = counts.get(entry.skill) ?? { skill: entry.skill, events: 0, last: '' };
+    existing.events++;
+    existing.last = entry.date;
+    counts.set(entry.skill, existing);
+  }
+  return [...counts.values()].sort((a, b) => b.events - a.events ||
+    b.last.localeCompare(a.last) || skills[a.skill].label.localeCompare(skills[b.skill].label));
+}
+
+export function sessionInsights(attempts) {
+  const domains = new Map();
+  for (const entry of attempts) {
+    if (entry.trial) continue;
+    const skill = skills[entry.skill];
+    const row = domains.get(skill.domain) ?? { title: skill.domainName, total: 0, correct: 0, guessed: 0, skipped: 0 };
+    row.total++;
+    row.correct += Number(strong(entry));
+    row.guessed += Number(entry.outcome === 'guess' || (entry.outcome === 'correct' && entry.confidence === 'low'));
+    row.skipped += Number(entry.outcome === 'skipped');
+    domains.set(skill.domain, row);
+  }
+  const slow = attempts.filter(entry => !entry.trial && entry.outcome !== 'skipped' && entry.seconds >= 1).sort(
+    (a, b) => b.seconds - a.seconds,
+  ).slice(0, 3);
+  return { domains: [...domains.values()], focus: skillEvidence(attempts.filter(entry => !entry.trial)), slow };
+}
+
+export function weekPlan(state, today, lessonSkills) {
+  const options = state.study ?? defaults;
+  const days = (cadence[options.sessions] ?? cadence[defaults.sessions])
+    .map(daysAway => addDays(today, daysAway))
+    .filter(date => !options.testDate || options.testDate < today || date < options.testDate);
+  const recent = state.attempts.filter(item => item.date >= addDays(today, -21) && item.date <= today);
+  const reviews = getReviews(state.attempts.filter(item => item.date <= today));
+  const reviewSkills = new Set(reviews.map(item => item.skill));
+  const focus = skillEvidence(recent).filter(item => skills[item.skill].section === 'Math' && !reviewSkills.has(item.skill));
+  const entries = [];
+  const usedSkills = new Set();
+  const baseline = state.runs.some(item => item.title === 'Math diagnostic') ||
+    recent.some(item => skills[item.skill].section === 'Math' && !item.guided);
+  const mathTimeSinks = attemptFreshness(recent).filter(item => item.fresh && item.timed && item.seconds >= 120 &&
+    item.outcome !== 'skipped' && skills[item.skill].section === 'Math').length;
+  let mathDone = baseline;
+  let readingDone = false;
+  for (const [index, date] of days.entries()) {
+    const due = reviews.find(item => item.due <= date && !usedSkills.has(item.skill));
+    if (due) {
+      usedSkills.add(due.skill);
+      if (skills[due.skill].section === 'Reading and Writing') readingDone = true;
+      entries.push({ date, kind: 'review', skill: due.skill, minutes: 10 });
+      continue;
+    }
+    if (!mathDone) {
+      entries.push({ date, kind: 'diagnostic', minutes: 30 });
+      mathDone = true;
+      continue;
+    }
+    if (index === days.length - 1 && !readingDone && entries.length > 0) {
+      entries.push({ date, kind: 'reading', minutes: 15 });
+      continue;
+    }
+    const weak = focus.find(item => !usedSkills.has(item.skill));
+    if (weak) {
+      usedSkills.add(weak.skill);
+      entries.push({ date, kind: lessonSkills.has(weak.skill) ? 'lesson' : 'official', skill: weak.skill, minutes: 20 });
+    } else if (!entries.some(entry => entry.kind === 'module' || entry.kind === 'pacing')) {
+      entries.push(mathTimeSinks >= 2 ? { date, kind: 'pacing', minutes: 25 } : { date, kind: 'module', minutes: 45 });
+    } else if (!readingDone) {
+      entries.push({ date, kind: 'reading', minutes: 15 });
+      readingDone = true;
+    } else {
+      entries.push({ date, kind: 'official', minutes: 20 });
+    }
+  }
+  return entries;
+}
+
+export function endVisit(run, at) {
+  const id = run.items[run.index];
+  if (!id || run.visitAt === undefined || !run.endsAt) return;
+  const delta = Math.max(0, Math.min(at, run.endsAt) - run.visitAt);
+  const elapsed = run.elapsed ??= {};
+  elapsed[id] = (elapsed[id] ?? 0) + delta;
+  delete run.visitAt;
+}

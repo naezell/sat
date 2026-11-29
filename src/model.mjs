@@ -121,6 +121,7 @@ export function validateState(data) {
       level: levels.includes(record.level) ? record.level : 'Unknown',
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
       ...(record.guided === true ? { guided: true } : {}),
+      ...(inRange(record.seconds, 0, 2100) ? { seconds: record.seconds } : {}),
       ...(typeof record.response === 'string' ? { response: cleanText(record.response, 30) } : {}),
     };
   });
@@ -154,6 +155,7 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
+      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),
     };
   });
@@ -162,7 +164,14 @@ export function validateState(data) {
       throw new Error('The backup contains duplicate records.');
     }
   }
-  return { version: 1, goal: data.goal, attempts, scores, runs };
+  const study = data.study;
+  if (study !== undefined && (!study || !inRange(study.sessions, 3, 5) ||
+      !(study.testDate === '' || validDate(study.testDate)))) {
+    throw new Error('The backup contains invalid study settings.');
+  }
+  return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}) };
+
 }
 
 const itemKey = (skill, ref) => `${skill}:${ref.trim().toLowerCase()}`;

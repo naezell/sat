@@ -1,3 +1,5 @@
+import { extraLessons, extraLessonItems } from './extra-lessons.mjs';
+
 export const lessons = {
   systems: {
     title: 'Set up a system from a word problem',
@@ -37,6 +39,7 @@ export const lessons = {
     ],
     cue: 'Underline the requested quantity and identify the fixed amount before solving.',
   },
+  ...extraLessons,
 };
 
 const rows = {
@@ -69,12 +72,12 @@ const rows = {
   ],
 };
 
-export const lessonItems = Object.entries(rows).flatMap(([skill, list]) =>
+export const lessonItems = [...Object.entries(rows).flatMap(([skill, list]) =>
   list.map(([prompt, answer, hint, explanation], index) => ({
     id: `lesson-${skill}-${index + 1}`, skill, prompt, answer, hint, explanation,
     level: index < 6 ? 'Medium' : 'Hard', guided: index < 3,
   })),
-);
+), ...extraLessonItems];
 
 export function nextLessonChecks(items, prior, skill) {
   const seen = new Set(prior.map(item => item.ref.trim().toLowerCase()));

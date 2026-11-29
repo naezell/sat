@@ -48,7 +48,7 @@ test('routing honors exact boundary counts independently and excludes trial resp
   }
 });
 
-test('independently derived keys agree for all 66 mock Math items and 21 lesson questions', () => {
+test('independently derived keys agree for all 66 mock Math items and 21 starter lesson questions', () => {
   const expected = {
     math1: [(21+9)/5, 75*.88, 180-43-68, '4x − 23', 9+12, '3/4', 3, (130-90)/4, '169π', -7, 'y = 3x − 10', 70-48,
       '240(1.5)^(h/2)', Math.floor((233-38)/14), '7/25', 10/2, 4, 3+(44-32)/4, 8-2**2, 13-14, 4, 2*8**2+4*8*9],
@@ -68,7 +68,7 @@ test('independently derived keys agree for all 66 mock Math items and 21 lesson 
     }
   }
   const guidedExpected = [9,5,10,17,9,2,11, 4,-2,36,7,6,-1,5, 12,13,9,18,13,2.5,12];
-  assert.deepEqual(lessonItems.map(item => item.answer), guidedExpected);
+  assert.deepEqual(lessonItems.slice(0, 21).map(item => item.answer), guidedExpected);
 });
 
 test('guidance schedules a distinct reserved check and cannot complete it', () => {
