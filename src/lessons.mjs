@@ -81,7 +81,7 @@ export const lessonItems = [...Object.entries(rows).flatMap(([skill, list]) =>
 
 export function nextLessonChecks(items, prior, skill) {
   const seen = new Set(prior.map(item => item.ref.trim().toLowerCase()));
-  return items.filter(item => item.skill === skill && !seen.has(item.id));
+  return items.filter(item => item.skill === skill && !seen.has(item.id.toLowerCase()));
 }
 
 export const graphDemos = {

@@ -121,6 +121,8 @@ export function validateState(data) {
       level: levels.includes(record.level) ? record.level : 'Unknown',
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
       ...(record.guided === true ? { guided: true } : {}),
+      ...(cleanText(record.work, 250) ? { work: cleanText(record.work, 250) } : {}),
+      ...(['algebra', 'desmos', 'both'].includes(record.strategy) ? { strategy: record.strategy } : {}),
       ...(inRange(record.seconds, 0, 2100) ? { seconds: record.seconds } : {}),
       ...(typeof record.response === 'string' ? { response: cleanText(record.response, 30) } : {}),
     };
@@ -141,6 +143,8 @@ export function validateState(data) {
     };
   });
   const runs = data.runs.map(record => {
+    const adaptive = ['systems', 'nonlinearEq', 'equivalent', 'nonlinearFn'].includes(record?.adaptive?.skill) &&
+      ['setup', 'concept', 'execution', 'pacing', 'variation'].includes(record.adaptive.mode);
     const mock = ['lower', 'upper'].includes(record?.mock?.reading) && ['lower', 'upper'].includes(record?.mock?.math);
     if (!record || !validDate(record.date) || !cleanText(record.id, 80) ||
         (record.mock !== undefined && !mock) ||
@@ -155,8 +159,9 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),
+      ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
   });
   for (const records of [attempts, scores, runs]) {

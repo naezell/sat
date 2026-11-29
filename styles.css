@@ -167,3 +167,4 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 .math-reference { padding: .5rem 0 .8rem; }
 .plan-settings { padding-top: .85rem; margin-top: .9rem; border-top: 1px solid var(--line); }
 .study-sessions .actions { margin-top: 0; }
+.adaptive-field { margin-bottom: .85rem; }

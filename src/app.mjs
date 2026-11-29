@@ -6,6 +6,7 @@ import { questions } from './questions.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
 import { readingPractice } from './mock-reading.mjs';
 import { pacingItems } from './pacing.mjs';
+import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
 import { defaults as studyDefaults, weekPlan, sessionInsights, endVisit } from './study-plan.mjs';
 import { mockForms, mockItems, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
 
@@ -13,7 +14,7 @@ const dataKey = 'sat-practice-coach-v1';
 const runKey = 'sat-practice-coach-active-v1';
 const reviewItems = [...questions, ...readingPractice];
 const lessonSkills = new Set(Object.keys(lessons));
-const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...mockItems].map(item => [item.id, item]));
+const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
@@ -22,6 +23,7 @@ const specs = {
   reading: { title: 'Reading and Writing maintenance', seconds: 11 * 60 },
   mock: { title: 'Full-length mock', seconds: 32 * 60 },
   pacing: { title: 'Math pacing sprint', seconds: 16 * 60 },
+  adaptive: { title: 'Adaptive Math drill', seconds: 0 },
 };
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
@@ -32,6 +34,8 @@ let editing;
 let prefillSkill;
 let activeLesson;
 let activeGraph;
+let adaptiveFocus;
+let showAdaptive = false;
 let noticeTimer;
 try {
   const saved = localStorage.getItem(dataKey);
@@ -99,7 +103,9 @@ const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p cla
 
 function reviewSet(skill) {
   const reserved = nextLessonChecks(lessonItems.filter(item => !item.guided), state.attempts, skill);
-  const targets = reserved.length ? reserved : selectItems(reviewItems, 'review', state.attempts, skill);
+  const extraReserved = adaptiveRetests(state.attempts, skill);
+  const targets = reserved.length ? reserved : extraReserved.length ? extraReserved :
+    selectItems(reviewItems, 'review', state.attempts, skill);
   if (!targets.length) return [];
   // One new target per visit preserves a different target for the second delayed check.
   const otherSkills = new Set();
@@ -227,19 +233,42 @@ function todayView() {
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
     <section class="card"><h2>${lastMistake?.cue ? 'Latest prevention cue' : 'Mistake log'}</h2>
     ${lastMistake?.cue ? `<p>${esc(lastMistake.cue)}</p><p class="muted small">${esc(skills[lastMistake.skill].label)}</p>` : '<p class="muted">Record where you got stuck or guessed, then write one thing to do differently on the next problem.</p>'}
-    <div class="actions"><a class="btn" href="#log">Log practice</a></div></section></div>
+    <div class="actions"><a class="btn" href="#log">Log practice</a>
+    ${action('show-adaptive', 'Adaptive Math drill')}</div></section></div>
     ${studyPlanView()}`;
+}
+
+function adaptiveView() {
+  const plan = adaptivePlan(state.attempts, localDate(), adaptiveFocus);
+  const mode = plan && adaptiveModes[plan.mode];
+  return `${heading('Adaptive Math drill', 'Practice the skill and the kind of mistake highlighted by your recent work.')}
+    <div class="actions">${action('close-adaptive', 'Back to practice', 'quiet')}</div>
+    <section class="card form-card"><label class="field">Focus skill<select name="adaptive-focus">
+      <option value="">Choose from recent practice</option>
+      ${options(Object.fromEntries(Object.entries(adaptiveTopics).map(([key, topic]) => [key, topic.title])), adaptiveFocus)}
+    </select></label>
+    ${plan ? `<h2 class="section-heading">${esc(adaptiveTopics[plan.skill].title)}</h2>
+      <p><strong>${esc(mode.title)}</strong> · ${esc(mode.detail)}</p><p class="muted">${esc(plan.reason)}</p>
+      ${plan.mode === 'concept' ? `<div class="feedback"><strong>Worked example</strong><p>${esc(adaptiveTopics[plan.skill].example)}</p></div>` : ''}
+      <p class="muted small">${plan.items.length} new questions${plan.mode === 'pacing' ? ' · ' + plan.items.length * 2 + ' minutes' : ''}</p>
+      <div class="actions">${action('adaptive', 'Start adaptive drill', 'primary')}${plan.mode === 'pacing' ? officialButton('desmos', 'Open Desmos Test Mode') : ''}</div>` :
+      `<p class="muted">You’ve used the new adaptive questions for this selection. Choose another skill or open the official question bank.</p>
+      <div class="actions">${officialButton('questionBank', 'Open question bank')}</div>`}
+    </section>`;
 }
 
 function practiceView() {
   if (run?.kind === 'mock' && mockStages[run.stage].key === 'break') return breakView();
   if (run) return quizView();
+  if (showAdaptive) return adaptiveView();
   if (result) return resultsView();
   return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
   <section class="card full-mock"><h2>Full-length original mock</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Practice routing uses your first-module results and the report shows raw accuracy.</p>
     ${state.runs.some(entry => entry.mock) ? '<p class="muted small">This form has been completed before. A retake reuses its questions.</p>' : ''}
     <div class="actions">${action('mock', 'Start full mock', 'primary')}</div></section>
-  <div class="grid"><section class="card"><h2>Math diagnostic</h2><p class="muted">12 original questions in 19 minutes across the four Math domains.</p>
+  <div class="grid"><section class="card"><h2>Adaptive Math drill</h2><p class="muted">Get a fresh set matched to a recent setup, concept, checking, timing, or confidence pattern.</p>
+    <div class="actions">${action('show-adaptive', 'Choose adaptive drill', 'primary')}</div></section>
+    <section class="card"><h2>Math diagnostic</h2><p class="muted">12 original questions in 19 minutes across the four Math domains.</p>
     <div class="actions">${action('diagnostic', 'Start diagnostic', 'primary')}</div></section>
     <section class="card"><h2>Math module rehearsal</h2><p class="muted">22 original questions in 35 minutes. Flag problems, return to them, and review your raw results afterward.</p>
     <div class="actions">${action('module', 'Start module', 'primary')} ${officialButton('desmos', 'Open Desmos Test Mode')}</div></section>
@@ -339,7 +368,8 @@ function logView() {
       ${tagged(outcomes[entry.outcome], entry.outcome === 'correct' ? 'good' : 'warm')}</div>
       ${entry.cue ? `<p class="small">${esc(entry.cue)}</p>` : ''}
       <div class="actions">${action('edit', 'Edit', 'quiet', `data-id="${esc(entry.id)}"`)}
-      ${lessons[entry.skill] ? action('show-lesson', 'Open related lesson', 'quiet', `data-skill="${entry.skill}"`) : ''}</div></li>`).join('')}</ul>` :
+      ${lessons[entry.skill] ? action('show-lesson', 'Open related lesson', 'quiet', `data-skill="${entry.skill}"`) : ''}
+      ${adaptiveTopics[entry.skill] ? action('show-adaptive', 'Practice this error pattern', 'quiet', `data-skill="${entry.skill}"`) : ''}</div></li>`).join('')}</ul>` :
       '<p class="muted">Your practice records will appear here after you save one or finish a drill.</p>'}</section>`;
 }
 
@@ -420,11 +450,12 @@ function quizView() {
   const spec = specs[run.kind];
   const item = quizById[run.items[run.index]];
   const selected = run.answers[item.id] ?? '';
-  const review = !spec.seconds;
+  const review = !runIsTimed(run);
+  const adaptive = run.adaptive;
   const mock = run.kind === 'mock';
   const math = skills[item.skill].section === 'Math';
   const title = mock ? mockStages[run.stage].title : spec.title;
-  const subtitle = run.kind === 'lesson' ? esc(skills[item.skill].label) :
+  const subtitle = adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
     review ? 'Fresh mixed check. Choose a method before answering.' :
     mock ? 'Answers lock when the module ends. Worked solutions appear after Math Module 2.' :
     run.kind === 'pacing' ? 'First pass: answer questions with a clear approach. Flag the others and return with the time left.' :
@@ -438,6 +469,10 @@ function quizView() {
       ${review ? '' : `<span class="timer" id="timer" aria-label="Time remaining">${timerText()}</span>`}</div>
     ${passageView(item)}
     <p class="prompt" id="prompt">${esc(item.prompt)}</p>
+    ${adaptive?.mode === 'setup' ? `<label class="field adaptive-field">Write your equation or setup
+      <textarea name="adaptive-work" maxlength="250" ${first ? 'readonly' : ''}>${esc(run.work[item.id])}</textarea></label>` : ''}
+    ${adaptive?.mode === 'pacing' ? `<label class="field adaptive-field">Method used<select name="adaptive-strategy">
+      <option value="">Choose a method</option>${options(strategyLabels, run.strategies[item.id])}</select></label>` : ''}
     <fieldset aria-labelledby="prompt" ${locked ? 'disabled' : ''}>
       ${item.choices ? item.choices.map((choice, index) => `<label class="choice"><input type="radio" name="answer" value="${index}" ${selected === String(index) ? 'checked' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> ${esc(choice)}</label>`).join('') :
       `<label class="field">Your answer<input name="answer" type="text" inputmode="text" maxlength="30" placeholder="Enter a number or fraction" value="${esc(selected)}"></label>`}
@@ -455,7 +490,8 @@ function quizView() {
         ${action('guess', 'Mark as a guess', 'quiet', `aria-pressed="${run.certainty[item.id] === 'low'}"`)}`}
     </div>
     </section><aside class="card"><h2>${review ? 'Review session' : 'Question navigator'}</h2>
-    ${review ? '<p class="muted small">Try the problem independently to make the review count.</p>' :
+    ${review ? `<p class="muted small">Try the problem independently before checking the answer.</p>
+      ${adaptive ? officialButton('desmos', 'Desmos Test Mode') : ''}` :
       `<div class="question-nav">${run.items.map((id, index) => `<button class="btn ${run.answers[id]?.trim() ? 'answered' : ''} ${run.flagged[id] ? 'flagged' : ''}" data-action="jump" data-index="${index}" aria-label="Question ${index+1}${run.flagged[id] ? ', flagged' : ''}" ${index === run.index ? 'aria-current="step"' : ''}>${index+1}</button>`).join('')}</div>
       ${math ? mathReference() + officialButton('desmos', 'Desmos Test Mode') : ''}`}
     <div class="actions">${review ? '' : mock ? action('finish-module', 'Finish module', 'primary') : action('finish', 'Finish and review', 'primary')}${action('abandon', 'End session', 'quiet')}</div>
@@ -488,7 +524,8 @@ function practiceInsights(items, hasMock) {
     ${details.focus.length ? `<h2 class="section-heading">What to work on next</h2><section class="card">
     <ul class="line-list">${details.focus.slice(0, 3).map(row => `<li class="row wrap"><div><strong>${esc(skills[row.skill].label)}</strong>
     <p class="muted small">${row.events} missed, guessed, or assisted in this session</p></div>
-    ${lessons[row.skill] ? action('show-lesson', 'Open lesson', '', `data-skill="${row.skill}"`) : officialButton('questionBank', 'Open question bank')}</li>`).join('')}</ul></section>` : ''}
+    <div class="actions">${adaptiveTopics[row.skill] ? action('show-adaptive', 'Try adaptive drill', '', `data-skill="${row.skill}"`) : ''}
+    ${lessons[row.skill] ? action('show-lesson', 'Open lesson', '', `data-skill="${row.skill}"`) : officialButton('questionBank', 'Open question bank')}</div></li>`).join('')}</ul></section>` : ''}
     ${details.slow.length ? `<h2 class="section-heading">Questions with the most time on screen</h2><section class="card">
     <ul class="line-list">${details.slow.map(item => `<li class="row wrap"><div><strong>Question ${items.indexOf(item) + 1} · ${esc(skills[item.skill].label)}</strong>
     <p class="muted small">${esc(outcomes[item.outcome])}</p></div>${tagged(timeOnQuestion(item.seconds))}</li>`).join('')}</ul>
@@ -501,9 +538,30 @@ function timeOnQuestion(seconds) {
   return seconds + 's';
 }
 
+function adaptiveReport(summary, items) {
+  if (!summary.adaptive) return '';
+  const { skill, mode } = summary.adaptive;
+  const comparisons = Object.entries(strategyLabels).flatMap(([id, label]) => {
+    const entries = items.filter(entry => entry.strategy === id && entry.outcome !== 'skipped');
+    if (!entries.length) return [];
+    const times = entries.filter(entry => typeof entry.seconds === 'number');
+    const average = times.length ? Math.round(times.reduce((sum, entry) => sum + entry.seconds, 0) / times.length) : null;
+    const correct = entries.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length;
+    return [`<li class="row wrap"><strong>${label}</strong><span>${correct}/${entries.length} correct${average === null ? '' :
+      ' · ' + timeOnQuestion(average) + ' average on screen'}</span></li>`];
+  });
+  return `<h2 class="section-heading">Adaptive drill review</h2><section class="card">
+    <p><strong>${esc(adaptiveTopics[skill].title)}</strong> · ${esc(adaptiveModes[mode].title)}</p>
+    ${comparisons.length ? `<ul class="line-list">${comparisons.join('')}</ul>
+      <p class="muted small">Compare these observations with the difficulty of each question and the method you chose.</p>` : ''}
+    <div class="actions">${action('show-adaptive', 'Choose next adaptive drill', '', `data-skill="${skill}"`)}</div>
+    ${mode === 'concept' ? '<p class="muted small">A fresh mixed retest is scheduled in your review queue.</p>' : ''}</section>`;
+}
+
 function resultsView() {
   const metrics = result.summary;
-  const guided = result.kind === 'review' || result.kind === 'lesson';
+  const guided = result.kind === 'review' || result.kind === 'lesson' ||
+    (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
   return `${heading(metrics.title + ' results', metrics.mock ?
     'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
     'Use the worked solutions to identify a specific change for your next attempt.')}
@@ -513,6 +571,7 @@ function resultsView() {
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
     <div class="actions">${action('close-results', 'Back to practice')}<a class="btn" href="#log">Mistake log</a></div></section>
     ${mockReport(metrics, result.items)}
+    ${adaptiveReport(metrics, result.items)}
     ${practiceInsights(result.items, Boolean(metrics.mock))}
     <h2 class="section-heading">Review answers</h2>
     <section class="card"><ul class="line-list">${result.items.map((entry, index) => {
@@ -520,6 +579,7 @@ function resultsView() {
       return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}${entry.trial ? ' · Trial item' : ''}${entry.seconds > 0 ? ' · ' + timeOnQuestion(entry.seconds) : ''}</summary>
       ${passageView(item)}
       <p class="prompt">${esc(item.prompt)}</p><p class="small muted">${guided ? 'Your first answer' : 'Your answer'}: ${esc(entry.answer === '' ? 'Unanswered' : item.choices?.[entry.answer] ?? entry.answer)}</p>
+      ${entry.work ? `<p><strong>Your setup:</strong> ${esc(entry.work)}</p>` : ''}
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
       <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)}</div></details></li>`;
@@ -542,14 +602,20 @@ function navigate(route) {
   else location.hash = route;
 }
 
+function runIsTimed(active) {
+  return Boolean(specs[active.kind].seconds || active.adaptive?.mode === 'pacing');
+}
+
 function start(kind, skill) {
   if (run) {
     flash('Resume or end the active practice first.');
     navigate('practice');
     return;
   }
+  const plan = kind === 'adaptive' ? adaptivePlan(state.attempts, localDate(), adaptiveFocus) : null;
   let items;
-  if (kind === 'mock') items = mockForms.reading1;
+  if (kind === 'adaptive') items = plan?.items ?? [];
+  else if (kind === 'mock') items = mockForms.reading1;
   else if (kind === 'reading') items = readingPractice;
   else if (kind === 'pacing') items = pacingItems;
   else if (kind === 'review') items = reviewSet(skill);
@@ -560,12 +626,14 @@ function start(kind, skill) {
     return;
   }
   result = undefined;
-  const seconds = specs[kind].seconds;
+  showAdaptive = false;
+  const seconds = plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
   run = {
     id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
+    ...(plan ? { adaptive: { skill: plan.skill, mode: plan.mode }, work: {}, strategies: {} } : {}),
   };
   storeRun();
   navigate('practice');
@@ -595,6 +663,7 @@ function check() {
   const answer = run.answers[item.id]?.trim();
   if (!answer) return flash('Enter your answer before checking.');
   if (!run.firstAttempts[item.id]) {
+    if (run.adaptive?.mode === 'setup' && !run.work[item.id]?.trim()) return flash('Write your setup before checking.');
     if (!run.certainty[item.id]) return flash('Choose your confidence before checking.');
     run.firstAttempts[item.id] = { answer, confidence: run.certainty[item.id] };
     run.feedback[item.id] = grade(item, answer) ? 'solution' : 'hint';
@@ -642,7 +711,7 @@ function finish() {
   const completed = run;
   if (!completed) return;
   endVisit(completed, Date.now());
-  const timed = Boolean(specs[completed.kind].seconds);
+  const timed = runIsTimed(completed);
   const mocks = completed.kind === 'mock' ? mockSections(completed.routes) : [];
   const pool = mocks.length ? mocks.flatMap(module =>
     module.items.map(item => ({ id: item.id, trial: isTrial(module.key, item.id) }))) :
@@ -657,7 +726,10 @@ function finish() {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: true,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
-      ...(completed.kind === 'lesson' ? { guided: true } : {}),
+      ...(completed.kind === 'lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill)
+        ? { guided: true } : {}),
+      ...(completed.work?.[id]?.trim() ? { work: completed.work[id] } : {}),
+      ...(completed.strategies?.[id] ? { strategy: completed.strategies[id] } : {}),
       ...(timed && completed.elapsed?.[id] !== undefined ? { seconds: Math.floor(completed.elapsed[id] / 1000) } : {}),
       response: answer,
       ...(mocks.length ? { trial } : {}),
@@ -676,6 +748,7 @@ function finish() {
         !grade(item, completed.flagsAt[entry.question] ?? completed.firstPass[entry.question]);
     }).length,
     ...(mocks.length ? { mock: { ...completed.routes } } : {}),
+    ...(completed.adaptive ? { adaptive: completed.adaptive } : {}),
   };
   try {
     const alreadySaved = state.runs.some(entry => entry.id === completed.id);
@@ -716,12 +789,19 @@ root.addEventListener('input', event => {
   if (!item) return;
   if (name === 'answer') run.answers[item] = value;
   else if (name === 'certainty') run.certainty[item] = value;
+  else if (name === 'adaptive-work' && run.work) run.work[item] = value;
+  else if (name === 'adaptive-strategy' && run.strategies) run.strategies[item] = value;
   else return;
   storeRun();
 });
 
 root.addEventListener('change', async event => {
   const field = event.target;
+  if (field.name === 'adaptive-focus') {
+    adaptiveFocus = Object.hasOwn(adaptiveTopics, field.value) ? field.value : undefined;
+    render();
+    root.querySelector('[name=adaptive-focus]')?.focus();
+  }
   if (field.name === 'source') {
     root.querySelectorAll('[data-bluebook]').forEach(element => { element.hidden = field.value !== 'bluebook'; });
   }
@@ -765,7 +845,20 @@ root.addEventListener('click', event => {
     if (type === 'mock' && !run && !window.confirm('Start the 2 hour 24 minute mock now?')) return;
     return start(type, skill);
   }
-  if (type === 'show-lesson' && Object.hasOwn(lessons, skill)) {
+  if (type === 'show-adaptive') {
+    if (run) {
+      flash('Resume or end the active practice first.');
+    } else {
+      showAdaptive = true;
+      adaptiveFocus = Object.hasOwn(adaptiveTopics, skill) ? skill : undefined;
+    }
+    navigate('practice');
+    window.scrollTo(0, 0);
+  } else if (type === 'close-adaptive') {
+    showAdaptive = false;
+    result = undefined;
+    render();
+  } else if (type === 'show-lesson' && Object.hasOwn(lessons, skill)) {
     activeLesson = skill;
     activeGraph = undefined;
     navigate('learn');
@@ -799,6 +892,7 @@ root.addEventListener('click', event => {
         answer, outcome, trial: isTrial(module.key, item.id) };
     })) : stored.map(attempt => ({ ...attempt, question: attempt.ref, answer: attempt.response ?? '' }));
     result = { kind: summary.kind ?? 'mock', items, summary };
+    showAdaptive = false;
     navigate('practice');
   } else if (type === 'edit') {
     editing = id;
@@ -891,6 +985,8 @@ root.addEventListener('submit', event => {
       if (previous?.guided) record.guided = true;
       if (previous?.response !== undefined) record.response = previous.response;
       if (previous?.seconds !== undefined) record.seconds = previous.seconds;
+      if (previous?.work) record.work = previous.work;
+      if (previous?.strategy) record.strategy = previous.strategy;
       const attempts = editing ? state.attempts.map(entry => entry.id === editing ? record : entry) : [...state.attempts, record];
       write({ ...state, attempts });
       editing = undefined;
