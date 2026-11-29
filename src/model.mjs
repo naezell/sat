@@ -1,0 +1,261 @@
+export const resources = {
+  bluebook: 'https://satsuite.collegeboard.org/practice/practice-tests/bluebook',
+  myPractice: 'https://mypractice.collegeboard.org/',
+  questionBank: 'https://satsuite.collegeboard.org/practice/student-question-bank',
+  khan: 'https://www.khanacademy.org/test-prep/digital-sat',
+  desmos: 'https://www.desmos.com/testing',
+};
+
+export const domains = {
+  algebra: { name: 'Algebra', section: 'Math', skills: {
+    linear: 'Linear equations in one variable',
+    linearTwo: 'Linear equations in two variables',
+    systems: 'Systems of two linear equations',
+    inequalities: 'Linear inequalities',
+    linearFunctions: 'Linear functions',
+  }},
+  advanced: { name: 'Advanced Math', section: 'Math', skills: {
+    equivalent: 'Equivalent expressions',
+    nonlinearEq: 'Nonlinear equations and systems',
+    nonlinearFn: 'Nonlinear functions',
+  }},
+  data: { name: 'Problem-Solving and Data Analysis', section: 'Math', skills: {
+    rates: 'Ratios, rates, and proportional relationships',
+    percentages: 'Percentages',
+    distributions: 'One-variable data and distributions',
+    models: 'Two-variable data and models',
+    probability: 'Probability and conditional probability',
+    inference: 'Inference and margin of error',
+  }},
+  geometry: { name: 'Geometry and Trigonometry', section: 'Math', skills: {
+    area: 'Area and volume',
+    triangles: 'Lines, angles, and triangles',
+    trig: 'Right triangles and trigonometry',
+    circles: 'Circles',
+  }},
+  info: { name: 'Information and Ideas', section: 'Reading and Writing', skills: {
+    central: 'Central ideas and details',
+    evidence: 'Command of evidence',
+    inferences: 'Inferences',
+  }},
+  craft: { name: 'Craft and Structure', section: 'Reading and Writing', skills: {
+    words: 'Words in context',
+    purpose: 'Text structure and purpose',
+    connections: 'Cross-text connections',
+  }},
+  expression: { name: 'Expression of Ideas', section: 'Reading and Writing', skills: {
+    synthesis: 'Rhetorical synthesis',
+    transitions: 'Transitions',
+  }},
+  conventions: { name: 'Standard English Conventions', section: 'Reading and Writing', skills: {
+    boundaries: 'Boundaries',
+    form: 'Form, structure, and sense',
+  }},
+};
+
+export const skills = Object.fromEntries(Object.entries(domains).flatMap(
+  ([domain, entry]) => Object.entries(entry.skills).map(([id, label]) => [
+    id, { label, domain, domainName: entry.name, section: entry.section },
+  ]),
+));
+
+export const causes = {
+  concept: 'Concept gap',
+  setup: 'Setup or interpretation',
+  execution: 'Execution or checking',
+  method: 'Method or calculator choice',
+  pacing: 'Pacing',
+};
+
+export const confidence = { low: 'Low', medium: 'Medium', high: 'High', unknown: 'Unrecorded' };
+export const outcomes = { correct: 'Correct', miss: 'Missed', guess: 'Correct but unsure', help: 'Needed help', skipped: 'Unanswered' };
+export const levels = ['Easy', 'Medium', 'Hard', 'Unknown'];
+export const scoreSources = { bluebook: 'Bluebook', official: 'Official SAT', other: 'Other practice' };
+
+export const emptyState = () => ({ version: 1, goal: 1510, attempts: [], scores: [], runs: [] });
+export const uid = () => globalThis.crypto?.randomUUID?.() ??
+  Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join('-');
+
+export function localDate(date = new Date()) {
+  const part = n => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${part(date.getMonth() + 1)}-${part(date.getDate())}`;
+}
+
+export function addDays(day, days) {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function validDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === value;
+}
+
+const enumHas = (obj, key) => Object.hasOwn(obj, key);
+const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+const inRange = (value, from, to) => Number.isInteger(value) && value >= from && value <= to;
+const scaled = (value, from, to) => inRange(value, from, to) && value % 10 === 0;
+const nullableSection = value => value === null || scaled(value, 200, 800);
+const bool = (value, fallback = false) => typeof value === 'boolean' ? value : fallback;
+
+export function validateState(data) {
+  if (!data || data.version !== 1 || !scaled(data.goal, 400, 1600) ||
+      !Array.isArray(data.attempts) || !Array.isArray(data.scores) || !Array.isArray(data.runs)) {
+    throw new Error('Choose a valid SAT Practice Coach backup.');
+  }
+  if (data.attempts.length > 20000 || data.scores.length > 2000 || data.runs.length > 2000) {
+    throw new Error('This backup has too many records.');
+  }
+  const attempts = data.attempts.map(record => {
+    if (!record || !validDate(record.date) || !enumHas(skills, record.skill) ||
+        !enumHas(outcomes, record.outcome) || !cleanText(record.id, 80) || !cleanText(record.ref, 120)) {
+      throw new Error('The backup contains an invalid practice record.');
+    }
+    return {
+      id: cleanText(record.id, 80), date: record.date, skill: record.skill, ref: cleanText(record.ref, 120),
+      outcome: record.outcome, confidence: enumHas(confidence, record.confidence) ? record.confidence : 'unknown',
+      cause: enumHas(causes, record.cause) ? record.cause : '',
+      step: cleanText(record.step, 250), cue: cleanText(record.cue, 250),
+      level: levels.includes(record.level) ? record.level : 'Unknown',
+      timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
+    };
+  });
+  const scores = data.scores.map(record => {
+    if (!record || !validDate(record.date) || !enumHas(scoreSources, record.source) ||
+        !cleanText(record.id, 80) || !scaled(record.total, 400, 1600) ||
+        !nullableSection(record.math) || !nullableSection(record.reading) ||
+        (record.math !== null && record.reading !== null && record.math + record.reading !== record.total) ||
+        (record.math !== null && !scaled(record.total - record.math, 200, 800)) ||
+        (record.reading !== null && !scaled(record.total - record.reading, 200, 800))) {
+      throw new Error('The backup contains an invalid score.');
+    }
+    return {
+      id: cleanText(record.id, 80), date: record.date, source: record.source, total: record.total,
+      math: record.math, reading: record.reading, form: cleanText(record.form, 80),
+      comparable: bool(record.comparable),
+    };
+  });
+  const runs = data.runs.map(record => {
+    if (!record || !validDate(record.date) || !cleanText(record.id, 80) ||
+        !inRange(record.total, 1, 50) || !inRange(record.correct, 0, record.total) ||
+        !inRange(record.flagged, 0, record.total) ||
+        !inRange(record.flaggedCorrect, 0, Math.min(record.correct, record.flagged)) ||
+        !inRange(record.recovered, 0, record.flaggedCorrect)) {
+      throw new Error('The backup contains an invalid drill result.');
+    }
+    return {
+      id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
+      total: record.total, correct: record.correct, flagged: record.flagged,
+      flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
+    };
+  });
+  for (const records of [attempts, scores, runs]) {
+    if (new Set(records.map(record => record.id)).size !== records.length) {
+      throw new Error('The backup contains duplicate records.');
+    }
+  }
+  return { version: 1, goal: data.goal, attempts, scores, runs };
+}
+
+const itemKey = (skill, ref) => `${skill}:${ref.trim().toLowerCase()}`;
+
+export function attemptFreshness(attempts) {
+  const seen = new Set();
+  return [...attempts].sort((a, b) => a.date.localeCompare(b.date)).map(attempt => {
+    const key = itemKey(attempt.skill, attempt.ref);
+    const fresh = attempt.fresh && !seen.has(key);
+    seen.add(key);
+    return { ...attempt, fresh };
+  });
+}
+
+export function getReviews(attempts) {
+  const bySkill = new Map();
+  for (const attempt of attemptFreshness(attempts)) {
+    if (!attempt.fresh || attempt.outcome === 'skipped') continue;
+    const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
+    const independent = attempt.outcome === 'correct' && attempt.confidence !== 'low';
+    if (!independent) {
+      previous.evidence = previous.evidence.filter(day => day >= addDays(attempt.date, -21));
+      previous.evidence.push(attempt.date);
+      if (previous.evidence.length >= 2 || previous.review) {
+        previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
+      }
+    } else if (previous.review && attempt.date >= previous.review.due) {
+      if (previous.review.stage === 1) {
+        previous.review = { skill: attempt.skill, due: addDays(attempt.date, 5), stage: 2 };
+      } else {
+        previous.evidence = [];
+        previous.review = null;
+      }
+    }
+    bySkill.set(attempt.skill, previous);
+  }
+  return [...bySkill.values()].map(item => item.review).filter(Boolean).sort(
+    (a, b) => a.due.localeCompare(b.due) || skills[a.skill].label.localeCompare(skills[b.skill].label),
+  );
+}
+
+export function bluebookTrend(scores) {
+  const seenForms = new Set();
+  return [...scores].filter(record => record.source === 'bluebook').sort(
+    (a, b) => a.date.localeCompare(b.date),
+  ).filter(record => {
+    const form = record.form.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const match = form.match(/(?:practice|test|form)*(\d+)$/);
+    const key = match ? String(Number(match[1])) : form;
+    const include = record.comparable && key && !seenForms.has(key);
+    if (key) seenForms.add(key);
+    return include;
+  });
+}
+
+function parseResponse(raw) {
+  const parts = String(raw).trim().replaceAll('−', '-').split('/');
+  const numeric = part => /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(part);
+  if (parts.length === 1 && numeric(parts[0])) return Number(parts[0]);
+  if (parts.length === 2 && parts.every(numeric) && Number(parts[1]) !== 0) {
+    return Number(parts[0]) / Number(parts[1]);
+  }
+  return NaN;
+}
+
+export function grade(item, response) {
+  if (item.choices) return String(response).trim() === String(item.answer);
+  const actual = parseResponse(response);
+  return Number.isFinite(actual) && Math.abs(actual - item.answer) <= 1e-7;
+}
+
+export function selectItems(bank, kind, attempts, skill) {
+  const seen = new Set(attempts.map(attempt => itemKey(attempt.skill, attempt.ref)));
+  const pool = bank.map(item => ({ item, seen: seen.has(itemKey(item.skill, item.id)) }));
+  const freshFirst = options => [...options].sort((a,b) => Number(a.seen) - Number(b.seen)).map(({item}) => item);
+  if (kind === 'review') {
+    return freshFirst(pool.filter(entry => entry.item.skill === skill && !entry.seen)).slice(0, 3);
+  }
+  const limits = kind === 'module'
+    ? { algebra: 8, advanced: 7, data: 3, geometry: 4 }
+    : { algebra: 4, advanced: 4, data: 2, geometry: 2 };
+  const groups = Object.entries(limits).map(([domain, count]) => {
+    const choices = pool.filter(entry => skills[entry.item.skill].domain === domain);
+    const items = freshFirst(choices);
+    const chosen = items.slice(0, count);
+    const entries = kind === 'module' ? { algebra: 2, advanced: 2, data: 1, geometry: 1 }
+      : { algebra: 1, advanced: 1, data: 1, geometry: 0 };
+    const desired = entries[domain];
+    for (const item of items.slice(count)) {
+      const entryCount = chosen.filter(question => !question.choices).length;
+      if (entryCount === desired || Boolean(item.choices) === (entryCount < desired)) continue;
+      const replace = chosen.findLastIndex(question => Boolean(question.choices) !== Boolean(item.choices));
+      if (replace >= 0) chosen[replace] = item;
+    }
+    return chosen;
+  });
+  const ordered = [];
+  for (let index = 0; groups.some(group => index < group.length); index++) {
+    for (const group of groups) if (group[index]) ordered.push(group[index]);
+  }
+  return ordered.sort((a, b) => levels.indexOf(a.level) - levels.indexOf(b.level));
+}

@@ -1,0 +1,582 @@
+import {
+  resources, domains, skills, causes, confidence, outcomes, levels, scoreSources,
+  emptyState, uid, localDate, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
+} from './model.mjs';
+import { questions } from './questions.mjs';
+
+const dataKey = 'sat-practice-coach-v1';
+const runKey = 'sat-practice-coach-active-v1';
+const quizById = Object.fromEntries(questions.map(item => [item.id, item]));
+const specs = {
+  diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
+  module: { title: 'Math module rehearsal', seconds: 35 * 60 },
+  review: { title: 'Skill review', seconds: 0 },
+};
+const root = document.querySelector('#app');
+const notice = document.querySelector('#notice');
+let state = emptyState();
+let run;
+let result;
+let editing;
+let prefillSkill;
+let noticeTimer;
+try {
+  const saved = localStorage.getItem(dataKey);
+  if (saved) state = validateState(JSON.parse(saved));
+} catch {
+  flash('Saved records could not be loaded. You can restore a backup from Progress.');
+}
+try {
+  const active = JSON.parse(sessionStorage.getItem(runKey));
+  if (active && Object.hasOwn(specs, active.kind) && Array.isArray(active.items) &&
+      active.items.length && active.items.every(item => Object.hasOwn(quizById, item)) &&
+      active.index >= 0 && active.index < active.items.length) run = active;
+} catch {
+  // A malformed browser session starts with the Practice landing page.
+}
+
+function flash(message) {
+  notice.textContent = message;
+  notice.hidden = false;
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => { notice.hidden = true; }, 4400);
+}
+
+function write(next) {
+  const validated = validateState(next);
+  try {
+    localStorage.setItem(dataKey, JSON.stringify(validated));
+  } catch {
+    throw new Error('This browser could not save your records. Export a backup from Progress and free some space.');
+  }
+  state = validated;
+}
+
+function storeRun() {
+  try {
+    if (run) sessionStorage.setItem(runKey, JSON.stringify(run));
+    else sessionStorage.removeItem(runKey);
+  } catch { /* The open tab can still run the drill. */ }
+}
+
+function esc(value = '') {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  })[char]);
+}
+
+const pageNames = ['today', 'practice', 'log', 'progress'];
+const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+const dateLabel = value => new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', year: 'numeric',
+}).format(new Date(value + 'T12:00:00'));
+const dayHeader = () => new Intl.DateTimeFormat(undefined, {
+  weekday: 'long', month: 'long', day: 'numeric',
+}).format(new Date());
+const descending = items => [...items].reverse().sort((a, b) => b.date.localeCompare(a.date));
+const tagged = (value, className = '') => `<span class="tag ${className}">${esc(value)}</span>`;
+const action = (name, label, style = '', data = '') => `<button type="button" class="btn ${style}" data-action="${name}" ${data}>${label}</button>`;
+const externalArrow = '<span aria-hidden="true" class="external-arrow"></span>';
+const officialLink = (name, label) => `<a href="${resources[name]}" target="_blank" rel="noopener noreferrer">${label} ${externalArrow}</a>`;
+const officialButton = (name, label) => `<a class="btn" href="${resources[name]}" target="_blank" rel="noopener noreferrer">${label} ${externalArrow}</a>`;
+const options = (values, value) => Object.entries(values).map(([id, label]) =>
+  `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
+const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p class="lead">${subtitle}</p></div>`;
+
+function queueList(reviews) {
+  if (!reviews.length) return '<p class="muted">Recurring mistakes will appear here as skills to retest.</p>';
+  return `<ul class="line-list">${reviews.map(review => {
+    const skill = skills[review.skill];
+    const due = review.due <= localDate();
+    const fresh = selectItems(questions, 'review', state.attempts, review.skill).length;
+    return `<li><div class="row wrap">
+      <div><strong>${esc(skill.label)}</strong><div class="muted small">${esc(skill.domainName)} · Check ${review.stage} of 2</div></div>
+      ${tagged(due ? 'Ready to retest' : dateLabel(review.due), due ? 'warm' : '')}
+    </div>${due ? `<div class="actions">${fresh ? action('review', 'Start fresh drill', 'primary', `data-skill="${review.skill}"`) : ''}
+      ${officialButton('questionBank', 'Find a fresh official question')}
+      <a class="btn quiet" href="#log" data-review="${review.skill}">Log a retest</a></div>` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
+function recommendation(reviews) {
+  const due = reviews.find(review => review.due <= localDate());
+  if (run) return {
+    title: 'Resume your Math practice',
+    detail: 'Your practice is open in this tab.',
+    button: '<a class="btn accent" href="#practice">Resume practice</a>',
+  };
+  if (due) {
+    const lastCue = descending(state.attempts).find(item => item.skill === due.skill && item.cue)?.cue;
+    const canDrill = selectItems(questions, 'review', state.attempts, due.skill).length > 0;
+    return {
+      title: skills[due.skill].label,
+      detail: lastCue ? 'Use your prevention cue on a fresh question. ' + lastCue :
+        'Try an unfamiliar question on this skill without hints.',
+      button: canDrill ? action('review', 'Start review', 'accent', `data-skill="${due.skill}"`) :
+        `<a class="btn accent" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Open official question bank ${externalArrow}</a>`,
+    };
+  }
+  const note = descending(state.attempts).find(item => (item.outcome === 'miss' || item.outcome === 'guess') && !item.cue);
+  if (note) return {
+    title: 'Review a recent mistake',
+    detail: skills[note.skill].label + '. Identify the first wrong step and write one thing to check next time.',
+    button: action('edit', 'Add review note', 'accent', `data-id="${esc(note.id)}"`),
+  };
+  if (state.runs.some(item => item.title === specs.module.title)) return {
+    title: 'Practice with official questions',
+    detail: 'Pick a skill from your mistake log and try unfamiliar questions from the official bank.',
+    button: `<a class="btn accent" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Open official question bank ${externalArrow}</a>`,
+  };
+  if (state.runs.some(item => item.title === specs.diagnostic.title)) return {
+    title: 'Rehearse a Math module',
+    detail: 'Try 22 original questions in 35 minutes. Flag difficult questions and return to them before time runs out.',
+    button: action('module', 'Start module', 'accent'),
+  };
+  return {
+    title: 'Start with a Math diagnostic',
+    detail: 'Try 12 original questions in 19 minutes. Review guesses and missed questions afterward.',
+    button: action('diagnostic', 'Start diagnostic', 'accent'),
+  };
+}
+
+function todayView() {
+  const reviews = getReviews(state.attempts);
+  const next = recommendation(reviews);
+  const last = descending(state.scores)[0];
+  const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
+  return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
+    <div class="hero">
+      <section class="hero-main"><p class="eyebrow">Next up</p><h2>${esc(next.title)}</h2><p class="muted">${esc(next.detail)}</p><div class="actions">${next.button}</div></section>
+      <section class="card score-tile"><p class="eyebrow">Target score</p><div class="score">${state.goal}</div>
+       <hr class="divider"><p class="muted small">${last ? `Latest ${esc(scoreSources[last.source])} score` : 'Baseline score'}</p>
+       <strong>${last ? `${last.total}${last.math === null || last.reading === null ? ' · section scores incomplete' : ` · Math ${last.math} · Reading and Writing ${last.reading}`}` : 'Add a score when you have it'}</strong>
+       <div class="actions"><a class="btn quiet" href="#progress">Record a score</a></div>
+      </section>
+    </div>
+    <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
+    <section class="card"><h2>${lastMistake?.cue ? 'Latest prevention cue' : 'Mistake log'}</h2>
+    ${lastMistake?.cue ? `<p>${esc(lastMistake.cue)}</p><p class="muted small">${esc(skills[lastMistake.skill].label)}</p>` : '<p class="muted">Record where you got stuck or guessed, then write one thing to do differently on the next problem.</p>'}
+    <div class="actions"><a class="btn" href="#log">Log practice</a></div></section></div>`;
+}
+
+function practiceView() {
+  if (run) return quizView();
+  if (result) return resultsView();
+  return `${heading('Practice', 'Rehearse Math timing, revisit weak skills, and use Bluebook for full-test benchmarks.')}
+  <div class="grid"><section class="card"><h2>Math diagnostic</h2><p class="muted">12 original questions in 19 minutes across the four Math domains.</p>
+    <div class="actions">${action('diagnostic', 'Start diagnostic', 'primary')}</div></section>
+    <section class="card"><h2>Math module rehearsal</h2><p class="muted">22 original questions in 35 minutes. Flag problems, return to them, and review your raw results afterward.</p>
+    <div class="actions">${action('module', 'Start module', 'primary')} ${officialButton('desmos', 'Open Desmos Test Mode')}</div></section></div>
+  <h2 class="section-heading">Skills to revisit</h2>
+  <section class="card">${queueList(getReviews(state.attempts))}</section>
+  <h2 class="section-heading">Official practice</h2>
+  <section class="card"><p class="muted">Take full adaptive practice tests in Bluebook, review the results in My Practice, and use the question bank to drill by skill and difficulty.</p>
+    <div class="official-links">${officialLink('bluebook', 'Bluebook practice tests')}${officialLink('myPractice', 'My Practice')}${officialLink('questionBank', 'Student Question Bank')}${officialLink('khan', 'Khan Academy')}</div></section>`;
+}
+
+function logView() {
+  const item = state.attempts.find(entry => entry.id === editing);
+  const skill = item?.skill ?? prefillSkill ?? '';
+  const allSkills = Object.values(domains).map(domain => `<optgroup label="${esc(domain.name)}">
+    ${options(domain.skills, skill)}</optgroup>`).join('');
+  const entries = descending(attemptFreshness(state.attempts));
+  return `${heading('Mistake log', 'Capture the first wrong step and one cue to try next time. Log a fresh correct answer here when you finish an official retest.')}
+    <section class="card form-card"><h2>${item ? 'Edit practice record' : 'Log a practice item'}</h2>
+    <form id="log-form"><div class="fields">
+      <label class="field mobile-wide">Skill<select name="skill" required><option value="">Choose a skill</option>${allSkills}</select></label>
+      <label class="field mobile-wide">Question reference<input required name="ref" maxlength="120" placeholder="Example: Bluebook 7 M1 Q12" value="${esc(item?.ref)}"></label>
+      <label class="field">Date<input name="date" type="date" max="${localDate()}" required value="${item?.date ?? localDate()}"></label>
+      <label class="field">Difficulty<select name="level">${options(Object.fromEntries(levels.map(x => [x, x])), item?.level ?? 'Unknown')}</select></label>
+      <label class="field">First result<select name="outcome">${options(outcomes, item?.outcome ?? 'miss')}</select></label>
+      <label class="field">Confidence when answering<select name="confidence">${options(confidence, item?.confidence ?? 'unknown')}</select></label>
+      <label class="field wide">What caused the miss?<select name="cause"><option value="">Choose if known</option>${options(causes, item?.cause)}</select></label>
+      <label class="field wide">First wrong step<textarea name="step" maxlength="250" placeholder="I set the discount and tax as one percentage.">${esc(item?.step)}</textarea></label>
+      <label class="field wide">Prevention cue<input name="cue" maxlength="250" placeholder="Apply discount and tax as two multipliers." value="${esc(item?.cue)}"></label>
+      <label class="field"><input type="checkbox" name="timed" ${item?.timed ? 'checked' : ''}> Timed</label>
+      <label class="field"><input type="checkbox" name="slow" ${item?.slow ? 'checked' : ''}> Took too long</label>
+      <label class="field wide"><input type="checkbox" name="fresh" ${item?.fresh !== false ? 'checked' : ''}> First time seeing this question</label>
+    </div><div class="actions"><button class="btn primary" type="submit">Save practice record</button>
+      ${item ? action('cancel-edit', 'Cancel', 'quiet') : ''}</div><p class="form-error" role="alert" hidden></p></form></section>
+    <h2 class="section-heading">Recent practice</h2>
+    <section class="card">${entries.length ? `<ul class="line-list">${entries.slice(0, 30).map(entry =>
+      `<li><div class="row wrap"><div><strong>${esc(skills[entry.skill].label)}</strong><p class="muted small">${esc(entry.ref)} · ${dateLabel(entry.date)}${entry.fresh ? '' : ' · Repeat'}</p></div>
+      ${tagged(outcomes[entry.outcome], entry.outcome === 'correct' ? 'good' : 'warm')}</div>
+      ${entry.cue ? `<p class="small">${esc(entry.cue)}</p>` : ''}
+      <div class="actions">${action('edit', 'Edit', 'quiet', `data-id="${esc(entry.id)}"`)}</div></li>`).join('')}</ul>` :
+      '<p class="muted">Your practice records will appear here after you save one or finish a drill.</p>'}</section>`;
+}
+
+function progressView() {
+  const trend = bluebookTrend(state.scores);
+  const scores = descending(state.scores);
+  const runs = descending(state.runs);
+  return `${heading('Progress', 'Log real scores and compare fresh Bluebook tests taken under test conditions.')}
+    <div class="grid">
+    <section class="card"><h2>Record a score</h2><form id="score-form">
+    <div class="fields">
+      <label class="field">Source<select name="source">${options(scoreSources, 'bluebook')}</select></label>
+      <label class="field">Date<input name="date" type="date" max="${localDate()}" required value="${localDate()}"></label>
+      <label class="field wide">Total<input name="total" required type="number" min="400" max="1600" step="10" placeholder="400–1600"></label>
+      <label class="field">Math<input name="math" type="number" min="200" max="800" step="10" placeholder="If known"></label>
+      <label class="field">Reading and Writing<input name="reading" type="number" min="200" max="800" step="10" placeholder="If known"></label>
+      <label class="field wide" data-bluebook>Bluebook test number<input name="form" maxlength="80" placeholder="Example: 7"></label>
+      <label class="field wide" data-bluebook><input type="checkbox" name="comparable"> Fresh, timed, unpaused, and unassisted</label>
+    </div><div class="actions"><button class="btn primary" type="submit">Save score</button></div><p class="form-error" role="alert" hidden></p></form></section>
+    <section class="card"><h2>Bluebook trend</h2>
+      ${trend.length ? `<div class="chart">${trend.slice(-8).map(entry => `<div class="row"><span class="small">${dateLabel(entry.date)}</span>
+       <progress max="1600" value="${entry.total}" aria-label="Bluebook score on ${dateLabel(entry.date)}"></progress><strong>${entry.total}</strong></div>`).join('')}</div>`
+       : '<p class="muted">Add a fresh test number and mark the test conditions to start your trend.</p>'}
+      <form id="goal-form"><div class="actions"><label class="field">Target score<input name="goal" required type="number" min="400" max="1600" step="10" value="${state.goal}"></label>
+      <button class="btn" type="submit">Set goal</button></div><p class="form-error" role="alert" hidden></p></form>
+    </section></div>
+    <h2 class="section-heading">Score history</h2>
+    <section class="card">${scores.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Source</th><th scope="col">Total</th><th scope="col">Math</th><th scope="col">Reading and Writing</th></tr></thead>
+       <tbody>${scores.map(entry => `<tr><td>${dateLabel(entry.date)}</td><td>${esc(scoreSources[entry.source])}${entry.form ? ` · ${esc(entry.form)}` : ''}</td>
+       <td><strong>${entry.total}</strong></td><td>${entry.math ?? '—'}</td><td>${entry.reading ?? '—'}</td></tr>`).join('')}</tbody></table></div>` :
+       '<p class="muted">Add your latest score, even if you only know the total.</p>'}</section>
+    ${runs.length ? `<h2 class="section-heading">Practice results</h2><section class="card"><ul class="line-list">${runs.slice(0, 10).map(entry =>
+      `<li><div class="row wrap"><div><strong>${esc(entry.title)}</strong><p class="muted small">${dateLabel(entry.date)} · ${entry.recovered} recovered out of ${entry.flagged} flagged</p></div>
+      ${tagged(`${entry.correct}/${entry.total} correct`)}</div></li>`).join('')}</ul></section>` : ''}
+    <h2 class="section-heading">Your records</h2><section class="card">
+      <p class="muted">Scores and practice are saved in this browser. Export a backup before clearing browser data or moving to a different device.</p>
+      <div class="actions">${action('export', 'Export backup')} ${action('import', 'Restore backup')} ${action('clear', 'Delete local records', 'quiet danger')}
+       <input type="file" id="backup" accept=".json,application/json" hidden></div></section>`;
+}
+
+function timerText() {
+  const remaining = Math.max(0, Math.ceil((run.endsAt - Date.now()) / 1000));
+  return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
+}
+
+function quizView() {
+  const spec = specs[run.kind];
+  const item = quizById[run.items[run.index]];
+  const selected = run.answers[item.id] ?? '';
+  const review = run.kind === 'review';
+  const first = run.firstAttempts[item.id];
+  const phase = run.feedback[item.id];
+  const locked = phase === 'solution';
+  return `${heading(spec.title, review ? esc(skills[item.skill].label) : 'Original Math practice. Work through the set, then review your first answers.')}
+  <div class="practice-layout"><section class="card">
+    <div class="row wrap"><b>Question ${run.index + 1} of ${run.items.length}</b>
+      ${review ? '' : `<span class="timer" id="timer" aria-label="Time remaining">${timerText()}</span>`}</div>
+    <p class="prompt" id="prompt">${esc(item.prompt)}</p>
+    <fieldset aria-labelledby="prompt" ${locked ? 'disabled' : ''}>
+      ${item.choices ? item.choices.map((choice, index) => `<label class="choice"><input type="radio" name="answer" value="${index}" ${selected === String(index) ? 'checked' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> ${esc(choice)}</label>`).join('') :
+      `<label class="field">Your answer<input name="answer" type="text" inputmode="text" maxlength="30" placeholder="Enter a number or fraction" value="${esc(selected)}"></label>`}
+    </fieldset>
+    ${review && !first ? `<fieldset class="confidence"><legend>How confident are you?</legend>
+      ${Object.entries(confidence).filter(([key]) => key !== 'unknown').map(([key, label]) =>
+        `<label class="choice"><input type="radio" name="certainty" value="${key}" ${run.certainty[item.id] === key ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>` : ''}
+    ${phase ? `<div class="feedback" role="status"><b>${locked ? 'Worked solution' : 'Try this hint'}</b><p>${esc(locked ? item.explanation : item.hint)}</p></div>` : ''}
+    <div class="actions">
+      ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish review' : 'Next question', 'primary') :
+        action('check', phase === 'hint' ? 'Check retry' : 'Check answer', 'primary')) :
+        `${action('previous', 'Previous', '', run.index === 0 ? 'disabled' : '')}
+        ${action('next', 'Next question', 'primary', run.index + 1 === run.items.length ? 'disabled' : '')}
+        ${action('flag', run.flagged[item.id] ? 'Remove flag' : 'Flag for review', '', `aria-pressed="${Boolean(run.flagged[item.id])}"`)}
+        ${action('guess', 'Mark as a guess', 'quiet', `aria-pressed="${run.certainty[item.id] === 'low'}"`)}`}
+    </div>
+    </section><aside class="card"><h2>${review ? 'Review session' : 'Question navigator'}</h2>
+    ${review ? '<p class="muted small">Try the problem independently to make the review count.</p>' :
+      `<div class="question-nav">${run.items.map((id, index) => `<button class="btn ${run.answers[id]?.trim() ? 'answered' : ''} ${run.flagged[id] ? 'flagged' : ''}" data-action="jump" data-index="${index}" aria-label="Question ${index+1}${run.flagged[id] ? ', flagged' : ''}" ${index === run.index ? 'aria-current="step"' : ''}>${index+1}</button>`).join('')}</div>
+      ${officialButton('desmos', 'Desmos Test Mode')}`}
+    <div class="actions">${review ? '' : action('finish', 'Finish and review', 'primary')}${action('abandon', 'End session', 'quiet')}</div>
+    </aside></div>`;
+}
+
+function resultsView() {
+  const metrics = result.summary;
+  return `${heading(metrics.title + ' results', 'Use the worked solutions to identify a specific change for your next attempt.')}
+    <section class="card"><h2>Session summary</h2>
+    <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${result.kind === 'review' ? 'First answers correct' : 'Final answers correct'}</span></div>
+      ${result.kind !== 'review' ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
+      <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
+    <div class="actions">${action('close-results', 'Back to practice')}<a class="btn" href="#log">Mistake log</a></div></section>
+    <h2 class="section-heading">Review answers</h2>
+    <section class="card"><ul class="line-list">${result.items.map((entry, index) => {
+      const item = quizById[entry.question];
+      return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}</summary>
+      <p class="prompt">${esc(item.prompt)}</p><p class="small muted">${result.kind === 'review' ? 'Your first answer' : 'Your answer'}: ${esc(entry.answer === '' ? 'Unanswered' : item.choices?.[entry.answer] ?? entry.answer)}</p>
+      <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
+      <p>${esc(item.explanation)}</p>
+      <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)}</div></details></li>`;
+    }).join('')}</ul></section>`;
+}
+
+function render() {
+  const route = page();
+  document.querySelectorAll('nav a').forEach(link => {
+    if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  root.innerHTML = ({ today: todayView, practice: practiceView, log: logView, progress: progressView })[route]();
+}
+
+function navigate(route) {
+  if (page() === route) render();
+  else location.hash = route;
+}
+
+function start(kind, skill) {
+  if (run) {
+    flash('Resume or end the active practice first.');
+    navigate('practice');
+    return;
+  }
+  const items = selectItems(questions, kind, state.attempts, skill);
+  if (!items.length) {
+    flash('Use the official question bank to find a fresh question for this review.');
+    return;
+  }
+  result = undefined;
+  const seconds = specs[kind].seconds;
+  run = {
+    id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
+    endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
+    firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {},
+  };
+  storeRun();
+  navigate('practice');
+}
+
+function jump(index) {
+  if (index < 0 || index >= run.items.length) return;
+  const id = run.items[run.index];
+  if (!Object.hasOwn(run.firstPass, id)) run.firstPass[id] = run.answers[id] ?? '';
+  run.index = index;
+  storeRun();
+  render();
+  root.querySelector('#prompt')?.setAttribute('tabindex', '-1');
+  root.querySelector('#prompt')?.focus({ preventScroll: true });
+}
+
+function check() {
+  const item = quizById[run.items[run.index]];
+  const answer = run.answers[item.id]?.trim();
+  if (!answer) return flash('Enter your answer before checking.');
+  if (!run.firstAttempts[item.id]) {
+    if (!run.certainty[item.id]) return flash('Choose your confidence before checking.');
+    run.firstAttempts[item.id] = { answer, confidence: run.certainty[item.id] };
+    run.feedback[item.id] = grade(item, answer) ? 'solution' : 'hint';
+  } else {
+    run.feedback[item.id] = 'solution';
+  }
+  storeRun();
+  render();
+}
+
+function finish() {
+  const completed = run;
+  if (!completed) return;
+  const timed = completed.kind !== 'review';
+  const items = completed.items.map(id => {
+    const item = quizById[id];
+    const first = completed.firstAttempts[id];
+    const answer = timed ? (completed.answers[id] ?? '').trim() : first?.answer ?? '';
+    const certainty = first?.confidence ?? completed.certainty[id] ?? 'unknown';
+    const outcome = !answer ? 'skipped' : !grade(item, answer) ? 'miss' : certainty === 'low' ? 'guess' : 'correct';
+    return {
+      question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
+      skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: true,
+      slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
+    };
+  });
+  const summary = {
+    id: completed.id, date: completed.date, title: specs[completed.kind].title, total: items.length,
+    correct: items.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
+    flagged: items.filter(entry => completed.flagged[entry.question]).length,
+    flaggedCorrect: items.filter(entry => completed.flagged[entry.question] &&
+      grade(quizById[entry.question], entry.answer)).length,
+    recovered: items.filter(entry => {
+      const item = quizById[entry.question];
+      return completed.flagged[entry.question] && grade(item, entry.answer) &&
+        !grade(item, completed.flagsAt[entry.question] ?? completed.firstPass[entry.question]);
+    }).length,
+  };
+  try {
+    write({ ...state, attempts: [...state.attempts, ...items], runs: [...state.runs, summary] });
+  } catch (error) {
+    completed.endsAt = null;
+    storeRun();
+    flash(error.message);
+    return;
+  }
+  result = { kind: completed.kind, items, summary };
+  run = undefined;
+  storeRun();
+  if (page() === 'practice') render();
+  else flash('Practice complete. Open Practice to review your results.');
+}
+
+document.querySelector('.skip').addEventListener('click', event => {
+  event.preventDefault();
+  root.focus();
+});
+window.addEventListener('hashchange', () => {
+  render();
+  window.scrollTo(0, 0);
+});
+setInterval(() => {
+  if (!run?.endsAt) return;
+  const timer = document.querySelector('#timer');
+  if (timer) timer.textContent = timerText();
+  if (Date.now() >= run.endsAt) finish();
+}, 250);
+
+root.addEventListener('input', event => {
+  const { name, value } = event.target;
+  if (!run || page() !== 'practice') return;
+  const item = run.items[run.index];
+  if (name === 'answer') run.answers[item] = value;
+  else if (name === 'certainty') run.certainty[item] = value;
+  else return;
+  storeRun();
+});
+
+root.addEventListener('change', async event => {
+  const field = event.target;
+  if (field.name === 'source') {
+    root.querySelectorAll('[data-bluebook]').forEach(element => { element.hidden = field.value !== 'bluebook'; });
+  }
+  if (field.id !== 'backup' || !field.files[0]) return;
+  try {
+    const file = field.files[0];
+    if (file.size > 12_000_000) throw new Error('Choose a backup smaller than 12 MB.');
+    const data = validateState(JSON.parse(await file.text()));
+    if (!window.confirm('Replace practice records and scores on this device with this backup?')) return;
+    write(data);
+    run = undefined;
+    result = undefined;
+    storeRun();
+    render();
+    flash('Backup restored.');
+  } catch (error) {
+    flash(error instanceof SyntaxError ? 'Choose a valid JSON backup.' : error.message);
+  } finally {
+    field.value = '';
+  }
+});
+
+root.addEventListener('click', event => {
+  const reviewLink = event.target.closest('[data-review]');
+  if (reviewLink) {
+    event.preventDefault();
+    editing = undefined;
+    prefillSkill = reviewLink.dataset.review;
+    navigate('log');
+    return;
+  }
+  const button = event.target.closest('[data-action]');
+  if (!button) return;
+  const { action: type, id, skill, index } = button.dataset;
+  if (Object.hasOwn(specs, type)) return start(type, skill);
+  if (type === 'edit') {
+    editing = id;
+    prefillSkill = undefined;
+    navigate('log');
+    root.scrollIntoView({ block: 'start' });
+  } else if (type === 'cancel-edit') {
+    editing = undefined;
+    render();
+  } else if (type === 'next') jump(run.index + 1);
+  else if (type === 'previous') jump(run.index - 1);
+  else if (type === 'jump') jump(Number(index));
+  else if (type === 'flag') {
+    const current = run.items[run.index];
+    run.flagged[current] = !run.flagged[current];
+    if (run.flagged[current]) run.flagsAt[current] = run.answers[current] ?? '';
+    storeRun();
+    render();
+  } else if (type === 'guess') {
+    const current = run.items[run.index];
+    if (run.certainty[current] === 'low') delete run.certainty[current];
+    else run.certainty[current] = 'low';
+    storeRun();
+    button.setAttribute('aria-pressed', String(run.certainty[current] === 'low'));
+  } else if (type === 'check') check();
+  else if (type === 'advance-review') {
+    if (run.index + 1 < run.items.length) jump(run.index + 1);
+    else finish();
+  } else if (type === 'finish') {
+    if (window.confirm('Finish this practice and reveal the answers?')) finish();
+  } else if (type === 'abandon') {
+    if (!window.confirm('End this session and discard its unfinished answers?')) return;
+    run = undefined;
+    storeRun();
+    render();
+  } else if (type === 'close-results') {
+    result = undefined;
+    render();
+  } else if (type === 'export') {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'sat-coach-backup-' + localDate() + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } else if (type === 'import') root.querySelector('#backup').click();
+  else if (type === 'clear') {
+    if (!window.confirm('Permanently delete this browser’s SAT practice records and scores?')) return;
+    try {
+      write(emptyState());
+      run = undefined;
+      result = undefined;
+      storeRun();
+      render();
+      flash('Local records deleted.');
+    } catch (error) { flash(error.message); }
+  }
+});
+
+root.addEventListener('submit', event => {
+  const form = event.target;
+  if (!['log-form', 'score-form', 'goal-form'].includes(form.id)) return;
+  event.preventDefault();
+  const data = new FormData(form);
+  const read = key => String(data.get(key) ?? '').trim();
+  try {
+    if (form.id === 'log-form') {
+      if (!read('ref')) throw new Error('Enter a short reference for the question.');
+      const record = {
+        id: editing ?? uid(), date: read('date'), skill: read('skill'), ref: read('ref'),
+        outcome: read('outcome'), confidence: read('confidence'), cause: read('cause'),
+        step: read('step'), cue: read('cue'), level: read('level'),
+        fresh: data.has('fresh'), slow: data.has('slow'), timed: data.has('timed'),
+      };
+      const attempts = editing ? state.attempts.map(entry => entry.id === editing ? record : entry) : [...state.attempts, record];
+      write({ ...state, attempts });
+      editing = undefined;
+      prefillSkill = undefined;
+      flash('Practice record saved.');
+    } else if (form.id === 'score-form') {
+      const total = Number(read('total'));
+      const math = read('math') ? Number(read('math')) : null;
+      const reading = read('reading') ? Number(read('reading')) : null;
+      if (math !== null && reading !== null && math + reading !== total) {
+        throw new Error('The two section scores must add up to the total.');
+      }
+      if ((math !== null && (total - math < 200 || total - math > 800)) ||
+          (reading !== null && (total - reading < 200 || total - reading > 800))) {
+        throw new Error('The total must allow a score from 200 to 800 in each section.');
+      }
+      const source = read('source');
+      const comparable = source === 'bluebook' && data.has('comparable');
+      const formName = source === 'bluebook' ? read('form') : '';
+      if (comparable && !formName) throw new Error('Enter the Bluebook test number to add it to the trend.');
+      const record = { id: uid(), date: read('date'), source, total, math, reading, form: formName, comparable };
+      write({ ...state, scores: [...state.scores, record] });
+      flash('Score saved.');
+    } else {
+      write({ ...state, goal: Number(read('goal')) });
+      flash('Goal updated.');
+    }
+    render();
+  } catch (error) {
+    const output = form.querySelector('.form-error');
+    output.textContent = error.message;
+    output.hidden = false;
+  }
+});
+
+render();
