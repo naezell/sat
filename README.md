@@ -14,6 +14,8 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `
 
 ## Study workflow
 
+- **Start first session** on Today walks a student through an optional baseline, the 19-minute Math diagnostic, one recommended drill, and a delayed independent retest. The retest unlocks two local calendar days after the drill. A miss or a low-confidence answer schedules another fresh check. Walkthrough progress stays with the browser's records and is included in backups.
+
 - **Learn** covers linear systems, quadratic roots, and translating word problems into equations. Eight more lessons cover inequalities, equivalent expressions, nonlinear functions, percentage changes, mean and totals, right-triangle trig, sentence boundaries, and choosing evidence. Each of the 11 lessons has an example, three guided questions, and four separately reserved skill checks. Guided work starts the review cycle. The next check comes due after two days, and the second comes due five days after the first successful check.
 - **Desmos practice** includes three interactive graphs for intersections, roots, and an unknown slope. Each has instructions for reproducing it in the SAT calculator.
 - **Practice** has a 12-question Math diagnostic, a 22-question timed Math module, and a 9-question Reading and Writing set. The 10-question pacing sprint rehearses flagging and returning during a 16-minute timer. Original mock questions are reserved for the full-length session.

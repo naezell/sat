@@ -168,3 +168,18 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 .plan-settings { padding-top: .85rem; margin-top: .9rem; border-top: 1px solid var(--line); }
 .study-sessions .actions { margin-top: 0; }
 .adaptive-field { margin-bottom: .85rem; }
+
+.walk-banner { margin-bottom: 1.15rem; border-color: #a6c0af; background: #f0f6ee; }
+.walk-banner p { margin-top: .3rem; }
+.walk-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; max-width: 820px; padding: 0; margin: 0 0 1rem; list-style: none; }
+.walk-steps li { display: flex; gap: .5rem; align-items: center; border: 1px solid var(--line); border-radius: 9px; padding: .5rem; color: var(--muted); font-weight: 650; font-size: .86rem; }
+.walk-steps li[aria-current="step"] { background: var(--shade); border-color: #9cb6a2; color: var(--dark); }
+.walk-step-number { display: grid; place-items: center; width: 1.45rem; height: 1.45rem; flex: 0 0 1.45rem; border-radius: 50%; background: #e9f0e8; }
+.walk-steps li[aria-current="step"] .walk-step-number { background: var(--dark); color: white; }
+.walk-panel > p { margin-top: .6rem; }
+.walk-practice-link { margin: -.5rem 0 1rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 580px) {
+  .walk-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .walk-banner { align-items: flex-start; }
+}

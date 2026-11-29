@@ -6,6 +6,7 @@ import { questions } from './questions.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
 import { readingPractice } from './mock-reading.mjs';
 import { pacingItems } from './pacing.mjs';
+import { firstSession, walkthroughPhase, walkthroughReason, advanceWalkthrough, pickWalkRetest } from './walkthrough.mjs';
 import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
 import { defaults as studyDefaults, weekPlan, sessionInsights, endVisit } from './study-plan.mjs';
 import { mockForms, mockItems, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
@@ -14,6 +15,8 @@ const dataKey = 'sat-practice-coach-v1';
 const runKey = 'sat-practice-coach-active-v1';
 const reviewItems = [...questions, ...readingPractice];
 const lessonSkills = new Set(Object.keys(lessons));
+const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
+const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
@@ -83,7 +86,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -216,12 +219,26 @@ function studyPlanView() {
     </section>`;
 }
 
+function walkthroughBanner() {
+  const phase = walkthroughPhase(state, localDate());
+  if (phase === 'complete') return '';
+  const title = phase === 'intro' ? 'Start here' : phase === 'retest' ? 'Your first retest is ready' : 'Continue your first session';
+  const detail = phase === 'intro' ? 'Add a baseline, take the Math diagnostic, and work on one skill.' :
+    phase === 'waiting' ? 'Your fresh retest opens ' + dateLabel(state.walkthrough.due) + '.' :
+    phase === 'retest' ? 'Try one new question on the skill you practiced.' : 'Pick up where you left off.';
+  return `<section class="card walk-banner row wrap">
+    <div><h2>${esc(title)}</h2><p class="muted small">${esc(detail)}</p></div>
+    <a class="btn primary" href="#start">${phase === 'intro' ? 'Start first session' : 'Open walkthrough'}</a>
+    </section>`;
+}
+
 function todayView() {
   const reviews = getReviews(state.attempts);
   const next = recommendation(reviews);
   const last = descending(state.scores)[0];
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
   return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
+    ${walkthroughBanner()}
     <div class="hero">
       <section class="hero-main"><p class="eyebrow">Next up</p><h2>${esc(next.title)}</h2><p class="muted">${esc(next.detail)}</p><div class="actions">${next.button}</div></section>
       <section class="card score-tile"><p class="eyebrow">Target score</p><div class="score">${state.goal}</div>
@@ -236,6 +253,83 @@ function todayView() {
     <div class="actions"><a class="btn" href="#log">Log practice</a>
     ${action('show-adaptive', 'Adaptive Math drill')}</div></section></div>
     ${studyPlanView()}`;
+}
+
+const walkthroughStepLabels = ['Baseline', 'Math diagnostic', 'Targeted drill', 'Fresh retest'];
+const walkthroughStepIndex = { intro: 0, baseline: 0, diagnostic: 1, repair: 2, waiting: 3, retest: 3, complete: 4 };
+
+function walkRepair() {
+  const skill = state.walkthrough.skill;
+  const adaptive = adaptivePlan(state.attempts, localDate(), skill);
+  return adaptive ? { kind: 'adaptive', example: adaptive.mode === 'concept' ?
+    adaptiveTopics[skill].example : '', title: adaptiveModes[adaptive.mode].title, detail: adaptiveModes[adaptive.mode].detail } :
+    { kind: 'lesson', example: lessons[skill].steps.join(' '), title: lessons[skill].title, detail: lessons[skill].intro };
+}
+
+function walkthroughBody(phase) {
+  const walk = state.walkthrough;
+  if (run?.walkStage && phase !== 'complete') return `<h2>Continue your current activity</h2>
+    <p class="muted">Your current practice is open in this tab.</p>
+    <div class="actions"><a class="btn primary" href="#practice">Resume practice</a></div>`;
+  if (phase === 'intro') return `<h2>Your first Math practice cycle</h2>
+    <p class="muted">Plan for a 19-minute diagnostic and a short drill. Come back two days after the drill to check what stuck.</p>
+    <div class="actions">${action('walk-begin', 'Begin walkthrough', 'primary')}</div>`;
+  if (phase === 'baseline') return `<h2>Save a baseline score</h2>
+    <p class="muted">The total is enough to start. Add section scores later in Progress.</p>
+    <form id="walk-baseline-form"><div class="fields">
+      <label class="field">SAT total<input name="total" type="number" min="400" max="1600" step="10" inputmode="numeric" required></label>
+      <label class="field">Source<select name="source">${options({ ...scoreSources, other: 'Other practice or unsure' }, 'other')}</select></label>
+      <label class="field">Score date<input name="date" type="date" max="${localDate()}" value="${localDate()}" required></label>
+      </div><div class="actions"><button class="btn primary" type="submit">Save baseline and continue</button>
+      ${action('walk-skip', 'Skip for now', 'quiet')}</div><p class="form-error" role="alert" hidden></p></form>`;
+  if (phase === 'diagnostic') {
+    const recent = descending(state.scores)[0];
+    return `<h2>Take the Math diagnostic</h2>
+      <p class="muted">${recent ? 'Saved baseline · ' + recent.total + '. ' : ''}You’ll have 19 minutes for 12 questions. Mark guesses and flag anything you want to return to.</p>
+      <div class="actions">${action('walk-diagnostic', 'Start Math diagnostic', 'primary')}</div>`;
+  }
+  if (phase === 'repair') {
+    const diagnostic = state.attempts.filter(entry => entry.id.startsWith(walk.diagnosticId + '-'));
+    const plan = walkRepair();
+    return `<h2>Work on one skill</h2><p><strong>${esc(skills[walk.skill].label)}</strong></p>
+      <p class="muted">${esc(walkthroughReason(diagnostic, walk.skill))}</p>
+      <div class="feedback"><strong>${esc(plan.title)}</strong><p>${esc(plan.detail)}</p>
+      ${plan.example ? `<p><strong>Worked example</strong> · ${esc(plan.example)}</p>` : ''}</div>
+      <div class="actions">${action('walk-repair', 'Start recommended drill', 'primary')}</div>`;
+  }
+  if (phase === 'waiting') return `<h2>Come back for a fresh retest</h2>
+    <p>${walk.lastRetestId ? 'Try another new question on ' : 'Your next question will check '}
+    <strong>${esc(skills[walk.skill].label)}</strong>.</p>
+    <p class="muted">Available ${dateLabel(walk.due)}. The wait helps you check what you can still do after a break.</p>
+    <div class="actions"><a class="btn" href="#today">Back to Today</a></div>`;
+  if (phase === 'retest') {
+    const item = pickWalkRetest(walkRetests, state.attempts, walk.skill, walk.openedRetests);
+    return `<h2>Try one fresh question</h2><p><strong>${esc(skills[walk.skill].label)}</strong></p>
+      <p class="muted">Answer on your own and record how confident you are. You’ll see the solution after your first attempt.</p>
+      ${item ? `<div class="actions">${action('walk-retest', 'Start fresh retest', 'primary')}</div>` : `
+       <p class="muted">Choose an unseen question for this skill in the official bank, then log your first attempt here.</p>
+       <div class="actions">${officialButton('questionBank', 'Open official question bank')}</div>
+       <form id="walk-external-form"><div class="fields">
+         <label class="field">Question reference<input name="ref" required maxlength="120"></label>
+         <label class="field">First result<select name="outcome">${options({ correct: 'Correct without hints', miss: 'Missed', guess: 'Correct but unsure' }, 'miss')}</select></label>
+         <label class="field">Confidence<select name="confidence">${options({ low: 'Low', medium: 'Medium', high: 'High' }, 'medium')}</select></label></div>
+         <label class="field"><input name="fresh-independent" type="checkbox" required> First time seeing this question, completed independently</label>
+         <div class="actions"><button class="btn primary" type="submit">Save official retest</button></div><p class="form-error" role="alert" hidden></p></form>`}`;
+  }
+  return `<h2>First practice cycle complete</h2>
+    <p>You answered a fresh question on <strong>${esc(skills[walk.skill].label)}</strong> correctly without help.</p>
+    <p class="muted">Use Today for your next practice and keep recording scores in Progress.</p>
+    <div class="actions"><a class="btn primary" href="#today">Open Today</a></div>`;
+}
+
+function walkthroughView() {
+  const phase = walkthroughPhase(state, localDate());
+  const index = walkthroughStepIndex[phase];
+  return `${heading('First-session walkthrough', 'Follow one Math skill from diagnosis through a delayed retest.')}
+    <ol class="walk-steps">${walkthroughStepLabels.map((label, n) => `<li ${n === index ? 'aria-current="step"' : ''}>
+      <span class="walk-step-number" aria-hidden="true">${n + 1}</span><span>${label}</span>
+      ${n < index ? '<span class="sr-only">completed</span>' : ''}</li>`).join('')}</ol>
+    <section class="card form-card walk-panel">${walkthroughBody(phase)}</section>`;
 }
 
 function adaptiveView() {
@@ -263,6 +357,7 @@ function practiceView() {
   if (showAdaptive) return adaptiveView();
   if (result) return resultsView();
   return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
+  <p class="walk-practice-link"><a href="#start">First-session walkthrough</a></p>
   <section class="card full-mock"><h2>Full-length original mock</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Practice routing uses your first-module results and the report shows raw accuracy.</p>
     ${state.runs.some(entry => entry.mock) ? '<p class="muted small">This form has been completed before. A retake reuses its questions.</p>' : ''}
     <div class="actions">${action('mock', 'Start full mock', 'primary')}</div></section>
@@ -454,8 +549,8 @@ function quizView() {
   const adaptive = run.adaptive;
   const mock = run.kind === 'mock';
   const math = skills[item.skill].section === 'Math';
-  const title = mock ? mockStages[run.stage].title : spec.title;
-  const subtitle = adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
+  const title = run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title : spec.title;
+  const subtitle = run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
     review ? 'Fresh mixed check. Choose a method before answering.' :
     mock ? 'Answers lock when the module ends. Worked solutions appear after Math Module 2.' :
     run.kind === 'pacing' ? 'First pass: answer questions with a clear approach. Flag the others and return with the time left.' :
@@ -483,7 +578,7 @@ function quizView() {
     ${phase ? `<div class="feedback" role="status"><b>${locked ? 'Worked solution' : 'Try this hint'}</b><p>${esc(locked ? item.explanation : item.hint)}</p></div>` : ''}
     <div class="actions">
       ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
-        action('check', phase === 'hint' ? 'Check retry' : 'Check answer', 'primary')) :
+        action('check', run.walkStage === 'retest' ? 'Submit retest' : phase === 'hint' ? 'Check retry' : 'Check answer', 'primary')) :
         `${action('previous', 'Previous', '', run.index === 0 ? 'disabled' : '')}
         ${action('next', 'Next question', 'primary', run.index + 1 === run.items.length ? 'disabled' : '')}
         ${action('flag', run.flagged[item.id] ? 'Remove flag' : 'Flag for review', '', `aria-pressed="${Boolean(run.flagged[item.id])}"`)}
@@ -569,7 +664,8 @@ function resultsView() {
     <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${guided ? 'First answers correct' : 'Final answers correct'}</span></div>
       ${!guided ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
-    <div class="actions">${action('close-results', 'Back to practice')}<a class="btn" href="#log">Mistake log</a></div></section>
+    <div class="actions">${metrics.walkStage ? '<a class="btn primary" href="#start">Continue walkthrough</a>' : ''}
+    ${action('close-results', 'Back to practice')}<a class="btn" href="#log">Mistake log</a></div></section>
     ${mockReport(metrics, result.items)}
     ${adaptiveReport(metrics, result.items)}
     ${practiceInsights(result.items, Boolean(metrics.mock))}
@@ -592,7 +688,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView })[route]();
   if (route === 'learn' && activeGraph) updateGraph();
   if (route === 'practice') beginVisit();
 }
@@ -606,19 +702,22 @@ function runIsTimed(active) {
   return Boolean(specs[active.kind].seconds || active.adaptive?.mode === 'pacing');
 }
 
-function start(kind, skill) {
+function start(kind, skill, walkStage) {
   if (run) {
     flash('Resume or end the active practice first.');
     navigate('practice');
     return;
   }
-  const plan = kind === 'adaptive' ? adaptivePlan(state.attempts, localDate(), adaptiveFocus) : null;
+  const plan = kind === 'adaptive' ? adaptivePlan(state.attempts, localDate(), skill ?? adaptiveFocus) : null;
   let items;
   if (kind === 'adaptive') items = plan?.items ?? [];
   else if (kind === 'mock') items = mockForms.reading1;
   else if (kind === 'reading') items = readingPractice;
   else if (kind === 'pacing') items = pacingItems;
-  else if (kind === 'review') items = reviewSet(skill);
+  else if (walkStage === 'retest') {
+    const item = pickWalkRetest(walkRetests, state.attempts, skill, state.walkthrough.openedRetests);
+    items = item ? [item] : [];
+  } else if (kind === 'review') items = reviewSet(skill);
   else if (kind === 'lesson') items = lessonItems.filter(item => item.skill === skill && item.guided);
   else items = selectItems(questions, kind, state.attempts, skill);
   if (!items.length) {
@@ -627,12 +726,17 @@ function start(kind, skill) {
   }
   result = undefined;
   showAdaptive = false;
+  if (walkStage === 'retest') {
+    write({ ...state, walkthrough: { ...state.walkthrough,
+      openedRetests: [...state.walkthrough.openedRetests, items[0].id] } });
+  }
   const seconds = plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
   run = {
     id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
+    ...(walkStage ? { walkStage } : {}),
     ...(plan ? { adaptive: { skill: plan.skill, mode: plan.mode }, work: {}, strategies: {} } : {}),
   };
   storeRun();
@@ -666,7 +770,15 @@ function check() {
     if (run.adaptive?.mode === 'setup' && !run.work[item.id]?.trim()) return flash('Write your setup before checking.');
     if (!run.certainty[item.id]) return flash('Choose your confidence before checking.');
     run.firstAttempts[item.id] = { answer, confidence: run.certainty[item.id] };
+    if (run.walkStage === 'retest') {
+      storeRun();
+      finish();
+      return;
+    }
     run.feedback[item.id] = grade(item, answer) ? 'solution' : 'hint';
+  } else if (run.walkStage === 'retest') {
+    finish();
+    return;
   } else {
     run.feedback[item.id] = 'solution';
   }
@@ -726,8 +838,8 @@ function finish() {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: true,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
-      ...(completed.kind === 'lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill)
-        ? { guided: true } : {}),
+      ...(completed.kind === 'lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
+        (completed.walkStage === 'repair' && item.skill === state.walkthrough?.skill) ? { guided: true } : {}),
       ...(completed.work?.[id]?.trim() ? { work: completed.work[id] } : {}),
       ...(completed.strategies?.[id] ? { strategy: completed.strategies[id] } : {}),
       ...(timed && completed.elapsed?.[id] !== undefined ? { seconds: Math.floor(completed.elapsed[id] / 1000) } : {}),
@@ -749,10 +861,14 @@ function finish() {
     }).length,
     ...(mocks.length ? { mock: { ...completed.routes } } : {}),
     ...(completed.adaptive ? { adaptive: completed.adaptive } : {}),
+    ...(completed.walkStage ? { walkStage: completed.walkStage } : {}),
   };
   try {
     const alreadySaved = state.runs.some(entry => entry.id === completed.id);
-    if (!alreadySaved) write({ ...state, attempts: [...state.attempts, ...items], runs: [...state.runs, summary] });
+    if (!alreadySaved) {
+      const walkthrough = advanceWalkthrough(state, completed.walkStage, completed.id, items, localDate(), supportedWalkSkills);
+      write({ ...state, attempts: [...state.attempts, ...items], runs: [...state.runs, summary], ...(walkthrough ? { walkthrough } : {}) });
+    }
   } catch (error) {
     completed.endsAt = null;
     storeRun();
@@ -762,7 +878,7 @@ function finish() {
   result = { kind: completed.kind, items, summary };
   run = undefined;
   storeRun();
-  if (page() === 'practice') render();
+  if (page() === 'practice' || page() === 'start') render();
   else flash('Practice complete. Open Practice to review your results.');
 }
 
@@ -824,6 +940,26 @@ root.addEventListener('change', async event => {
   }
 });
 
+function handleWalkAction(type) {
+  const phase = walkthroughPhase(state, localDate());
+  const skill = state.walkthrough?.skill;
+  try {
+    if (type === 'walk-begin' && phase === 'intro') {
+      write({ ...state, walkthrough: firstSession(localDate()) });
+      render();
+    } else if (type === 'walk-skip' && phase === 'baseline') {
+      write({ ...state, walkthrough: { ...state.walkthrough, skipBaseline: true } });
+      render();
+    } else if (type === 'walk-diagnostic' && phase === 'diagnostic') {
+      start('diagnostic', undefined, 'diagnostic');
+    } else if (type === 'walk-repair' && phase === 'repair') {
+      start(walkRepair().kind, skill, 'repair');
+    } else if (type === 'walk-retest' && phase === 'retest') {
+      start('review', skill, 'retest');
+    }
+  } catch (error) { flash(error.message); }
+}
+
 root.addEventListener('click', event => {
   const reviewLink = event.target.closest('[data-review]');
   if (reviewLink) {
@@ -836,6 +972,7 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
+  if (type.startsWith('walk-')) return handleWalkAction(type);
   if (type === 'learn-section') {
     event.preventDefault();
     document.getElementById(id)?.scrollIntoView({ block: 'start' });
@@ -968,12 +1105,31 @@ root.addEventListener('submit', event => {
     feedback.hidden = false;
     return;
   }
-  if (!['log-form', 'score-form', 'goal-form', 'study-form'].includes(form.id)) return;
+  if (!['log-form', 'score-form', 'goal-form', 'study-form', 'walk-baseline-form', 'walk-external-form'].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
   const read = key => String(data.get(key) ?? '').trim();
   try {
-    if (form.id === 'log-form') {
+    if (form.id === 'walk-baseline-form') {
+      if (walkthroughPhase(state, localDate()) !== 'baseline') return;
+      const baseline = { id: uid(), date: read('date'), total: Number(read('total')), source: read('source'),
+        math: null, reading: null, form: '', comparable: false };
+      write({ ...state, scores: [...state.scores, baseline] });
+      flash('Baseline saved.');
+    } else if (form.id === 'walk-external-form') {
+      const today = localDate();
+      if (walkthroughPhase(state, today) !== 'retest' || !data.has('fresh-independent')) return;
+      const ref = read('ref');
+      if (!ref || [...state.walkthrough.openedRetests, ...state.attempts.map(entry => entry.ref)]
+        .some(seen => seen.trim().toLowerCase() === ref.toLowerCase())) {
+        throw new Error('Enter a new, previously unused question reference.');
+      }
+      const record = { id: uid(), date: today, ref, skill: state.walkthrough.skill,
+        outcome: read('outcome'), confidence: read('confidence'), fresh: true };
+      const walkthrough = advanceWalkthrough(state, 'retest', record.id, [record], today, supportedWalkSkills);
+      write({ ...state, attempts: [...state.attempts, record], walkthrough });
+      flash('Retest saved.');
+    } else if (form.id === 'log-form') {
       if (!read('ref')) throw new Error('Enter a short reference for the question.');
       const record = {
         id: editing ?? uid(), date: read('date'), skill: read('skill'), ref: read('ref'),

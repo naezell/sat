@@ -160,6 +160,7 @@ export function validateState(data) {
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'repair', 'retest'].includes(record.walkStage) ? { walkStage: record.walkStage } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),
       ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
@@ -174,8 +175,30 @@ export function validateState(data) {
       !(study.testDate === '' || validDate(study.testDate)))) {
     throw new Error('The backup contains invalid study settings.');
   }
+  const walk = data.walkthrough;
+  let walkthrough;
+  if (walk !== undefined) {
+    const optionalDate = date => date === '' || validDate(date);
+    if (!walk || !validDate(walk.started) || !optionalDate(walk.due) || !optionalDate(walk.completed) ||
+        typeof walk.diagnosticId !== 'string' || typeof walk.repairId !== 'string' ||
+        typeof walk.lastRetestId !== 'string' || (walk.skill !== '' && skills[walk.skill]?.section !== 'Math') ||
+        (walk.diagnosticId && !walk.skill) || (walk.repairId && (!walk.due || !walk.diagnosticId)) ||
+        (walk.completed && (!walk.lastRetestId || !walk.repairId)) ||
+        (walk.openedRetests !== undefined && (!Array.isArray(walk.openedRetests) || walk.openedRetests.length > 100 ||
+          walk.openedRetests.some(ref => !cleanText(ref, 120))))) {
+      throw new Error('The backup contains invalid first-session progress.');
+    }
+    walkthrough = {
+      started: walk.started, skipBaseline: bool(walk.skipBaseline),
+      diagnosticId: cleanText(walk.diagnosticId, 80), skill: walk.skill,
+      repairId: cleanText(walk.repairId, 80), due: walk.due,
+      lastRetestId: cleanText(walk.lastRetestId, 80), completed: walk.completed,
+      openedRetests: [...new Set((walk.openedRetests ?? []).map(ref => cleanText(ref, 120)))],
+    };
+  }
   return { version: 1, goal: data.goal, attempts, scores, runs,
-    ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}) };
+    ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}),
+    ...(walkthrough ? { walkthrough } : {}) };
 
 }
 
