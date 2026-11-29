@@ -6,6 +6,7 @@ import { questions } from './questions.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
 import { readingPractice } from './mock-reading.mjs';
 import { pacingItems } from './pacing.mjs';
+import { desmosCourse, calculatorItems, freshCalculatorItems, calculatorMethodStats } from './desmos-course.mjs';
 import { firstSession, walkthroughPhase, walkthroughReason, advanceWalkthrough, pickWalkRetest } from './walkthrough.mjs';
 import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
 import { defaults as studyDefaults, weekPlan, sessionInsights, endVisit } from './study-plan.mjs';
@@ -17,7 +18,7 @@ const reviewItems = [...questions, ...readingPractice];
 const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
-const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems].map(item => [item.id, item]));
+const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
@@ -27,6 +28,8 @@ const specs = {
   mock: { title: 'Full-length mock', seconds: 32 * 60 },
   pacing: { title: 'Math pacing sprint', seconds: 16 * 60 },
   adaptive: { title: 'Adaptive Math drill', seconds: 0 },
+  'calc-lesson': { title: 'Desmos skills drill', seconds: 0 },
+  'calc-mix': { title: 'Desmos timed mixed set', seconds: 10 * 60 },
 };
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
@@ -37,6 +40,7 @@ let editing;
 let prefillSkill;
 let activeLesson;
 let activeGraph;
+let calculatorTopic;
 let adaptiveFocus;
 let showAdaptive = false;
 let noticeTimer;
@@ -86,7 +90,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -251,7 +255,7 @@ function todayView() {
     <section class="card"><h2>${lastMistake?.cue ? 'Latest prevention cue' : 'Mistake log'}</h2>
     ${lastMistake?.cue ? `<p>${esc(lastMistake.cue)}</p><p class="muted small">${esc(skills[lastMistake.skill].label)}</p>` : '<p class="muted">Record where you got stuck or guessed, then write one thing to do differently on the next problem.</p>'}
     <div class="actions"><a class="btn" href="#log">Log practice</a>
-    ${action('show-adaptive', 'Adaptive Math drill')}</div></section></div>
+    ${action('show-adaptive', 'Adaptive Math drill')} <a class="btn" href="#desmos">Desmos speed course</a></div></section></div>
     ${studyPlanView()}`;
 }
 
@@ -357,7 +361,8 @@ function practiceView() {
   if (showAdaptive) return adaptiveView();
   if (result) return resultsView();
   return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
-  <p class="walk-practice-link"><a href="#start">First-session walkthrough</a></p>
+  <div class="actions walk-practice-link"><a href="#start">First-session walkthrough</a>
+  <a href="#desmos">Desmos speed course</a></div>
   <section class="card full-mock"><h2>Full-length original mock</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Practice routing uses your first-module results and the report shows raw accuracy.</p>
     ${state.runs.some(entry => entry.mock) ? '<p class="muted small">This form has been completed before. A retake reuses its questions.</p>' : ''}
     <div class="actions">${action('mock', 'Start full mock', 'primary')}</div></section>
@@ -378,11 +383,52 @@ function practiceView() {
     <div class="official-links">${officialLink('bluebook', 'Bluebook practice tests')}${officialLink('myPractice', 'My Practice')}${officialLink('questionBank', 'Student Question Bank')}${officialLink('khan', 'Khan Academy')}</div></section>`;
 }
 
+function remainingCalculatorQuestions(topic) {
+  const exposed = topic === 'mixed' ? (state.calculatorSeen ?? []).map(ref => ({ ref })) : [];
+  return freshCalculatorItems(topic, [...state.attempts, ...exposed]);
+}
+
+function calculatorView() {
+  const lesson = calculatorTopic && desmosCourse[calculatorTopic];
+  if (lesson) {
+    const count = remainingCalculatorQuestions(calculatorTopic).length;
+    return `${heading(esc(lesson.title), esc(lesson.goal))}
+      <div class="actions course-nav">${action('calculator-home', 'Back to Desmos course', 'quiet')}</div>
+      <div class="practice-layout"><section class="card"><h2>Worked example</h2><p class="prompt">${esc(lesson.example)}</p>
+      <ol class="steps">${lesson.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+      <p><strong>Quick check</strong> · ${esc(lesson.cue)}</p>
+      <div class="actions">${count ? action('calc-lesson', 'Start skills drill', 'primary', `data-skill="${calculatorTopic}"`) :
+        officialButton('questionBank', 'Find fresh official questions')}
+        ${lesson.graph ? action('show-graph', 'Open interactive graph', '', `data-id="${lesson.graph}"`) : ''}</div>
+      <p class="muted small">${count ? count + ' fresh questions' : 'Your in-app questions for this lesson have been used.'}</p>
+      </section><aside class="card"><h2>Try it in the SAT calculator</h2>
+      <p class="muted">Enter these on separate lines.</p>
+      <ol class="steps"><li><code>${esc(lesson.entries[0])}</code></li><li><code>${esc(lesson.entries[1])}</code></li></ol>
+      ${officialButton('satDesmos', 'Open SAT Desmos')}</aside></div>`;
+  }
+  const mixed = remainingCalculatorQuestions('mixed');
+  const done = state.runs.filter(entry => entry.kind === 'calc-mix').length;
+  return `${heading('Desmos speed course', 'Learn the calculator moves, practice them, and decide when algebra is quicker.')}
+    <section class="card course-highlight"><h2>Timed mixed practice</h2>
+      <p class="muted">Six original questions in 10 minutes. Record the method you used for each question. The report shows your accuracy and average time by method.</p>
+      ${done ? `<p class="muted small">Completed timed sets · ${done}</p>` : ''}
+      <div class="actions">${mixed.length ? action('calc-mix', 'Start timed Desmos set', 'primary') : officialButton('bluebook', 'Practice in Bluebook')}
+      ${officialButton('satDesmos', 'Open SAT Desmos')}</div>
+      ${!mixed.length ? '<p class="muted small">Both fresh in-app sets have been opened. Use official practice for another fresh comparison.</p>' : ''}</section>
+    <h2 class="section-heading">Calculator lessons</h2><div class="grid">${Object.entries(desmosCourse).map(([id, item]) => {
+      const done = state.runs.some(run => run.kind === 'calc-lesson' && run.calculatorTopic === id);
+      return `<section class="card"><h3>${esc(item.title)}</h3><p class="muted">${esc(item.goal)}</p>
+      ${done ? '<p class="muted small">Skills drill completed</p>' : ''}
+      <div class="actions">${action('calculator-topic', 'Open lesson', '', `data-id="${id}"`)}</div></section>`;
+    }).join('')}</div>`;
+}
+
 function learnView() {
   const lesson = activeLesson && lessons[activeLesson];
   const graph = activeGraph && graphDemos[activeGraph];
   if (graph) return `${heading(graph.title, 'Move the slider, read the graph, then check your answer against the equations.')}
-    <button class="btn quiet" data-action="learn-home">Back to Learn</button>
+    <div class="actions course-nav"><button class="btn quiet" data-action="learn-home">Back to Learn</button>
+    <a class="btn quiet" href="#desmos">Desmos speed course</a></div>
     <div class="practice-layout"><section class="card">
       <p class="prompt">${esc(graph.prompt)}</p>
       <div class="graph-legend"><span>${esc(graph.first)}</span><span>${esc(graph.second)}</span></div>
@@ -413,7 +459,7 @@ function learnView() {
   return `${heading('Learn', 'Study a worked example, practice the method, and return for a fresh mixed retest.')}
     <div class="grid-three"><a class="btn" href="#learn" data-action="learn-section" data-id="math-lessons">Math lessons</a>
     <a class="btn" href="#learn" data-action="learn-section" data-id="reading-lessons">Reading and Writing</a>
-    <a class="btn" href="#learn" data-action="learn-section" data-id="graph-lessons">Desmos practice</a></div>
+    <a class="btn" href="#desmos">Desmos speed course</a></div>
     <h2 class="section-heading" id="math-lessons">Math lessons</h2><div class="grid-three">${cards('Math')}</div>
     <h2 class="section-heading" id="reading-lessons">Reading and Writing lessons</h2><div class="grid-three">${cards('Reading and Writing')}</div>
     <h2 class="section-heading" id="graph-lessons">Desmos practice</h2><div class="grid-three">
@@ -547,10 +593,13 @@ function quizView() {
   const selected = run.answers[item.id] ?? '';
   const review = !runIsTimed(run);
   const adaptive = run.adaptive;
+  const calculator = run.kind === 'calc-lesson' || run.kind === 'calc-mix';
   const mock = run.kind === 'mock';
   const math = skills[item.skill].section === 'Math';
   const title = run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title : spec.title;
   const subtitle = run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
+    calculator ? (review ? 'Choose a method, answer, and compare with the worked approach.' :
+      'Choose a method for each problem. The timer continues while the SAT calculator is open in another tab.') :
     review ? 'Fresh mixed check. Choose a method before answering.' :
     mock ? 'Answers lock when the module ends. Worked solutions appear after Math Module 2.' :
     run.kind === 'pacing' ? 'First pass: answer questions with a clear approach. Flag the others and return with the time left.' :
@@ -566,7 +615,7 @@ function quizView() {
     <p class="prompt" id="prompt">${esc(item.prompt)}</p>
     ${adaptive?.mode === 'setup' ? `<label class="field adaptive-field">Write your equation or setup
       <textarea name="adaptive-work" maxlength="250" ${first ? 'readonly' : ''}>${esc(run.work[item.id])}</textarea></label>` : ''}
-    ${adaptive?.mode === 'pacing' ? `<label class="field adaptive-field">Method used<select name="adaptive-strategy">
+    ${adaptive?.mode === 'pacing' || calculator ? `<label class="field adaptive-field">Method used<select name="adaptive-strategy" ${locked ? 'disabled' : ''}>
       <option value="">Choose a method</option>${options(strategyLabels, run.strategies[item.id])}</select></label>` : ''}
     <fieldset aria-labelledby="prompt" ${locked ? 'disabled' : ''}>
       ${item.choices ? item.choices.map((choice, index) => `<label class="choice"><input type="radio" name="answer" value="${index}" ${selected === String(index) ? 'checked' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> ${esc(choice)}</label>`).join('') :
@@ -575,7 +624,9 @@ function quizView() {
     ${review && !first ? `<fieldset class="confidence"><legend>How confident are you?</legend>
       ${Object.entries(confidence).filter(([key]) => key !== 'unknown').map(([key, label]) =>
         `<label class="choice"><input type="radio" name="certainty" value="${key}" ${run.certainty[item.id] === key ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>` : ''}
-    ${phase ? `<div class="feedback" role="status"><b>${locked ? 'Worked solution' : 'Try this hint'}</b><p>${esc(locked ? item.explanation : item.hint)}</p></div>` : ''}
+    ${phase ? `<div class="feedback" role="status"><b>${locked ? 'Worked solution' : 'Try this hint'}</b>
+    <p>${esc(locked ? item.explanation : item.hint)}</p>
+    ${locked && item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}</div>` : ''}
     <div class="actions">
       ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
         action('check', run.walkStage === 'retest' ? 'Submit retest' : phase === 'hint' ? 'Check retry' : 'Check answer', 'primary')) :
@@ -586,9 +637,9 @@ function quizView() {
     </div>
     </section><aside class="card"><h2>${review ? 'Review session' : 'Question navigator'}</h2>
     ${review ? `<p class="muted small">Try the problem independently before checking the answer.</p>
-      ${adaptive ? officialButton('desmos', 'Desmos Test Mode') : ''}` :
+      ${calculator ? officialButton('satDesmos', 'Open SAT Desmos') : adaptive ? officialButton('desmos', 'Desmos Test Mode') : ''}` :
       `<div class="question-nav">${run.items.map((id, index) => `<button class="btn ${run.answers[id]?.trim() ? 'answered' : ''} ${run.flagged[id] ? 'flagged' : ''}" data-action="jump" data-index="${index}" aria-label="Question ${index+1}${run.flagged[id] ? ', flagged' : ''}" ${index === run.index ? 'aria-current="step"' : ''}>${index+1}</button>`).join('')}</div>
-      ${math ? mathReference() + officialButton('desmos', 'Desmos Test Mode') : ''}`}
+      ${math ? mathReference() + (calculator ? officialButton('satDesmos', 'Open SAT Desmos') : officialButton('desmos', 'Desmos Test Mode')) : ''}`}
     <div class="actions">${review ? '' : mock ? action('finish-module', 'Finish module', 'primary') : action('finish', 'Finish and review', 'primary')}${action('abandon', 'End session', 'quiet')}</div>
     </aside></div>`;
 }
@@ -633,21 +684,30 @@ function timeOnQuestion(seconds) {
   return seconds + 's';
 }
 
+function methodComparison(items) {
+  const rows = calculatorMethodStats(items);
+  return rows.map(row => `<li class="row wrap"><strong>${strategyLabels[row.strategy]}</strong>
+    <span>${row.correct}/${row.answered} correct${row.seconds === null ? '' :
+      ' · ' + timeOnQuestion(row.seconds) + ' average on screen'}</span></li>`).join('');
+}
+
+function calculatorReport(summary, items) {
+  if (summary.kind !== 'calc-lesson' && summary.kind !== 'calc-mix') return '';
+  const rows = methodComparison(items);
+  return `<h2 class="section-heading">Accuracy and pace by method</h2><section class="card">
+    ${rows ? `<ul class="line-list">${rows}</ul>
+    <p class="muted small">The methods may have been used on different kinds of questions. Use the worked solutions to compare your choices.</p>` :
+    '<p class="muted small">Tag the method you use on answered questions to see a comparison.</p>'}
+    <div class="actions">${action('calculator-home', 'Back to Desmos speed course', 'primary')}</div></section>`;
+}
+
 function adaptiveReport(summary, items) {
   if (!summary.adaptive) return '';
   const { skill, mode } = summary.adaptive;
-  const comparisons = Object.entries(strategyLabels).flatMap(([id, label]) => {
-    const entries = items.filter(entry => entry.strategy === id && entry.outcome !== 'skipped');
-    if (!entries.length) return [];
-    const times = entries.filter(entry => typeof entry.seconds === 'number');
-    const average = times.length ? Math.round(times.reduce((sum, entry) => sum + entry.seconds, 0) / times.length) : null;
-    const correct = entries.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length;
-    return [`<li class="row wrap"><strong>${label}</strong><span>${correct}/${entries.length} correct${average === null ? '' :
-      ' · ' + timeOnQuestion(average) + ' average on screen'}</span></li>`];
-  });
+  const comparisons = methodComparison(items);
   return `<h2 class="section-heading">Adaptive drill review</h2><section class="card">
     <p><strong>${esc(adaptiveTopics[skill].title)}</strong> · ${esc(adaptiveModes[mode].title)}</p>
-    ${comparisons.length ? `<ul class="line-list">${comparisons.join('')}</ul>
+    ${comparisons.length ? `<ul class="line-list">${comparisons}</ul>
       <p class="muted small">Compare these observations with the difficulty of each question and the method you chose.</p>` : ''}
     <div class="actions">${action('show-adaptive', 'Choose next adaptive drill', '', `data-skill="${skill}"`)}</div>
     ${mode === 'concept' ? '<p class="muted small">A fresh mixed retest is scheduled in your review queue.</p>' : ''}</section>`;
@@ -655,7 +715,7 @@ function adaptiveReport(summary, items) {
 
 function resultsView() {
   const metrics = result.summary;
-  const guided = result.kind === 'review' || result.kind === 'lesson' ||
+  const guided = result.kind === 'review' || result.kind === 'lesson' || result.kind === 'calc-lesson' ||
     (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
   return `${heading(metrics.title + ' results', metrics.mock ?
     'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
@@ -668,6 +728,7 @@ function resultsView() {
     ${action('close-results', 'Back to practice')}<a class="btn" href="#log">Mistake log</a></div></section>
     ${mockReport(metrics, result.items)}
     ${adaptiveReport(metrics, result.items)}
+    ${calculatorReport(metrics, result.items)}
     ${practiceInsights(result.items, Boolean(metrics.mock))}
     <h2 class="section-heading">Review answers</h2>
     <section class="card"><ul class="line-list">${result.items.map((entry, index) => {
@@ -678,6 +739,7 @@ function resultsView() {
       ${entry.work ? `<p><strong>Your setup:</strong> ${esc(entry.work)}</p>` : ''}
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
+      ${item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}
       <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)}</div></details></li>`;
     }).join('')}</ul></section>`;
 }
@@ -688,7 +750,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView })[route]();
   if (route === 'learn' && activeGraph) updateGraph();
   if (route === 'practice') beginVisit();
 }
@@ -709,8 +771,11 @@ function start(kind, skill, walkStage) {
     return;
   }
   const plan = kind === 'adaptive' ? adaptivePlan(state.attempts, localDate(), skill ?? adaptiveFocus) : null;
+  const calculator = kind === 'calc-lesson' || kind === 'calc-mix';
+  const topic = kind === 'calc-mix' ? 'mixed' : skill;
   let items;
-  if (kind === 'adaptive') items = plan?.items ?? [];
+  if (calculator) items = remainingCalculatorQuestions(topic);
+  else if (kind === 'adaptive') items = plan?.items ?? [];
   else if (kind === 'mock') items = mockForms.reading1;
   else if (kind === 'reading') items = readingPractice;
   else if (kind === 'pacing') items = pacingItems;
@@ -730,13 +795,22 @@ function start(kind, skill, walkStage) {
     write({ ...state, walkthrough: { ...state.walkthrough,
       openedRetests: [...state.walkthrough.openedRetests, items[0].id] } });
   }
-  const seconds = plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
+  const seconds = kind === 'calc-mix' ? items.length * 100 : plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
+  if (kind === 'calc-mix') {
+    try {
+      write({ ...state, calculatorSeen: [...(state.calculatorSeen ?? []), ...items.map(item => item.id)] });
+    } catch (error) {
+      flash(error.message);
+      return;
+    }
+  }
   run = {
     id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
     ...(walkStage ? { walkStage } : {}),
+    ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
     ...(plan ? { adaptive: { skill: plan.skill, mode: plan.mode }, work: {}, strategies: {} } : {}),
   };
   storeRun();
@@ -838,7 +912,7 @@ function finish() {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: true,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
-      ...(completed.kind === 'lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
+      ...(completed.kind === 'lesson' || completed.kind === 'calc-lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
         (completed.walkStage === 'repair' && item.skill === state.walkthrough?.skill) ? { guided: true } : {}),
       ...(completed.work?.[id]?.trim() ? { work: completed.work[id] } : {}),
       ...(completed.strategies?.[id] ? { strategy: completed.strategies[id] } : {}),
@@ -862,6 +936,7 @@ function finish() {
     ...(mocks.length ? { mock: { ...completed.routes } } : {}),
     ...(completed.adaptive ? { adaptive: completed.adaptive } : {}),
     ...(completed.walkStage ? { walkStage: completed.walkStage } : {}),
+    ...(completed.calculatorTopic ? { calculatorTopic: completed.calculatorTopic } : {}),
   };
   try {
     const alreadySaved = state.runs.some(entry => entry.id === completed.id);
@@ -973,6 +1048,20 @@ root.addEventListener('click', event => {
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
   if (type.startsWith('walk-')) return handleWalkAction(type);
+  if (type === 'calculator-topic' && Object.hasOwn(desmosCourse, id)) {
+    calculatorTopic = id;
+    navigate('desmos');
+    root.querySelector('h1')?.setAttribute('tabindex', '-1');
+    root.querySelector('h1')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (type === 'calculator-home') {
+    calculatorTopic = undefined;
+    navigate('desmos');
+    window.scrollTo(0, 0);
+    return;
+  }
   if (type === 'learn-section') {
     event.preventDefault();
     document.getElementById(id)?.scrollIntoView({ block: 'start' });

@@ -183,3 +183,6 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   .walk-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .walk-banner { align-items: flex-start; }
 }
+
+.course-highlight { border-color: #a6c0af; background: #f0f6ee; }
+.course-nav { margin: 0 0 .85rem; }

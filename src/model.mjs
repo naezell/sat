@@ -4,6 +4,7 @@ export const resources = {
   questionBank: 'https://satsuite.collegeboard.org/practice/student-question-bank',
   khan: 'https://www.khanacademy.org/test-prep/digital-sat',
   desmos: 'https://www.desmos.com/testing',
+  satDesmos: 'https://www.desmos.com/testing/collegeboard/graphing',
 };
 
 export const domains = {
@@ -159,8 +160,9 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(['diagnostic', 'repair', 'retest'].includes(record.walkStage) ? { walkStage: record.walkStage } : {}),
+      ...(['intersections', 'systems', 'tables', 'choice', 'mixed'].includes(record.calculatorTopic) ? { calculatorTopic: record.calculatorTopic } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),
       ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
@@ -196,7 +198,13 @@ export function validateState(data) {
       openedRetests: [...new Set((walk.openedRetests ?? []).map(ref => cleanText(ref, 120)))],
     };
   }
+  const calculatorSeen = data.calculatorSeen;
+  if (calculatorSeen !== undefined && (!Array.isArray(calculatorSeen) || calculatorSeen.length > 100 ||
+      calculatorSeen.some(ref => typeof ref !== 'string' || !/^calc-mixed-[1-9][0-9]*$/.test(ref)))) {
+    throw new Error('The backup contains invalid calculator practice history.');
+  }
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
     ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}),
     ...(walkthrough ? { walkthrough } : {}) };
 
