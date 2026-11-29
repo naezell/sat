@@ -114,6 +114,10 @@ export function validateState(data) {
         !enumHas(outcomes, record.outcome) || !cleanText(record.id, 80) || !cleanText(record.ref, 120)) {
       throw new Error('The backup contains an invalid practice record.');
     }
+    const pace = record.pace;
+    const hasPace = pace && typeof pace.visited === 'boolean' &&
+      inRange(pace.first, 0, 2100) && inRange(pace.last, 0, 2100 - pace.first) &&
+      ['blank', 'miss', 'correct'].includes(pace.before);
     return {
       id: cleanText(record.id, 80), date: record.date, skill: record.skill, ref: cleanText(record.ref, 120),
       outcome: record.outcome, confidence: enumHas(confidence, record.confidence) ? record.confidence : 'unknown',
@@ -125,6 +129,8 @@ export function validateState(data) {
       ...(cleanText(record.work, 250) ? { work: cleanText(record.work, 250) } : {}),
       ...(['algebra', 'desmos', 'both'].includes(record.strategy) ? { strategy: record.strategy } : {}),
       ...(inRange(record.seconds, 0, 2100) ? { seconds: record.seconds } : {}),
+      ...(hasPace ? { pace: { visited: pace.visited, first: pace.first, last: pace.last, before: pace.before } } : {}),
+      ...(['setup', 'method', 'calculator', 'evidence', 'checking', 'pacing'].includes(record.paceNote) ? { paceNote: record.paceNote } : {}),
       ...(typeof record.response === 'string' ? { response: cleanText(record.response, 30) } : {}),
     };
   });
@@ -160,7 +166,12 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(record.reviewLeft && typeof record.reviewLeft === 'object' ? {
+        reviewLeft: Object.fromEntries(Object.entries(record.reviewLeft).filter(([key, seconds]) =>
+          ['session', 'reading1', 'reading2Lower', 'reading2Upper', 'math1', 'math2Lower', 'math2Upper'].includes(key) &&
+          inRange(seconds, 0, 2100))),
+      } : {}),
       ...(['diagnostic', 'repair', 'retest'].includes(record.walkStage) ? { walkStage: record.walkStage } : {}),
       ...(['intersections', 'systems', 'tables', 'choice', 'mixed'].includes(record.calculatorTopic) ? { calculatorTopic: record.calculatorTopic } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),

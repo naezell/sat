@@ -61,7 +61,7 @@ const rows = {
     ['Hard','nonlinearEq','For what value of c does y = 8x + c meet y = x² + 14 in exactly one point?',-2,'Equate and complete the square: (x − 4)² = c + 2. Set c + 2 = 0 to get one real solution.','A slider can help visualize tangency. Completing the square gives an exact check.'],
   ],
   mixed: [
-    ['Medium','systems','The lines y = 4x − 7 and y = −2x + 11 intersect. What is the y-coordinate of the intersection?',5,'Equate the expressions to get 6x = 18 and x = 3. Then y = 5.','Use the second coordinate of (3, 5). Equate the two expressions for y or graph both lines.'],
+    ['Easy','systems','The lines y = 4x − 7 and y = −2x + 11 intersect. What is the y-coordinate of the intersection?',5,'Equate the expressions to get 6x = 18 and x = 3. Then y = 5.','Use the second coordinate of (3, 5). Equate the two expressions for y or graph both lines.'],
     ['Medium','nonlinearEq','The graphs y = x² − 7x + 6 and y = 6 intersect at x = 0 and at one other x-value. What is that other x-value?',7,'Equating gives x² − 7x = x(x − 7) = 0, so the second root is 7.','Factoring out x is quick. Graphing both sides verifies the other intersection.'],
     ['Easy','nonlinearFn','If f(x) = 25(1.4)ˣ, what is f(2)?',49,'Multiply 25 by (1.4)² = 1.96 to obtain 49.','Define f and enter f(2), or use direct calculator arithmetic.'],
     ['Easy','linear','What is the solution of 6x + 9 = 45?',6,'Subtract 9 and divide by 6.','Use two direct algebra steps.'],

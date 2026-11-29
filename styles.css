@@ -185,4 +185,16 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 }
 
 .course-highlight { border-color: #a6c0af; background: #f0f6ee; }
+.speed-panel { margin-top: 1rem; }
+.speed-task { max-width: 50rem; }
+.speed-task form { max-width: 22rem; margin-top: 1rem; }
+.speed-guidance { margin: .8rem 0; padding: .65rem .8rem; border-left: 3px solid var(--green); background: var(--shade); }
+.speed-guidance p { margin: 0 0 .25rem; }
+.speed-choices { display: grid; gap: .55rem; margin: 1rem 0; }
+.speed-choices .btn { width: 100%; text-align: left; justify-content: flex-start; white-space: normal; }
+.speed-choices .speed-correct:disabled { opacity: 1; border-color: var(--green); background: var(--shade); }
+.pace-item { margin: .55rem 0; }
+.pace-item .field { max-width: 24rem; margin-top: .55rem; }
+.pace-item details { margin: .4rem 0; }
+.pace-cue { margin: .25rem 0; }
 .course-nav { margin: 0 0 .85rem; }
