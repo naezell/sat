@@ -16,6 +16,11 @@ import {
   availableComparisons, comparisonResults,
 } from './speed-coach.mjs';
 import { firstMoves, calculatorMoves } from './speed-exercises.mjs';
+import {
+  testDirections, formulaGroups, navigatorItems, toggleChoice, testQuestion,
+  limitAnswerEntry, remainingSeconds, timerStatus, addHighlight, highlightParts,
+} from './exam-tools.mjs';
+import { createCalculatorDock } from './calculator-dock.mjs';
 
 const dataKey = 'sat-practice-coach-v1';
 const runKey = 'sat-practice-coach-active-v1';
@@ -39,6 +44,13 @@ const specs = {
 };
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
+const calculatorDock = createCalculatorDock(document.querySelector('#calculator-dock'), document.querySelector('#workspace'), () => {
+  if (!run?.tools) return;
+  run.tools.calculator = false;
+  storeRun();
+  syncCalculator();
+  root.querySelector('[data-action=test-calculator]')?.focus();
+});
 let state = emptyState();
 let run;
 let result;
@@ -50,6 +62,7 @@ let calculatorTopic;
 let adaptiveFocus;
 let showAdaptive = false;
 let speedExercise;
+let pendingHighlight;
 let noticeTimer;
 try {
   const saved = localStorage.getItem(dataKey);
@@ -630,29 +643,81 @@ function progressView() {
 }
 
 function timerText() {
-  const remaining = Math.max(0, Math.ceil((run.endsAt - Date.now()) / 1000));
+  const remaining = remainingSeconds(run.endsAt, Date.now());
   return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
 }
 
-function passageView(item) {
+function passageView(item, renderPart = value => esc(value)) {
   if (!item.passage) return '';
   const notesIntro = 'A student has gathered these notes: ';
   if (item.passage.startsWith(notesIntro)) {
     const notes = item.passage.slice(notesIntro.length).split(/(?<=[.!?])\s+(?=[A-Z])/);
     return `<div class="passage">A student has gathered these notes.
-      <ul class="reading-notes">${notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul></div>`;
+      <ul class="reading-notes">${notes.map((note, index) => `<li>${renderPart(note, 'note-' + index)}</li>`).join('')}</ul></div>`;
   }
-  return `<div class="passage">${esc(item.passage).replace(' Text 2:', '<br><br>Text 2:')}</div>`;
+  return `<div class="passage">${item.passage.split(/ (?=Text 2:)/).map(
+    (part, index) => renderPart(part, 'passage-' + index)).join('<br><br>')}</div>`;
 }
 
 function mathReference() {
-  return `<details class="math-reference"><summary>Math reference</summary>
-    <ul class="reading-notes small"><li>Circle: A = πr² and C = 2πr</li>
-    <li>Rectangle: A = lw</li><li>Triangle: A = bh/2</li>
-    <li>Right triangle: a² + b² = c²</li>
-    <li>Rectangular prism: V = lwh</li><li>Cylinder: V = πr²h</li>
-    <li>Sphere: V = 4πr³/3</li><li>Cone: V = πr²h/3</li>
-    <li>Triangle angles sum to 180°.</li></ul></details>`;
+  return `<section class="tool-drawer" aria-label="Math reference">${formulaGroups.map(([title, formulas]) =>
+    `<h3>${title}</h3><ul class="reading-notes">${formulas.map(formula => `<li>${formula}</li>`).join('')}</ul>`).join('')}</section>`;
+}
+
+function isMathQuestion() {
+  const item = quizById[run?.items[run.index]];
+  return skills[item?.skill]?.section === 'Math';
+}
+
+function syncCalculator() {
+  const context = run && page() === 'practice' && isMathQuestion() ? run.id + ':' + (run.stage ?? 0) : undefined;
+  const open = Boolean(context && run.tools?.calculator);
+  calculatorDock.sync(open, context);
+  const trigger = root.querySelector('[data-action=test-calculator]');
+  if (trigger) trigger.setAttribute('aria-expanded', String(open));
+}
+
+function testToolbar(math, notes) {
+  const drawer = run.tools?.drawer;
+  return `<div class="test-toolbar" role="group" aria-label="Question tools">
+    ${math ? action('test-calculator', 'Calculator', '', 'aria-controls="calculator-dock" aria-expanded="false"') : ''}
+    ${math ? action('tool-drawer', 'Reference', '', `data-id="reference" aria-expanded="${drawer === 'reference'}"`) : ''}
+    ${action('tool-drawer', 'Directions', '', `data-id="directions" aria-expanded="${drawer === 'directions'}"`)}
+    ${action('tool-drawer', 'Notes', '', `data-id="notes" aria-expanded="${drawer === 'notes'}"`)}
+    ${action('test-highlight', 'Highlight selection')}
+    ${notes.marks && Object.keys(notes.marks).length ? action('clear-marks', 'Clear highlights', 'quiet') : ''}
+    ${action('test-reader', 'Line reader', '', `aria-pressed="${Boolean(run.tools?.reader)}"`)}
+    ${action('test-zoom', 'Text −', 'quiet', 'data-id="smaller" aria-label="Decrease text size"')}
+    ${action('test-zoom', 'Text +', 'quiet', 'data-id="larger" aria-label="Increase text size"')}
+  </div>
+  ${drawer === 'reference' && math ? mathReference() : ''}
+  ${drawer === 'directions' ? `<section class="tool-drawer" aria-label="Practice directions"><p>${testDirections[math ? 'math' : 'reading']}</p></section>` : ''}
+  ${drawer === 'notes' ? `<section class="tool-drawer"><label class="field">Note for this question
+    <textarea name="test-note" maxlength="1500">${esc(notes.note)}</textarea></label></section>` : ''}`;
+}
+
+function practiceCopy(item, notes) {
+  const renderPart = (text, key) => `<span data-mark-part="${key}">${highlightParts(text, notes.marks?.[key]).map(
+    part => part.marked ? `<mark>${esc(part.text)}</mark>` : esc(part.text)).join('')}</span>`;
+  const reader = Boolean(run.tools?.reader);
+  return `${reader ? `<label class="test-reader-control">Reading guide position
+    <input type="range" min="0" max="100" step="2" value="${run.tools.readerPosition ?? 25}" name="reader-position"></label>` : ''}
+    <div class="test-copy" ${reader ? 'data-reader' : ''} style="--reader-position:${run.tools?.readerPosition ?? 25}%">
+      ${passageView(item, renderPart)}<p class="prompt" id="prompt" tabindex="-1">${renderPart(item.prompt, 'prompt')}</p>
+    </div>`;
+}
+
+function questionNavigator() {
+  const filter = run.tools?.filter ?? 'all';
+  const links = navigatorItems(run, filter);
+  return `<div class="navigator-filters" role="group" aria-label="Filter questions">
+    ${Object.entries({ all: 'All questions', unanswered: 'Unanswered', flagged: 'Flagged' }).map(([key, label]) =>
+      action('test-filter', label, '', `data-id="${key}" aria-pressed="${filter === key}"`)).join('')}</div>
+    ${links.length ? `<div class="question-nav">${links.map(({ index, answered, flagged }) =>
+      `<button type="button" class="btn ${answered ? 'answered' : ''} ${flagged ? 'flagged' : ''}" data-action="jump" data-index="${index}"
+        aria-label="Question ${index + 1}, ${answered ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''}"
+        ${index === run.index ? 'aria-current="step"' : ''}>${index + 1}</button>`).join('')}</div>` :
+      '<p class="muted small">No questions match this filter.</p>'}`;
 }
 
 function breakView() {
@@ -673,10 +738,14 @@ function quizView() {
   const comparing = run.kind === 'calc-compare';
   const mock = run.kind === 'mock';
   const math = skills[item.skill].section === 'Math';
+  const mac = /Mac|iPad/i.test(navigator.platform);
+  const tools = run.tools ?? {};
+  const notes = tools.questions?.[item.id] ?? {};
+  const timer = review ? null : timerStatus(run, Date.now());
   const title = run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title : spec.title;
   const subtitle = run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
     calculator ? (review ? 'Choose a method, answer, and compare with the worked approach.' :
-      'Choose a method for each problem. The timer continues while the SAT calculator is open in another tab.') :
+      'Choose a method for each problem. The calculator is available while the timer runs.') :
     review ? 'Fresh mixed check. Choose a method before answering.' :
     mock ? 'Answers lock when the module ends. Worked solutions appear after Math Module 2.' :
     run.kind === 'pacing' ? 'First pass: answer questions with a clear approach. Flag the others and return with the time left.' :
@@ -685,22 +754,30 @@ function quizView() {
   const phase = run.feedback[item.id];
   const locked = phase === 'solution';
   return `${heading(title, subtitle)}
-  <div class="practice-layout"><section class="card">
+  <div class="practice-layout"><section class="card test-question" style="--question-text-size:${tools.textSize ?? 100}%">
     <div class="row wrap"><b>Question ${run.index + 1} of ${run.items.length}</b>
-      ${review ? '' : `<span class="timer" id="timer" aria-label="Time remaining">${timerText()}</span>`}</div>
+      ${timer ? `<div class="timer-controls"><span class="timer" id="timer" aria-label="Time remaining"${timer.hidden ? ' hidden' : ''}>${timerText()}</span>
+        ${action('test-timer', timer.hidden ? 'Show timer' : 'Hide timer', 'quiet', timer.finalFive ? 'hidden' : '')}</div>` : ''}</div>
+    ${testToolbar(math, notes)}
     ${run.coach ? `<div class="speed-guidance"><p id="review-cue">${reviewCue()}</p>
       ${run.passes?.[currentPaceKey()] ? '' : action('start-review-pass', 'Start review pass', 'quiet')}</div>` : ''}
     ${comparing ? `<p class="speed-guidance"><strong>Use ${esc(strategyLabels[run.strategies[item.id]])} on this question.</strong></p>` : ''}
-    ${passageView(item)}
-    <p class="prompt" id="prompt">${esc(item.prompt)}</p>
+    ${practiceCopy(item, notes)}
     ${adaptive?.mode === 'setup' ? `<label class="field adaptive-field">Write your equation or setup
       <textarea name="adaptive-work" maxlength="250" ${first ? 'readonly' : ''}>${esc(run.work[item.id])}</textarea></label>` : ''}
     ${adaptive?.mode === 'pacing' || calculator ? `<label class="field adaptive-field">Method used<select name="adaptive-strategy" ${locked ? 'disabled' : ''}>
       <option value="">Choose a method</option>${options(strategyLabels, run.strategies[item.id])}</select></label>` : ''}
     <fieldset aria-labelledby="prompt" ${locked ? 'disabled' : ''}>
-      ${item.choices ? item.choices.map((choice, index) => `<label class="choice"><input type="radio" name="answer" value="${index}" ${selected === String(index) ? 'checked' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> ${esc(choice)}</label>`).join('') :
-      `<label class="field">Your answer<input name="answer" type="text" inputmode="text" maxlength="30" placeholder="Enter a number or fraction" value="${esc(selected)}" ${mock ? 'aria-describedby="math-answer-format"' : ''}></label>
-      ${mock ? '<p class="muted small" id="math-answer-format">If a decimal is too long, round it or drop extra digits to fit five characters. A minus sign gets one extra character.</p>' : ''}`}
+      ${item.choices ? item.choices.map((choice, index) => {
+        const excluded = notes.excluded?.includes(index);
+        return `<div class="test-choice-row"><label class="choice${excluded ? ' excluded' : ''}"><input type="radio" name="answer" value="${index}"
+          ${selected === String(index) ? 'checked' : ''}${excluded ? ' disabled' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> <span>${esc(choice)}</span></label>
+          ${action('test-exclude', excluded ? 'Undo' : 'Cross out', 'quiet',
+            `data-index="${index}" aria-label="${excluded ? 'Restore' : 'Eliminate'} option ${'ABCD'[index]}" aria-pressed="${Boolean(excluded)}"`)}</div>`;
+      }).join('') :
+      `<label class="field">Your answer<input name="answer" type="text" inputmode="text" maxlength="${review ? 30 : 6}"
+        placeholder="Enter a number or fraction" value="${esc(selected)}" ${review ? '' : 'aria-describedby="math-answer-format"'}></label>
+      ${review ? '' : '<p class="muted small" id="math-answer-format">Up to five characters, plus one for a minus sign. Round or truncate longer decimals to fit.</p>'}`}
     </fieldset>
     ${review && !first ? `<fieldset class="confidence"><legend>How confident are you?</legend>
       ${Object.entries(confidence).filter(([key]) => key !== 'unknown').map(([key, label]) =>
@@ -718,9 +795,11 @@ function quizView() {
     </div>
     </section><aside class="card"><h2>${review ? 'Review session' : 'Question navigator'}</h2>
     ${review ? `<p class="muted small">Try the problem independently before checking the answer.</p>
-      ${calculator ? officialButton('satDesmos', 'Open SAT Desmos') : adaptive ? officialButton('desmos', 'Desmos Test Mode') : ''}` :
-      `<div class="question-nav">${run.items.map((id, index) => `<button class="btn ${run.answers[id]?.trim() ? 'answered' : ''} ${run.flagged[id] ? 'flagged' : ''}" data-action="jump" data-index="${index}" aria-label="Question ${index+1}${run.flagged[id] ? ', flagged' : ''}" ${index === run.index ? 'aria-current="step"' : ''}>${index+1}</button>`).join('')}</div>
-      ${math ? mathReference() + (calculator || comparing ? officialButton('satDesmos', 'Open SAT Desmos') : officialButton('desmos', 'Desmos Test Mode')) : ''}`}
+      ` : `<div id="test-navigator">${questionNavigator()}</div>
+      <details class="test-shortcuts"><summary>Keyboard shortcuts</summary>
+        <p class="muted small">Use ${mac ? '⌘ + Option' : 'Ctrl + Alt'} with C for calculator, R for reference, and T for timer.
+        Use ${mac ? '⌘ + Control' : 'Ctrl + Alt'} with G for the question menu. Press Esc to close a tool.</p>
+      </details>`}
     <div class="actions">${review ? '' : mock ? action('finish-module', 'Finish module', 'primary') : action('finish', 'Finish and review', 'primary')}${action('abandon', 'End session', 'quiet')}</div>
     </aside></div>`;
 }
@@ -884,11 +963,13 @@ function resultsView() {
 
 function render() {
   const route = page();
+  pendingHighlight = undefined;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
   root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView })[route]();
+  syncCalculator();
   if (route === 'learn' && activeGraph) updateGraph();
   if (route === 'practice') beginVisit();
 }
@@ -949,6 +1030,7 @@ function start(kind, skill, walkStage, coach = false) {
   run = {
     id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
+    startSeconds: seconds,
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(coach ? { coach: true } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
@@ -1016,7 +1098,14 @@ function advanceMock(at) {
   run.index = 0;
   const form = mockFormKey(run.stage, run.routes);
   run.items = form === 'break' ? [] : mockForms[form].map(item => item.id);
-  run.endsAt = at + mockStages[run.stage].minutes * 60_000;
+  run.startSeconds = mockStages[run.stage].minutes * 60;
+  run.endsAt = at + run.startSeconds * 1000;
+  if (run.tools) {
+    run.tools.drawer = undefined;
+    run.tools.calculator = false;
+    run.tools.filter = 'all';
+    run.tools.alerted = false;
+  }
   storeRun();
   if (page() === 'practice') {
     render();
@@ -1034,6 +1123,17 @@ function processClock() {
   }
   const timer = document.querySelector('#timer');
   if (timer && run?.endsAt) timer.textContent = timerText();
+  const toggle = root.querySelector('[data-action=test-timer]');
+  if (toggle && run?.endsAt) {
+    const { hidden, finalFive } = timerStatus(run, now);
+    timer.hidden = hidden;
+    toggle.hidden = finalFive;
+    if (finalFive && run.startSeconds > 300 && !run.tools?.alerted) {
+      (run.tools ??= {}).alerted = true;
+      storeRun();
+      flash('Five minutes or less remain in this session.');
+    }
+  }
   const cue = document.querySelector('#review-cue');
   if (cue && run?.endsAt) {
     const text = reviewCue();
@@ -1123,14 +1223,143 @@ window.addEventListener('hashchange', () => {
 });
 setInterval(processClock, 250);
 
+document.addEventListener('selectionchange', () => {
+  const selection = window.getSelection();
+  if (!run || page() !== 'practice' || !selection?.rangeCount || selection.isCollapsed) return;
+  const range = selection.getRangeAt(0);
+  const startPart = range.startContainer.parentElement?.closest('[data-mark-part]');
+  const endPart = range.endContainer.parentElement?.closest('[data-mark-part]');
+  const parts = [...root.querySelectorAll('[data-mark-part]')];
+  const startIndex = parts.indexOf(startPart);
+  const endIndex = parts.indexOf(endPart);
+  if (startIndex < 0 || endIndex < 0) {
+    pendingHighlight = undefined;
+    return;
+  }
+  const offset = (part, node, position) => {
+    const prefix = document.createRange();
+    prefix.selectNodeContents(part);
+    prefix.setEnd(node, position);
+    return prefix.toString().length;
+  };
+  const selected = parts.slice(startIndex, endIndex + 1).map(part => ({
+    key: part.dataset.markPart,
+    range: [part === startPart ? offset(part, range.startContainer, range.startOffset) : 0,
+      part === endPart ? offset(part, range.endContainer, range.endOffset) : part.textContent.length],
+  })).filter(entry => entry.range[0] < entry.range[1]);
+  pendingHighlight = { id: run.items[run.index], selected };
+});
+
+const testActions = new Set([
+  'test-calculator', 'tool-drawer', 'test-highlight', 'clear-marks',
+  'test-reader', 'test-zoom', 'test-filter', 'test-timer', 'test-exclude',
+]);
+
+function useTestTool(type, id, index) {
+  if (!run || page() !== 'practice' || !run.items.length) return;
+  if (run.endsAt && run.endsAt <= Date.now()) return processClock();
+  const item = quizById[run.items[run.index]];
+  const tools = run.tools ??= {};
+  switch (type) {
+    case 'test-calculator':
+      if (!isMathQuestion()) return;
+      tools.calculator = !tools.calculator;
+      storeRun();
+      syncCalculator();
+      if (tools.calculator) calculatorDock.focus();
+      else root.querySelector('[data-action=test-calculator]')?.focus();
+      return;
+    case 'tool-drawer':
+      if (id === 'reference' && !isMathQuestion()) return;
+      tools.drawer = tools.drawer === id ? '' : id;
+      break;
+    case 'test-highlight': {
+      if (pendingHighlight?.id !== item.id || !pendingHighlight.selected.length) {
+        flash('Select text in the passage or question, then choose Highlight selection.');
+        return;
+      }
+      const notes = testQuestion(run, item.id);
+      const marks = notes.marks ??= {};
+      for (const { key, range } of pendingHighlight.selected) marks[key] = addHighlight(marks[key] ?? [], range);
+      break;
+    }
+    case 'clear-marks':
+      delete testQuestion(run, item.id).marks;
+      break;
+    case 'test-reader':
+      tools.reader = !tools.reader;
+      break;
+    case 'test-zoom':
+      tools.textSize = Math.max(90, Math.min(140, (tools.textSize ?? 100) + (id === 'larger' ? 10 : -10)));
+      break;
+    case 'test-filter':
+      tools.filter = id;
+      break;
+    case 'test-timer':
+      if (!run.endsAt || timerStatus(run, Date.now()).finalFive) return;
+      tools.hideTimer = !tools.hideTimer;
+      break;
+    case 'test-exclude':
+      if (!item.choices?.[index] || run.feedback[item.id] === 'solution') return;
+      toggleChoice(run, item.id, index);
+      break;
+  }
+  storeRun();
+  render();
+  const selector = '[data-action="' + type + '"]' + (id ? '[data-id="' + id + '"]' : '') +
+    (type === 'test-exclude' ? '[data-index="' + index + '"]' : '');
+  root.querySelector(selector)?.focus({ preventScroll: true });
+}
+
+document.addEventListener('keydown', event => {
+  if (!run || page() !== 'practice' || !run.items.length || event.repeat) return;
+  if (event.key === 'Escape') {
+    if (run.tools?.calculator) useTestTool('test-calculator');
+    else if (run.tools?.drawer) useTestTool('tool-drawer', run.tools.drawer);
+    else return;
+    event.preventDefault();
+    return;
+  }
+  if (event.target.closest?.('#calculator-dock')) return;
+  const mac = /Mac|iPad/i.test(navigator.platform);
+  const tools = (mac ? event.metaKey : event.ctrlKey) && event.altKey && !event.shiftKey;
+  const navigation = mac ? event.metaKey && event.ctrlKey : tools;
+  const key = /^(Key[A-Z]|Digit[1-4])$/.test(event.code) ? event.code.slice(-1).toLowerCase() : event.key.toLowerCase();
+  let execute;
+  if (tools && key === 'c' && isMathQuestion()) execute = () => useTestTool('test-calculator');
+  if (tools && key === 'r' && isMathQuestion()) execute = () => useTestTool('tool-drawer', 'reference');
+  if (tools && key === 't' && run.endsAt) execute = () => useTestTool('test-timer');
+  if (tools && /^[1-4]$/.test(key)) execute = () => useTestTool('test-exclude', undefined, Number(key) - 1);
+  if (navigation && key === 'g') execute = () => root.querySelector('#test-navigator button')?.focus();
+  if (navigation && key === 'x') execute = () => root.querySelector('[data-action=next]:enabled')?.click();
+  if (navigation && key === 'b') execute = () => root.querySelector('[data-action=previous]:enabled')?.click();
+  if ((mac ? event.metaKey && event.shiftKey : tools) && key === 'v') {
+    execute = () => root.querySelector('[data-action=flag]')?.click();
+  }
+  if (!execute) return;
+  event.preventDefault();
+  execute();
+});
+
 root.addEventListener('input', event => {
-  const { name, value, id } = event.target;
+  const field = event.target;
+  const { name, value, id } = field;
   if (id === 'graph-parameter') return updateGraph();
   if (!run || page() !== 'practice') return;
   if (run.endsAt && run.endsAt <= Date.now()) return processClock();
   const item = run.items[run.index];
   if (!item) return;
-  if (name === 'answer') run.answers[item] = value;
+  if (name === 'answer') {
+    run.answers[item] = field.type === 'text' && runIsTimed(run) ? limitAnswerEntry(value) : value;
+    if (value !== run.answers[item]) field.value = run.answers[item];
+    const navigator = root.querySelector('#test-navigator');
+    if (navigator) navigator.innerHTML = questionNavigator();
+  }
+  else if (name === 'test-note') testQuestion(run, item).note = value;
+  else if (name === 'reader-position') {
+    (run.tools ??= {}).readerPosition = Number(value);
+    root.querySelector('.test-copy').style.setProperty('--reader-position', value + '%');
+  }
   else if (name === 'certainty') run.certainty[item] = value;
   else if (name === 'adaptive-work' && run.work) run.work[item] = value;
   else if (name === 'adaptive-strategy' && run.strategies) run.strategies[item] = value;
@@ -1216,6 +1445,7 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
+  if (testActions.has(type)) return useTestTool(type, id, Number(index));
   if (type === 'speed-exercise' && (id === 'calculator' || Object.hasOwn(firstMoves, id))) {
     if (run) return flash('Finish your timed practice before starting a speed drill.');
     speedExercise = { kind: id, index: 0, correct: 0 };
