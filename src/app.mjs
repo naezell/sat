@@ -3,14 +3,21 @@ import {
   emptyState, uid, localDate, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
 } from './model.mjs';
 import { questions } from './questions.mjs';
+import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
+import { readingPractice } from './mock-reading.mjs';
+import { mockForms, mockItems, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
 
 const dataKey = 'sat-practice-coach-v1';
 const runKey = 'sat-practice-coach-active-v1';
-const quizById = Object.fromEntries(questions.map(item => [item.id, item]));
+const reviewItems = [...questions, ...readingPractice];
+const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...mockItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
   review: { title: 'Skill review', seconds: 0 },
+  lesson: { title: 'Guided practice', seconds: 0 },
+  reading: { title: 'Reading and Writing maintenance', seconds: 11 * 60 },
+  mock: { title: 'Full-length mock', seconds: 32 * 60 },
 };
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
@@ -19,6 +26,8 @@ let run;
 let result;
 let editing;
 let prefillSkill;
+let activeLesson;
+let activeGraph;
 let noticeTimer;
 try {
   const saved = localStorage.getItem(dataKey);
@@ -28,9 +37,10 @@ try {
 }
 try {
   const active = JSON.parse(sessionStorage.getItem(runKey));
+  const duringBreak = active?.kind === 'mock' && mockStages[active.stage]?.key === 'break';
   if (active && Object.hasOwn(specs, active.kind) && Array.isArray(active.items) &&
-      active.items.length && active.items.every(item => Object.hasOwn(quizById, item)) &&
-      active.index >= 0 && active.index < active.items.length) run = active;
+      active.items.every(item => Object.hasOwn(quizById, item)) &&
+      (duringBreak || (Number.isInteger(active.index) && active.index >= 0 && active.index < active.items.length))) run = active;
 } catch {
   // A malformed browser session starts with the Practice landing page.
 }
@@ -65,7 +75,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'log', 'progress'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -83,31 +93,51 @@ const options = (values, value) => Object.entries(values).map(([id, label]) =>
   `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p class="lead">${subtitle}</p></div>`;
 
+function reviewSet(skill) {
+  const reserved = nextLessonChecks(lessonItems.filter(item => !item.guided), state.attempts, skill);
+  const targets = reserved.length ? reserved : selectItems(reviewItems, 'review', state.attempts, skill);
+  if (!targets.length) return [];
+  // One new target per visit preserves a different target for the second delayed check.
+  const otherSkills = new Set();
+  const seen = new Set(state.attempts.map(entry => entry.ref.trim().toLowerCase()));
+  const distractors = reviewItems.filter(item => {
+    if (item.skill === skill || seen.has(item.id) || otherSkills.has(item.skill) ||
+        skills[item.skill].section !== skills[skill].section) return false;
+    otherSkills.add(item.skill);
+    return true;
+  }).slice(0, 2);
+  if (getReviews(state.attempts).some(review => review.skill === skill && review.stage === 2)) {
+    return [...distractors, targets[0]];
+  }
+  return distractors.length ? [distractors[0], targets[0], ...distractors.slice(1)] : [targets[0]];
+}
+
 function queueList(reviews) {
   if (!reviews.length) return '<p class="muted">Recurring mistakes will appear here as skills to retest.</p>';
   return `<ul class="line-list">${reviews.map(review => {
     const skill = skills[review.skill];
     const due = review.due <= localDate();
-    const fresh = selectItems(questions, 'review', state.attempts, review.skill).length;
+    const fresh = reviewSet(review.skill).length;
     return `<li><div class="row wrap">
       <div><strong>${esc(skill.label)}</strong><div class="muted small">${esc(skill.domainName)} · Check ${review.stage} of 2</div></div>
       ${tagged(due ? 'Ready to retest' : dateLabel(review.due), due ? 'warm' : '')}
-    </div>${due ? `<div class="actions">${fresh ? action('review', 'Start fresh drill', 'primary', `data-skill="${review.skill}"`) : ''}
+    </div><div class="actions">${lessons[review.skill] ? action('show-lesson', 'Learn the method', '', `data-skill="${review.skill}"`) : ''}
+    ${due ? `${fresh ? action('review', 'Start fresh drill', 'primary', `data-skill="${review.skill}"`) : ''}
       ${officialButton('questionBank', 'Find a fresh official question')}
-      <a class="btn quiet" href="#log" data-review="${review.skill}">Log a retest</a></div>` : ''}</li>`;
+      <a class="btn quiet" href="#log" data-review="${review.skill}">Log a retest</a>` : ''}</div></li>`;
   }).join('')}</ul>`;
 }
 
 function recommendation(reviews) {
   const due = reviews.find(review => review.due <= localDate());
   if (run) return {
-    title: 'Resume your Math practice',
+    title: run.kind === 'mock' ? 'Resume your full-length mock' : 'Resume your practice',
     detail: 'Your practice is open in this tab.',
     button: '<a class="btn accent" href="#practice">Resume practice</a>',
   };
   if (due) {
     const lastCue = descending(state.attempts).find(item => item.skill === due.skill && item.cue)?.cue;
-    const canDrill = selectItems(questions, 'review', state.attempts, due.skill).length > 0;
+    const canDrill = reviewSet(due.skill).length > 0;
     return {
       title: skills[due.skill].label,
       detail: lastCue ? 'Use your prevention cue on a fresh question. ' + lastCue :
@@ -160,18 +190,75 @@ function todayView() {
 }
 
 function practiceView() {
+  if (run?.kind === 'mock' && mockStages[run.stage].key === 'break') return breakView();
   if (run) return quizView();
   if (result) return resultsView();
-  return `${heading('Practice', 'Rehearse Math timing, revisit weak skills, and use Bluebook for full-test benchmarks.')}
+  return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
+  <section class="card full-mock"><h2>Full-length original mock</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Practice routing uses your first-module results and the report shows raw accuracy.</p>
+    ${state.runs.some(entry => entry.mock) ? '<p class="muted small">This form has been completed before. A retake reuses its questions.</p>' : ''}
+    <div class="actions">${action('mock', 'Start full mock', 'primary')}</div></section>
   <div class="grid"><section class="card"><h2>Math diagnostic</h2><p class="muted">12 original questions in 19 minutes across the four Math domains.</p>
     <div class="actions">${action('diagnostic', 'Start diagnostic', 'primary')}</div></section>
     <section class="card"><h2>Math module rehearsal</h2><p class="muted">22 original questions in 35 minutes. Flag problems, return to them, and review your raw results afterward.</p>
-    <div class="actions">${action('module', 'Start module', 'primary')} ${officialButton('desmos', 'Open Desmos Test Mode')}</div></section></div>
+    <div class="actions">${action('module', 'Start module', 'primary')} ${officialButton('desmos', 'Open Desmos Test Mode')}</div></section>
+    <section class="card"><h2>Reading and Writing maintenance</h2><p class="muted">9 original questions in 11 minutes, covering grammar, evidence, and transitions.</p>
+    <div class="actions">${action('reading', 'Start Reading and Writing', 'primary')}</div></section></div>
   <h2 class="section-heading">Skills to revisit</h2>
   <section class="card">${queueList(getReviews(state.attempts))}</section>
   <h2 class="section-heading">Official practice</h2>
   <section class="card"><p class="muted">Take full adaptive practice tests in Bluebook, review the results in My Practice, and use the question bank to drill by skill and difficulty.</p>
     <div class="official-links">${officialLink('bluebook', 'Bluebook practice tests')}${officialLink('myPractice', 'My Practice')}${officialLink('questionBank', 'Student Question Bank')}${officialLink('khan', 'Khan Academy')}</div></section>`;
+}
+
+function learnView() {
+  const lesson = activeLesson && lessons[activeLesson];
+  const graph = activeGraph && graphDemos[activeGraph];
+  if (graph) return `${heading(graph.title, 'Move the slider, read the graph, then check your answer against the equations.')}
+    <button class="btn quiet" data-action="learn-home">Back to Learn</button>
+    <div class="practice-layout"><section class="card">
+      <p class="prompt">${esc(graph.prompt)}</p>
+      <div class="graph-legend"><span>${esc(graph.first)}</span><span>${esc(graph.second)}</span></div>
+      <canvas class="demo-graph" id="demo-graph" width="620" height="415" role="img" aria-label="Coordinate graph of the two equations. Intersection coordinates are listed below."></canvas>
+      <label class="field">${esc(graph.parameter)} <output id="graph-parameter-value">${graph.start}</output>
+        <input id="graph-parameter" type="range" min="${graph.min}" max="${graph.max}" step="0.5" value="${graph.start}"></label>
+      <p class="muted small" id="graph-points"></p>
+      <form id="graph-form"><label class="field">Your answer<input name="graph-answer" required type="text" maxlength="25" placeholder="Enter a number or fraction"></label>
+      <div class="actions"><button class="btn primary" type="submit">Check graph answer</button></div>
+      <div class="feedback" role="status" id="graph-feedback" hidden></div></form></section>
+      <aside class="card"><h2>Try it in Desmos</h2><p class="muted">Enter these expressions in the SAT calculator.</p>
+      <ol class="steps">${graph.desmos.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+      ${officialButton('desmos', 'Open Desmos Test Mode')}</aside></div>`;
+  if (lesson) {
+    const reviews = getReviews(state.attempts);
+    return `${heading(lesson.title, lesson.intro)}
+      <button class="btn quiet" data-action="learn-home">Back to Learn</button>
+      <section class="card"><h2>Worked example</h2><p class="prompt">${esc(lesson.problem)}</p>
+      <ol class="steps">${lesson.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
+      <p><strong>Prevention cue</strong> · ${esc(lesson.cue)}</p><div class="actions">
+      ${action('lesson', 'Start guided practice', 'primary', `data-skill="${activeLesson}"`)}
+      ${lesson.graph ? action('show-graph', 'Try the interactive graph', '', `data-id="${lesson.graph}"`) : ''}</div></section>
+      <h2 class="section-heading">Delayed retest</h2><section class="card">${queueList(reviews.filter(review => review.skill === activeLesson))}</section>`;
+  }
+  return `${heading('Learn', 'Study a worked example, practice the method, and return for a fresh mixed retest.')}
+    <h2 class="section-heading">Math lessons</h2><div class="grid-three">
+    ${Object.entries(lessons).map(([id, item]) => `<section class="card"><h3>${esc(item.title)}</h3><p class="muted">${esc(item.intro)}</p>
+      <div class="actions">${action('show-lesson', 'Open lesson', 'primary', `data-skill="${id}"`)}</div></section>`).join('')}</div>
+    <h2 class="section-heading">Desmos practice</h2><div class="grid-three">
+    ${Object.entries(graphDemos).map(([id, item]) => `<section class="card"><h3>${esc(item.title)}</h3>
+      <div class="actions">${action('show-graph', 'Explore graph', '', `data-id="${id}"`)}</div></section>`).join('')}</div>`;
+}
+
+function updateGraph() {
+  const slider = root.querySelector('#graph-parameter');
+  if (!slider) return;
+  const demo = graphDemos[activeGraph];
+  const value = Number(slider.value);
+  root.querySelector('#graph-parameter-value').value = value;
+  plotGraph(root.querySelector('#demo-graph'), demo, value);
+  const shown = demo.points(value).filter(([x, y]) => Math.abs(x) <= 6 && Math.abs(y) <= 9);
+  root.querySelector('#graph-points').textContent = shown.length ?
+    'Visible intersections: ' + shown.map(([x, y]) => `(${Number(x.toFixed(2))}, ${Number(y.toFixed(2))})`).join(', ') :
+    'No intersection in the current graph window.';
 }
 
 function logView() {
@@ -202,7 +289,8 @@ function logView() {
       `<li><div class="row wrap"><div><strong>${esc(skills[entry.skill].label)}</strong><p class="muted small">${esc(entry.ref)} · ${dateLabel(entry.date)}${entry.fresh ? '' : ' · Repeat'}</p></div>
       ${tagged(outcomes[entry.outcome], entry.outcome === 'correct' ? 'good' : 'warm')}</div>
       ${entry.cue ? `<p class="small">${esc(entry.cue)}</p>` : ''}
-      <div class="actions">${action('edit', 'Edit', 'quiet', `data-id="${esc(entry.id)}"`)}</div></li>`).join('')}</ul>` :
+      <div class="actions">${action('edit', 'Edit', 'quiet', `data-id="${esc(entry.id)}"`)}
+      ${lessons[entry.skill] ? action('show-lesson', 'Open related lesson', 'quiet', `data-skill="${entry.skill}"`) : ''}</div></li>`).join('')}</ul>` :
       '<p class="muted">Your practice records will appear here after you save one or finish a drill.</p>'}</section>`;
 }
 
@@ -236,7 +324,8 @@ function progressView() {
        '<p class="muted">Add your latest score, even if you only know the total.</p>'}</section>
     ${runs.length ? `<h2 class="section-heading">Practice results</h2><section class="card"><ul class="line-list">${runs.slice(0, 10).map(entry =>
       `<li><div class="row wrap"><div><strong>${esc(entry.title)}</strong><p class="muted small">${dateLabel(entry.date)} · ${entry.recovered} recovered out of ${entry.flagged} flagged</p></div>
-      ${tagged(`${entry.correct}/${entry.total} correct`)}</div></li>`).join('')}</ul></section>` : ''}
+      ${tagged(`${entry.correct}/${entry.total} correct`)}</div>
+      ${entry.mock ? `<div class="actions">${action('open-report', 'Open mock report', 'quiet', `data-id="${esc(entry.id)}"`)}</div>` : ''}</li>`).join('')}</ul></section>` : ''}
     <h2 class="section-heading">Your records</h2><section class="card">
       <p class="muted">Scores and practice are saved in this browser. Export a backup before clearing browser data or moving to a different device.</p>
       <div class="actions">${action('export', 'Export backup')} ${action('import', 'Restore backup')} ${action('clear', 'Delete local records', 'quiet danger')}
@@ -248,18 +337,55 @@ function timerText() {
   return `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`;
 }
 
+function passageView(item) {
+  if (!item.passage) return '';
+  const notesIntro = 'A student has gathered these notes: ';
+  if (item.passage.startsWith(notesIntro)) {
+    const notes = item.passage.slice(notesIntro.length).split(/(?<=[.!?])\s+(?=[A-Z])/);
+    return `<div class="passage">A student has gathered these notes.
+      <ul class="reading-notes">${notes.map(note => `<li>${esc(note)}</li>`).join('')}</ul></div>`;
+  }
+  return `<div class="passage">${esc(item.passage).replace(' Text 2:', '<br><br>Text 2:')}</div>`;
+}
+
+function mathReference() {
+  return `<details class="math-reference"><summary>Math reference</summary>
+    <ul class="reading-notes small"><li>Circle: A = πr² and C = 2πr</li>
+    <li>Rectangle: A = lw</li><li>Triangle: A = bh/2</li>
+    <li>Right triangle: a² + b² = c²</li>
+    <li>Rectangular prism: V = lwh</li><li>Cylinder: V = πr²h</li>
+    <li>Sphere: V = 4πr³/3</li><li>Cone: V = πr²h/3</li>
+    <li>Triangle angles sum to 180°.</li></ul></details>`;
+}
+
+function breakView() {
+  return `${heading('10-minute break', 'Reading and Writing is complete. Math starts when the break timer reaches zero.')}
+    <section class="card form-card"><div class="row"><h2>Time until Math</h2>
+      <span class="timer" id="timer" aria-label="Time remaining">${timerText()}</span></div>
+      <p class="muted">Your answers are saved in this tab.</p>
+      <div class="actions">${action('abandon', 'End session', 'quiet')}</div></section>`;
+}
+
 function quizView() {
   const spec = specs[run.kind];
   const item = quizById[run.items[run.index]];
   const selected = run.answers[item.id] ?? '';
-  const review = run.kind === 'review';
+  const review = !spec.seconds;
+  const mock = run.kind === 'mock';
+  const math = skills[item.skill].section === 'Math';
+  const title = mock ? mockStages[run.stage].title : spec.title;
+  const subtitle = run.kind === 'lesson' ? esc(skills[item.skill].label) :
+    review ? 'Fresh mixed check. Choose a method before answering.' :
+    mock ? 'Answers lock when the module ends. Worked solutions appear after Math Module 2.' :
+    'Work through the set, then review your answers.';
   const first = run.firstAttempts[item.id];
   const phase = run.feedback[item.id];
   const locked = phase === 'solution';
-  return `${heading(spec.title, review ? esc(skills[item.skill].label) : 'Original Math practice. Work through the set, then review your first answers.')}
+  return `${heading(title, subtitle)}
   <div class="practice-layout"><section class="card">
     <div class="row wrap"><b>Question ${run.index + 1} of ${run.items.length}</b>
       ${review ? '' : `<span class="timer" id="timer" aria-label="Time remaining">${timerText()}</span>`}</div>
+    ${passageView(item)}
     <p class="prompt" id="prompt">${esc(item.prompt)}</p>
     <fieldset aria-labelledby="prompt" ${locked ? 'disabled' : ''}>
       ${item.choices ? item.choices.map((choice, index) => `<label class="choice"><input type="radio" name="answer" value="${index}" ${selected === String(index) ? 'checked' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> ${esc(choice)}</label>`).join('') :
@@ -270,7 +396,7 @@ function quizView() {
         `<label class="choice"><input type="radio" name="certainty" value="${key}" ${run.certainty[item.id] === key ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>` : ''}
     ${phase ? `<div class="feedback" role="status"><b>${locked ? 'Worked solution' : 'Try this hint'}</b><p>${esc(locked ? item.explanation : item.hint)}</p></div>` : ''}
     <div class="actions">
-      ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish review' : 'Next question', 'primary') :
+      ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
         action('check', phase === 'hint' ? 'Check retry' : 'Check answer', 'primary')) :
         `${action('previous', 'Previous', '', run.index === 0 ? 'disabled' : '')}
         ${action('next', 'Next question', 'primary', run.index + 1 === run.items.length ? 'disabled' : '')}
@@ -280,24 +406,47 @@ function quizView() {
     </section><aside class="card"><h2>${review ? 'Review session' : 'Question navigator'}</h2>
     ${review ? '<p class="muted small">Try the problem independently to make the review count.</p>' :
       `<div class="question-nav">${run.items.map((id, index) => `<button class="btn ${run.answers[id]?.trim() ? 'answered' : ''} ${run.flagged[id] ? 'flagged' : ''}" data-action="jump" data-index="${index}" aria-label="Question ${index+1}${run.flagged[id] ? ', flagged' : ''}" ${index === run.index ? 'aria-current="step"' : ''}>${index+1}</button>`).join('')}</div>
-      ${officialButton('desmos', 'Desmos Test Mode')}`}
-    <div class="actions">${review ? '' : action('finish', 'Finish and review', 'primary')}${action('abandon', 'End session', 'quiet')}</div>
+      ${math ? mathReference() + officialButton('desmos', 'Desmos Test Mode') : ''}`}
+    <div class="actions">${review ? '' : mock ? action('finish-module', 'Finish module', 'primary') : action('finish', 'Finish and review', 'primary')}${action('abandon', 'End session', 'quiet')}</div>
     </aside></div>`;
+}
+
+function mockReport(summary, attempts) {
+  if (!summary.mock) return '';
+  const { modules, domains } = mockBreakdown(summary.mock, attempts);
+  const totals = (from, to) => modules.slice(from, to).reduce((n, module) => n + module.correct, 0);
+  return `<h2 class="section-heading">Section results</h2><div class="grid">
+    <section class="card"><h3>Reading and Writing · ${totals(0, 2)}/50</h3>${mockRows(modules.slice(0, 2))}</section>
+    <section class="card"><h3>Math · ${totals(2, 4)}/40</h3>${mockRows(modules.slice(2, 4))}</section>
+    </div><h2 class="section-heading">Accuracy by domain</h2><section class="card">${mockRows(domains.map(domain => ({
+      title: domain.label, correct: domain.correct, total: domain.total,
+    })))}</section>`;
+}
+
+function mockRows(items) {
+  return `<ul class="line-list">${items.map(item => `<li class="row"><div>${esc(item.title)}
+    ${item.route ? `<div class="muted small">${esc(item.route)}</div>` : ''}
+    </div><strong>${item.correct}/${item.total}</strong></li>`).join('')}</ul>`;
 }
 
 function resultsView() {
   const metrics = result.summary;
-  return `${heading(metrics.title + ' results', 'Use the worked solutions to identify a specific change for your next attempt.')}
+  const guided = result.kind === 'review' || result.kind === 'lesson';
+  return `${heading(metrics.title + ' results', metrics.mock ?
+    'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
+    'Use the worked solutions to identify a specific change for your next attempt.')}
     <section class="card"><h2>Session summary</h2>
-    <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${result.kind === 'review' ? 'First answers correct' : 'Final answers correct'}</span></div>
-      ${result.kind !== 'review' ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
+    <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${guided ? 'First answers correct' : 'Final answers correct'}</span></div>
+      ${!guided ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
     <div class="actions">${action('close-results', 'Back to practice')}<a class="btn" href="#log">Mistake log</a></div></section>
+    ${mockReport(metrics, result.items)}
     <h2 class="section-heading">Review answers</h2>
     <section class="card"><ul class="line-list">${result.items.map((entry, index) => {
       const item = quizById[entry.question];
-      return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}</summary>
-      <p class="prompt">${esc(item.prompt)}</p><p class="small muted">${result.kind === 'review' ? 'Your first answer' : 'Your answer'}: ${esc(entry.answer === '' ? 'Unanswered' : item.choices?.[entry.answer] ?? entry.answer)}</p>
+      return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}${entry.trial ? ' · Trial item' : ''}</summary>
+      ${passageView(item)}
+      <p class="prompt">${esc(item.prompt)}</p><p class="small muted">${guided ? 'Your first answer' : 'Your answer'}: ${esc(entry.answer === '' ? 'Unanswered' : item.choices?.[entry.answer] ?? entry.answer)}</p>
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
       <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)}</div></details></li>`;
@@ -310,7 +459,8 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, log: logView, progress: progressView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView })[route]();
+  if (route === 'learn' && activeGraph) updateGraph();
 }
 
 function navigate(route) {
@@ -324,7 +474,12 @@ function start(kind, skill) {
     navigate('practice');
     return;
   }
-  const items = selectItems(questions, kind, state.attempts, skill);
+  let items;
+  if (kind === 'mock') items = mockForms.reading1;
+  else if (kind === 'reading') items = readingPractice;
+  else if (kind === 'review') items = reviewSet(skill);
+  else if (kind === 'lesson') items = lessonItems.filter(item => item.skill === skill && item.guided);
+  else items = selectItems(questions, kind, state.attempts, skill);
   if (!items.length) {
     flash('Use the official question bank to find a fresh question for this review.');
     return;
@@ -335,6 +490,7 @@ function start(kind, skill) {
     id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {},
+    ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
   };
   storeRun();
   navigate('practice');
@@ -366,11 +522,47 @@ function check() {
   render();
 }
 
+function advanceMock(at) {
+  const stage = mockStages[run.stage];
+  if (stage.key === 'reading1') run.routes.reading = routeModule(stage.key, run.answers);
+  if (stage.key === 'math1') run.routes.math = routeModule(stage.key, run.answers);
+  if (run.stage === mockStages.length - 1) {
+    finish();
+    return;
+  }
+  run.stage++;
+  run.index = 0;
+  const form = mockFormKey(run.stage, run.routes);
+  run.items = form === 'break' ? [] : mockForms[form].map(item => item.id);
+  run.endsAt = at + mockStages[run.stage].minutes * 60_000;
+  storeRun();
+  if (page() === 'practice') {
+    render();
+    root.querySelector('h1')?.setAttribute('tabindex', '-1');
+    root.querySelector('h1')?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+function processClock() {
+  const now = Date.now();
+  while (run?.endsAt && run.endsAt <= now) {
+    if (run.kind === 'mock') advanceMock(run.endsAt);
+    else finish();
+  }
+  const timer = document.querySelector('#timer');
+  if (timer && run?.endsAt) timer.textContent = timerText();
+}
+
 function finish() {
   const completed = run;
   if (!completed) return;
-  const timed = completed.kind !== 'review';
-  const items = completed.items.map(id => {
+  const timed = Boolean(specs[completed.kind].seconds);
+  const mocks = completed.kind === 'mock' ? mockSections(completed.routes) : [];
+  const pool = mocks.length ? mocks.flatMap(module =>
+    module.items.map(item => ({ id: item.id, trial: isTrial(module.key, item.id) }))) :
+    completed.items.map(id => ({ id, trial: false }));
+  const items = pool.map(({ id, trial }) => {
     const item = quizById[id];
     const first = completed.firstAttempts[id];
     const answer = timed ? (completed.answers[id] ?? '').trim() : first?.answer ?? '';
@@ -380,22 +572,27 @@ function finish() {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: true,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
+      ...(completed.kind === 'lesson' ? { guided: true } : {}),
+      ...(mocks.length ? { response: answer, trial } : {}),
     };
   });
+  const scored = items.filter(item => !item.trial);
   const summary = {
-    id: completed.id, date: completed.date, title: specs[completed.kind].title, total: items.length,
-    correct: items.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
-    flagged: items.filter(entry => completed.flagged[entry.question]).length,
-    flaggedCorrect: items.filter(entry => completed.flagged[entry.question] &&
+    id: completed.id, date: completed.date, title: specs[completed.kind].title, total: scored.length,
+    correct: scored.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
+    flagged: scored.filter(entry => completed.flagged[entry.question]).length,
+    flaggedCorrect: scored.filter(entry => completed.flagged[entry.question] &&
       grade(quizById[entry.question], entry.answer)).length,
-    recovered: items.filter(entry => {
+    recovered: scored.filter(entry => {
       const item = quizById[entry.question];
       return completed.flagged[entry.question] && grade(item, entry.answer) &&
         !grade(item, completed.flagsAt[entry.question] ?? completed.firstPass[entry.question]);
     }).length,
+    ...(mocks.length ? { mock: { ...completed.routes } } : {}),
   };
   try {
-    write({ ...state, attempts: [...state.attempts, ...items], runs: [...state.runs, summary] });
+    const alreadySaved = state.runs.some(entry => entry.id === completed.id);
+    if (!alreadySaved) write({ ...state, attempts: [...state.attempts, ...items], runs: [...state.runs, summary] });
   } catch (error) {
     completed.endsAt = null;
     storeRun();
@@ -417,17 +614,15 @@ window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
 });
-setInterval(() => {
-  if (!run?.endsAt) return;
-  const timer = document.querySelector('#timer');
-  if (timer) timer.textContent = timerText();
-  if (Date.now() >= run.endsAt) finish();
-}, 250);
+setInterval(processClock, 250);
 
 root.addEventListener('input', event => {
-  const { name, value } = event.target;
+  const { name, value, id } = event.target;
+  if (id === 'graph-parameter') return updateGraph();
   if (!run || page() !== 'practice') return;
+  if (run.endsAt && run.endsAt <= Date.now()) return processClock();
   const item = run.items[run.index];
+  if (!item) return;
   if (name === 'answer') run.answers[item] = value;
   else if (name === 'certainty') run.certainty[item] = value;
   else return;
@@ -470,8 +665,44 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
-  if (Object.hasOwn(specs, type)) return start(type, skill);
-  if (type === 'edit') {
+  if (Object.hasOwn(specs, type)) {
+    if (type === 'mock' && !run && !window.confirm('Start the 2 hour 24 minute mock now?')) return;
+    return start(type, skill);
+  }
+  if (type === 'show-lesson' && Object.hasOwn(lessons, skill)) {
+    activeLesson = skill;
+    activeGraph = undefined;
+    navigate('learn');
+    window.scrollTo(0, 0);
+  } else if (type === 'show-graph' && Object.hasOwn(graphDemos, id)) {
+    activeGraph = id;
+    navigate('learn');
+    window.scrollTo(0, 0);
+  } else if (type === 'learn-home') {
+    if (activeGraph) activeGraph = undefined;
+    else activeLesson = undefined;
+    render();
+    window.scrollTo(0, 0);
+  } else if (type === 'finish-module') {
+    const current = run.stage;
+    if (window.confirm('Finish this module and lock its answers?') && run?.stage === current) {
+      if (run.endsAt && run.endsAt <= Date.now()) processClock();
+      else advanceMock(Date.now());
+    }
+  } else if (type === 'open-report') {
+    if (run) return flash('Finish or end your active practice before opening a report.');
+    const summary = state.runs.find(entry => entry.id === id && entry.mock);
+    if (!summary) return;
+    const entries = new Map(state.attempts.map(entry => [entry.id, entry]));
+    const items = mockSections(summary.mock).flatMap(module => module.items.map(item => {
+      const attempt = entries.get(summary.id + '-' + item.id);
+      const answer = attempt?.response ?? '';
+      const outcome = !answer ? 'skipped' : !grade(item, answer) ? 'miss' : attempt?.confidence === 'low' ? 'guess' : 'correct';
+      return { id: summary.id + '-' + item.id, question: item.id, answer, outcome, trial: isTrial(module.key, item.id) };
+    }));
+    result = { kind: 'mock', items, summary };
+    navigate('practice');
+  } else if (type === 'edit') {
     editing = id;
     prefillSkill = undefined;
     navigate('log');
@@ -531,6 +762,20 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'graph-form') {
+    event.preventDefault();
+    const demo = graphDemos[activeGraph];
+    const answer = new FormData(form).get('graph-answer');
+    const current = Number(root.querySelector('#graph-parameter').value);
+    const feedback = root.querySelector('#graph-feedback');
+    const position = demo.target ?? demo.answer;
+    feedback.textContent = current !== position ?
+      (demo.target === null ? 'Move the slider to your proposed slope and check whether the two lines are parallel.' :
+        'Set the slider to ' + position + ' to solve the equation in this question.') :
+      grade(demo, answer) ? 'Correct. ' + demo.solution : 'Try again. Read the requested coordinate or parameter and verify using the equations.';
+    feedback.hidden = false;
+    return;
+  }
   if (!['log-form', 'score-form', 'goal-form'].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
@@ -544,6 +789,9 @@ root.addEventListener('submit', event => {
         step: read('step'), cue: read('cue'), level: read('level'),
         fresh: data.has('fresh'), slow: data.has('slow'), timed: data.has('timed'),
       };
+      const previous = state.attempts.find(item => item.id === editing);
+      if (previous?.guided) record.guided = true;
+      if (previous?.response !== undefined) record.response = previous.response;
       const attempts = editing ? state.attempts.map(entry => entry.id === editing ? record : entry) : [...state.attempts, record];
       write({ ...state, attempts });
       editing = undefined;

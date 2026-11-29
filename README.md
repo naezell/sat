@@ -1,6 +1,6 @@
 # SAT Practice Coach
 
-A Math-first study companion for the digital SAT. Use the coach for original drills, mistake analysis, and spaced retests. Use Bluebook for official full-length practice and scaled scores.
+A Math-first study companion for the digital SAT. Study with original drills, mistake analysis, spaced retests, and a full-length rehearsal. Use Bluebook for official adaptive practice and scaled scores.
 
 ## Run locally
 
@@ -10,18 +10,20 @@ Requires Python 3 for the local server and Node.js 22 or later for the tests. Th
 npm start
 ```
 
-Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `npm test` in another terminal. The app is a static site and uses browser storage. Progress is specific to the browser and URL. Use Export backup and Restore backup under Progress when moving devices.
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `npm test` in another terminal. The app uses browser storage. Progress is specific to the browser and URL. Use Export backup and Restore backup under Progress when moving devices.
 
-## First release
+## Study workflow
 
-- Log a baseline total with or without section scores and adjust the 1510 goal.
-- Record a first wrong step, confidence, and prevention cue. Two recent misses or guesses on distinct questions in a skill start a review cycle. Use fresh independent answers for the two review checks.
-- Run a 12-question diagnostic or a 22-question, 35-minute original Math rehearsal. Questions cover all four SAT Math domains and include multiple-choice and student-produced responses. The rehearsal supports skipping, revisiting and flagging questions. Results are raw practice counts.
-- Use official links in Practice, and record scores from fresh, timed, unpaused, and unassisted Bluebook practice tests to compare them over time.
-- Export, restore, and clear local study data.
+- **Learn** covers linear systems, quadratic roots, and translating word problems into equations. Each lesson has an example, three guided questions, and four separately reserved skill checks. Guided work starts the review cycle. The next check comes due after two days, and the second comes due five days after the first successful check.
+- **Desmos practice** includes three interactive graphs for intersections, roots, and an unknown slope. Each has instructions for reproducing it in the SAT calculator.
+- **Practice** has a 12-question Math diagnostic, a 22-question timed Math module, and a 9-question Reading and Writing set. Original mock questions are reserved for the full-length session.
+- **Mistake log** tracks a first wrong step, a prevention cue, confidence, and timing. Two recent misses or guesses on distinct questions in a skill start a review cycle outside guided practice. Guesses and guided answers do not fulfill delayed checks.
+- **Progress** stores baseline and official scores, completed mock reports, and exportable local records. Enter a total even if section scores are unavailable.
 
-## Official materials and future full-length rehearsal
+## Full-length original rehearsal
 
-Public paper practice tests and the sign-in-based Student Question Bank are available through [College Board](https://satsuite.collegeboard.org/practice). The app links to official resources. Its bank contains original questions, hints, and explanations.
+One full-length form contains six module banks and presents four modules per sitting. It uses the public SAT format of two 27-question Reading and Writing modules at 32 minutes each, two 22-question Math modules at 35 minutes each, and a 10-minute break between sections. The timer continues across reloads in the same browser tab. Submitting or timing out locks the current module.
 
-A full-length rehearsal can use the public blueprint of two 27-question Reading and Writing modules at 32 minutes each, two 22-question Math modules at 35 minutes each, and a 10-minute break between sections. An original exam needs reviewed items, alternate second modules, and pilot data to calibrate item difficulty and routing. Keep a custom mock's raw accuracy distinct from Bluebook benchmarks. See [SAT structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [College Board scoring](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
+The app chooses a lower- or higher-difficulty second module independently for each section. The practice thresholds are 18 of 25 in Reading and Writing and 14 of 20 in Math. Two trial questions per module are included in the experience and excluded from routing and raw accuracy. Results report 90 scored questions by section and domain and offer worked solutions for all 98 presented questions.
+
+The two second-module paths and their thresholds are app-authored practice rules without psychometric calibration. Use Bluebook for official scaled scores and test readiness. See [SAT structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [College Board scoring](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).

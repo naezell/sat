@@ -120,6 +120,8 @@ export function validateState(data) {
       step: cleanText(record.step, 250), cue: cleanText(record.cue, 250),
       level: levels.includes(record.level) ? record.level : 'Unknown',
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
+      ...(record.guided === true ? { guided: true } : {}),
+      ...(typeof record.response === 'string' ? { response: cleanText(record.response, 30) } : {}),
     };
   });
   const scores = data.scores.map(record => {
@@ -138,8 +140,11 @@ export function validateState(data) {
     };
   });
   const runs = data.runs.map(record => {
+    const mock = ['lower', 'upper'].includes(record?.mock?.reading) && ['lower', 'upper'].includes(record?.mock?.math);
     if (!record || !validDate(record.date) || !cleanText(record.id, 80) ||
-        !inRange(record.total, 1, 50) || !inRange(record.correct, 0, record.total) ||
+        (record.mock !== undefined && !mock) ||
+        (mock ? record.total !== 90 : !inRange(record.total, 1, 50)) ||
+        !inRange(record.correct, 0, record.total) ||
         !inRange(record.flagged, 0, record.total) ||
         !inRange(record.flaggedCorrect, 0, Math.min(record.correct, record.flagged)) ||
         !inRange(record.recovered, 0, record.flaggedCorrect)) {
@@ -149,6 +154,7 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
+      ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),
     };
   });
   for (const records of [attempts, scores, runs]) {
@@ -177,13 +183,16 @@ export function getReviews(attempts) {
     if (!attempt.fresh || attempt.outcome === 'skipped') continue;
     const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
     const independent = attempt.outcome === 'correct' && attempt.confidence !== 'low';
+    if (attempt.guided && !previous.review) {
+      previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
+    }
     if (!independent) {
       previous.evidence = previous.evidence.filter(day => day >= addDays(attempt.date, -21));
       previous.evidence.push(attempt.date);
       if (previous.evidence.length >= 2 || previous.review) {
         previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
       }
-    } else if (previous.review && attempt.date >= previous.review.due) {
+    } else if (!attempt.guided && previous.review && attempt.date >= previous.review.due) {
       if (previous.review.stage === 1) {
         previous.review = { skill: attempt.skill, due: addDays(attempt.date, 5), stage: 2 };
       } else {
