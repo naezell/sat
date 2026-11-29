@@ -83,7 +83,7 @@ const mathRows = {
     ['The function f(x) = 2(x + 3)² + 8 has a minimum. What is the input at its minimum?', -3, 'The positive square term is minimized by setting x + 3 = 0.'],
     ['A company’s expected remaining inventory is modeled by 640(0.75)ᵗ, with t in weeks. What percent is lost each week?', 25, 'The coefficient 0.75 keeps 75% each week. The other 25% is lost.'],
     ['For f(x) = −2(x − 5)² + 26, what is f(8)?', 8, 'Substitute x = 8 to get −2(3²) + 26 = 8.'],
-    ['A population is 810(1/9)^(t/4), where t is in months. By what factor does it change every two months? Enter a fraction.', 1/3, 'A two-month increment adds 1/2 to the exponent. The factor is the square root of 1/9.'],
+    ['A population is 810(1/9)^(t/4), where t is in months. By what factor does it change every two months?', 1/3, 'A two-month increment adds 1/2 to the exponent. The factor is the square root of 1/9.'],
   ],
   percentages: [
     ['An $84 ticket is discounted by 25%. What is the sale price in dollars?', 63, 'The buyer pays 75% of the price. Multiply 84 by 0.75.'],
@@ -97,7 +97,7 @@ const mathRows = {
   distributions: [
     ['Five values have mean 18. Four of them are 8, 13, 20, and 24. What is the fifth?', 25, 'The total is 90. The known values sum to 65, leaving 25.'],
     ['Three measurements have mean 14 and seven others have mean 24. What is the overall mean?', 21, 'The combined total is 3(14) + 7(24) = 210 over ten observations.'],
-    ['A data set of 6 values has mean 11. A seventh value of 24 is added. What is the new mean? Enter a fraction.', 90/7, 'The total increases from 66 to 90. The new number of values is 7.'],
+    ['A data set of 6 values has mean 11. A seventh value of 24 is added. What is the new mean?', 90/7, 'The total increases from 66 to 90. The new number of values is 7.'],
     ['A set of 12 values averages 15. Two values, 14 and 22, are removed. What is the mean of the 10 remaining values?', 14.4, 'Subtract 36 from the original total of 180. The remaining 144 divided by 10 is 14.4.'],
     ['A seven-value data set has mean 16. After replacing the value 8, the mean is 19. What value replaced it?', 29, 'The total rises by 7(19 − 16) = 21. Add 21 to the removed value of 8.'],
     ['Four readings average 23 and six readings average 33. What is the overall average?', 29, 'The sum is 4(23) + 6(33) = 290. Divide by ten readings.'],
@@ -105,12 +105,12 @@ const mathRows = {
   ],
   trig: [
     ['In a right triangle, angle A is opposite the 9-unit leg and the hypotenuse is 15. What is sin A?', .6, 'The ratio opposite over hypotenuse is 9/15, or 3/5.'],
-    ['In a right triangle, cos B = 5/13 for acute B. What is sin B? Enter a fraction.', 12/13, 'The opposite side is √(13² − 5²) = 12, so the sine is 12/13.'],
-    ['In a right triangle, the side opposite angle C has length 7 and the adjacent leg has length 24. What is tan C? Enter a fraction.', 7/24, 'Tangent is opposite divided by adjacent, or 7/24.'],
-    ['In a right triangle, sin A = 20/29 for acute A. What is tan A? Enter a fraction.', 20/21, 'The adjacent side is √(29² − 20²) = 21. Tangent is 20/21.'],
+    ['In a right triangle, cos B = 5/13 for acute B. What is sin B?', 12/13, 'The opposite side is √(13² − 5²) = 12, so the sine is 12/13.'],
+    ['In a right triangle, the side opposite angle C has length 7 and the adjacent leg has length 24. What is tan C?', 7/24, 'Tangent is opposite divided by adjacent, or 7/24.'],
+    ['In a right triangle, sin A = 20/29 for acute A. What is tan A?', 20/21, 'The adjacent side is √(29² − 20²) = 21. Tangent is 20/21.'],
     ['The legs of a right triangle are 6 and 8. Angle A is opposite the shorter leg. What is cos A?', .8, 'The hypotenuse is 10, and the adjacent leg is 8, giving 8/10.'],
     ['In a right triangle, tan A = 3/4 and the adjacent leg measures 16 centimeters. What is the hypotenuse, in centimeters?', 20, 'The opposite leg is (3/4)(16) = 12. The legs 12 and 16 give a hypotenuse of 20.'],
-    ['An acute angle A in a right triangle satisfies cos A = 12/37. What is sin A? Enter a fraction.', 35/37, 'The opposite leg is √(37² − 12²) = 35. Sine equals 35/37.'],
+    ['An acute angle A in a right triangle satisfies cos A = 12/37. What is sin A?', 35/37, 'The opposite leg is √(37² − 12²) = 35. Sine equals 35/37.'],
   ],
 };
 

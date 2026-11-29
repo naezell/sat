@@ -13,7 +13,7 @@ const rows = [
     'Twenty-six herb packets would cost $104. The difference is $39, and each flower packet adds $3, so there are 13.'],
   ['distributions', 'Ten readings were reported with a mean of 32. One reading of 58 should have been recorded as 43. What is the corrected mean?', 30.5,
     'The original sum is 320. Correcting the error lowers the sum by 15 to 305. Divide by 10.'],
-  ['trig', 'In a right triangle, sin A = 9/41 for an acute angle A. What is tan A? Enter a fraction.', 9/40,
+  ['trig', 'In a right triangle, sin A = 9/41 for an acute angle A. What is tan A?', 9/40,
     'With an opposite leg of 9 and hypotenuse of 41, the adjacent leg is √(41² − 9²) = 40. The tangent is 9/40.'],
   ['equivalent', 'For every x, (3x + p)(x − 7) = 3x² − 17x − 28. What is p?', 4,
     'Match the constant −7p = −28 and verify the middle coefficient p − 21 = −17.'],

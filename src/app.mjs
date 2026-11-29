@@ -619,7 +619,8 @@ function quizView() {
       <option value="">Choose a method</option>${options(strategyLabels, run.strategies[item.id])}</select></label>` : ''}
     <fieldset aria-labelledby="prompt" ${locked ? 'disabled' : ''}>
       ${item.choices ? item.choices.map((choice, index) => `<label class="choice"><input type="radio" name="answer" value="${index}" ${selected === String(index) ? 'checked' : ''}><span class="choice-letter">${'ABCD'[index]}.</span> ${esc(choice)}</label>`).join('') :
-      `<label class="field">Your answer<input name="answer" type="text" inputmode="text" maxlength="30" placeholder="Enter a number or fraction" value="${esc(selected)}"></label>`}
+      `<label class="field">Your answer<input name="answer" type="text" inputmode="text" maxlength="30" placeholder="Enter a number or fraction" value="${esc(selected)}" ${mock ? 'aria-describedby="math-answer-format"' : ''}></label>
+      ${mock ? '<p class="muted small" id="math-answer-format">If a decimal is too long, round it or drop extra digits to fit five characters. A minus sign gets one extra character.</p>' : ''}`}
     </fieldset>
     ${review && !first ? `<fieldset class="confidence"><legend>How confident are you?</legend>
       ${Object.entries(confidence).filter(([key]) => key !== 'unknown').map(([key, label]) =>

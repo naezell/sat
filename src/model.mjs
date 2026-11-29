@@ -266,8 +266,8 @@ export function bluebookTrend(scores) {
   });
 }
 
-function parseResponse(raw) {
-  const parts = String(raw).trim().replaceAll('−', '-').split('/');
+function parseResponse(response) {
+  const parts = response.split('/');
   const numeric = part => /^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(part);
   if (parts.length === 1 && numeric(parts[0])) return Number(parts[0]);
   if (parts.length === 2 && parts.every(numeric) && Number(parts[1]) !== 0) {
@@ -278,8 +278,21 @@ function parseResponse(raw) {
 
 export function grade(item, response) {
   if (item.choices) return String(response).trim() === String(item.answer);
-  const actual = parseResponse(response);
-  return Number.isFinite(actual) && Math.abs(actual - item.answer) <= 1e-7;
+  const text = String(response).trim().replaceAll('−', '-');
+  const actual = parseResponse(text);
+  if (!Number.isFinite(actual)) return false;
+  if (Math.abs(actual - item.answer) <= 1e-7) return true;
+
+  // The SAT accepts rounded or truncated decimals that fill the answer field.
+  const decimals = text.match(/^-?\d*\.(\d+)$/)?.[1];
+  const negative = text.startsWith('-');
+  if (!decimals || text.length !== (negative ? 6 : 5) || negative !== (item.answer < 0)) return false;
+  const scale = 10 ** decimals.length;
+  const scaled = Math.abs(item.answer) * scale;
+  const tolerance = scaled * Number.EPSILON;
+  const truncated = Math.floor(scaled + tolerance) / scale;
+  const rounded = Math.floor(scaled + 0.5 + tolerance) / scale;
+  return Math.abs(actual) === truncated || Math.abs(actual) === rounded;
 }
 
 export function selectItems(bank, kind, attempts, skill) {

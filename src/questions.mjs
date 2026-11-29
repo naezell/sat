@@ -170,8 +170,8 @@ export const questions = [
     explanation: 'The radius is √49 = 7. The diameter is twice the radius, or 14.',
   },
   {
-    id: 'geo-03', skill: 'area', level: 'Hard',
-    prompt: 'A rectangular container is 10 cm long, 8 cm wide, and 15 cm tall. It is filled to 60% of its capacity. What is the depth of the liquid, in centimeters?',
+    id: 'geo-03', skill: 'area', level: 'Medium',
+    prompt: 'A rectangular container stands upright on its 10 cm by 8 cm base and is 15 cm tall. It is filled to 60% of its capacity. What is the depth of the liquid, in centimeters?',
     answer: 9,
     hint: 'A rectangular container has the same cross-sectional area at every height.',
     explanation: 'Since the base area is constant, 60% of the volume occupies 60% of the height. The depth is 0.60·15 = 9 cm.',

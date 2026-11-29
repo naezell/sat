@@ -48,7 +48,7 @@ const rows = {
   nonlinearEq: [
     ['setup', 'The curve y = x² + 4 and the line y = 6x + c meet at exactly one point. What is c?', -5, 'Equate x² + 4 = 6x + c. The result is (x − 3)² = c + 5. The right side must be zero, giving c = −5.'],
     ['setup', 'The graphs y = x² − x − 6 and y = 2x + 4 intersect. What is the positive x-coordinate?', 5, 'Set x² − x − 6 = 2x + 4. Then x² − 3x − 10 = (x − 5)(x + 2) = 0. The positive x-coordinate is 5.'],
-    ['concept', 'For which k does x² + 8x + k = 0 have two distinct real solutions?', 15, 'Completing the square gives (x + 4)² = 16 − k. Distinct real solutions require k < 16. Among the choices, only 15 qualifies.', ['15', '16', '17', '20']],
+    ['concept', 'Which of the following values of k makes x² + 8x + k = 0 have two distinct real solutions?', 15, 'Completing the square gives (x + 4)² = 16 − k. Distinct real solutions require k < 16. Among the choices, only 15 qualifies.', ['15', '16', '17', '20']],
     ['execution', 'What is the value of x that satisfies (x² − 16)/(x − 4) = 11?', 7, 'The numerator factors as (x − 4)(x + 4). For x ≠ 4, simplify to x + 4 = 11 and get x = 7. The excluded value 4 is not a solution.'],
     ['pacing', 'The graphs y = x² − x − 6 and y = x + 2 intersect at x = −2 and at another value. What is the other x-coordinate?', 4, 'Equating gives x² − 2x − 8 = 0, or (x + 2)(x − 4) = 0. The other intersection has x = 4.'],
     ['variation', 'The line y = 2x + k passes through the graph of y = x² − 2x + 6 at x = 3. What is the other x-coordinate at which the graphs intersect?', 1, 'At x = 3 the parabola gives 9, so k = 3. Equating the expressions gives x² − 4x + 3 = 0, with roots 3 and 1.'],
@@ -73,7 +73,7 @@ const rows = {
     ['concept', 'A colony is modeled by P(t) = 450(1.44)^(t/6), with t in hours. By what percent does it grow every three hours?', 20, 'Three hours adds 1/2 to the exponent. The multiplier √1.44 equals 1.2, representing 20% growth.'],
     ['execution', 'A population is given by f(t) = 800(0.81)^(t/4). What percent of the initial population remains after two months if t is in months?', 90, 'Two months adds 1/2 to the exponent. A multiplier of 0.9 means 90% remains. The 10% loss is a different quantity.'],
     ['pacing', 'For f(x) = a·2ˣ + b, f(0) = 13 and f(2) = 34. What is f(3) − f(1)?', 42, 'Subtract the conditions to get 3a = 21, hence a = 7. The difference is (8 − 2)a = 42; b cancels.'],
-    ['variation', 'A value is modeled by V(t) = 900(4/9)^(t/10), with t in years. What is the ratio V(8)/V(3)? Enter a fraction.', 2/3, 'The exponent difference is (8 − 3)/10 = 1/2. The ratio is √(4/9) = 2/3.'],
+    ['variation', 'A value is modeled by V(t) = 900(4/9)^(t/10), with t in years. What is the ratio V(8)/V(3)?', 2/3, 'The exponent difference is (8 − 3)/10 = 1/2. The ratio is √(4/9) = 2/3.'],
     ['concept', 'A population doubles in 12 hours. Its starting size is 640 and the exponential rate is constant. How many hours does multiplication by 8 take?', 36, 'Eight is 2³. Three doubling periods take 36 hours.'],
     ['reserve', 'An exponential model predicts 700(1.69)^(t/14) visitors after t days. What percentage increase does it predict every 7 days?', 30, 'Seven days contributes an exponent of 1/2. The multiplier is √1.69 = 1.3, a 30% increase.'],
     ['reserve', 'Let f(t) = a·3ᵗ + b. If f(0) = 10 and f(2) = 50, what is f(3) − f(1)?', 120, 'From the first two values, (9 − 1)a = 40, so a = 5. Then the requested difference is (27 − 3)·5 = 120.'],

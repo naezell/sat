@@ -67,6 +67,21 @@ test('numeric grading accepts equivalent fractions and decimals and rejects inva
   for (const response of ['3/0', '.75 kg', '', 'NaN', '4/3']) assert(!grade(question, response));
 });
 
+test('numeric grading accepts SAT rounded or truncated decimals at full field length', () => {
+  for (const response of ['2/3', '.6666', '.6667', '0.666', '0.667']) {
+    assert(grade({ answer: 2/3 }, response), response);
+  }
+  for (const response of ['.66', '0.67', '.666', '.6668', '−.6667', '66.67%', '.6667/1']) {
+    assert(!grade({ answer: 2/3 }, response), response);
+  }
+  assert(grade({ answer: -1/3 }, '−.3333'));
+  assert(grade({ answer: -1/3 }, '-0.333'));
+  assert(!grade({ answer: -1/3 }, '-.333'));
+  assert(grade({ answer: 90/7 }, '12.85'));
+  assert(grade({ answer: 90/7 }, '12.86'));
+  assert(grade({ answer: 1.2345 }, '1.235'));
+});
+
 test('answer key agrees with independently calculated answers and choices are unique', () => {
   const values = [
     '22', '8', 11 - 2 * 3, '18', '9', (12 + 9) / 1.5, '7', '(−5/2)x + 11', (31 - 7 * 4) / 3,
