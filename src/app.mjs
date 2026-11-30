@@ -1,7 +1,8 @@
+import { officialOutcomes, parseOfficialLog, officialAttempts } from './official-log.mjs';
 import { precisionItems, precisionLabels, precisionResult } from './precision-drills.mjs';
 import { confidencePatterns, weeklyReview, plateauReport, formInventory } from './coach-reports.mjs';
-import { accuracyItems, accuracySet, accuracyForms, accuracySections, checkIssues } from './accuracy-practice.mjs';
-import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diagnosisPriority, transferSet, pendingTransfer } from './skill-lab.mjs';
+import { accuracyItems, accuracySet, accuracyForms, accuracySections, pacingRounds, checkIssues } from './accuracy-practice.mjs';
+import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diagnosisPriority, alternateCandidate, transferSet, pendingTransfer } from './skill-lab.mjs';
 import { proofGuided, proofRetests, unseenProofRetests } from './reading-proof.mjs';
 import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
 import { methodRepairItems, methodSkills } from './math-method-repair.mjs';
@@ -102,7 +103,7 @@ let diagnosis;
 try {
   const saved = JSON.parse(sessionStorage.getItem(diagnosisKey));
   if (saved && diagnosisItems.some(item => item.id === saved.item) &&
-      ['move', 'answer', 'rescue', 'done'].includes(saved.phase)) diagnosis = saved;
+      ['move', 'answer', 'rescue', 'done', 'alternate'].includes(saved.phase)) diagnosis = saved;
 } catch { /* Start a new first-step check. */ }
 function setDiagnosis(next) {
   if (next) sessionStorage.setItem(diagnosisKey, JSON.stringify(next));
@@ -262,7 +263,7 @@ function comparisonChoices(skill) {
 }
 
 function recommendation(style) {
-  if (!run && diagnosis && diagnosis.phase !== 'done') return {
+  if (!run && diagnosis && !['done', 'alternate'].includes(diagnosis.phase)) return {
     title: 'Resume your first-step check',
     detail: 'Your first-step check is open in this tab.',
     button: `<a class="btn ${style}" href="#lab">Resume first-step check</a>`,
@@ -297,11 +298,18 @@ function recommendation(style) {
     detail: 'You passed the delayed checks. See whether you can spot the right approach on a different-looking question in a timed mix.',
     button: action('mixed-transfer', 'Start timed mixed follow-up', style, `data-skill="${next.skill}"`),
   };
-  if (next.kind === 'first-step') return {
-    title: 'Find where your first step goes off track',
-    detail: 'Recent answers suggest ' + skills[next.skill].label.toLowerCase() + ' is worth checking. Record your first move, then try the question independently.',
-    button: action('start-first-step', 'Start first-step check', style, `data-skill="${next.skill}"`),
-  };
+  if (next.kind === 'first-step') {
+    const fresh = labAvailable(diagnosisItems, state, next.skill).length;
+    return fresh ? {
+      title: 'Find where your first step goes off track',
+      detail: 'Recent answers suggest ' + skills[next.skill].label.toLowerCase() + ' is worth checking. Record your first move, then try the question independently.',
+      button: action('start-first-step', 'Start first-step check', style, `data-skill="${next.skill}"`),
+    } : {
+      title: 'Try a different explanation',
+      detail: 'Recent answers suggest ' + skills[next.skill].label.toLowerCase() + ' is still causing trouble. Review another way to approach it.',
+      button: action('review-alternate', 'Open alternate explanation', style, `data-skill="${next.skill}"`),
+    };
+  }
   if (next.kind === 'proof-repair') return {
     title: 'Practice ' + skills[next.skill].label.toLowerCase() + ' from Bluebook',
     detail: next.count + ' Bluebook questions exposed the same pattern. Practice identifying the evidence a choice needs and why tempting choices fall short.',
@@ -758,16 +766,17 @@ function officialPracticeView() {
         <label class="field">Difficulty<select name="level">${options({ Easy: 'Easy', Medium: 'Medium', Hard: 'Hard' }, 'Medium')}</select></label>
       </div><div class="actions"><button class="btn primary">Save assignment</button></div></form>
       ${open.map(row => `<div class="speed-panel"><h3>${esc(skills[row.skill].label)} · ${esc(row.level)}</h3>
-        <p>Filter for ${esc(skills[row.skill].section)} → ${esc(skills[row.skill].domainName)} → ${esc(skills[row.skill].label)}.
-        Exclude active practice questions to keep Bluebook benchmarks fresh.</p>${officialButton('questionBank','Open the official question bank')}
+        <p>Select SAT → ${esc(skills[row.skill].section)} → ${esc(skills[row.skill].domainName)} → ${esc(skills[row.skill].label)} → ${esc(row.level)}.
+        Exclude active practice questions to keep Bluebook benchmarks fresh.</p>${officialButton('questionBankSearch','Open official question search')}
         <form class="official-quick-log" data-id="${esc(row.id)}">
-          <div class="fields"><label class="field">Item ID or short label<input name="ref" maxlength="60" required></label>
-          <label class="field">Result<select name="outcome">${options({ correct: 'Correct', guess: 'Correct but guessed', miss: 'Missed', skipped: 'Skipped' })}</select></label>
+          <div class="fields"><label class="field wide">Item IDs or short labels<textarea name="ref" rows="3" maxlength="2400" required
+            placeholder="Q101, correct&#10;Q102, guess"></textarea></label>
+          <label class="field">Default result<select name="outcome">${options(officialOutcomes)}</select></label>
           <label class="field"><input type="checkbox" name="timed"> Timed</label></div>
-          <p class="muted small">Enter an ID or label only. Keep the question text in the official bank.</p>
-          <div class="actions"><button class="btn" type="submit">Log result</button>
+          <p class="muted small">Log up to 30 IDs, one per line. Add a comma and correct, guess, miss, or skipped to override the default. Keep question text in the official bank.</p>
+          <div class="actions"><button class="btn" type="submit">Log results</button>
           ${action('complete-official', 'Finish assignment', 'quiet', `data-id="${esc(row.id)}"`)}</div></form>
-          <p class="muted small">${state.attempts.filter(entry => entry.assignmentId === row.id).length} questions logged</p>
+          <p class="muted small">${state.attempts.filter(entry => entry.assignmentId === row.id).length} logged</p>
         </div>`).join('')}
       ${assignments.some(row => row.completed) ? `<details><summary>Completed assignments</summary><ul class="line-list">
         ${assignments.filter(row => row.completed).slice(0, 12).map(row =>
@@ -821,6 +830,15 @@ function accuracyView() {
     <p><a href="#today">Back to Today</a></p><div class="grid">
     ${Object.entries(accuracySections).map(([section, label]) => {
       const runs = state.runs.filter(row => row.accuracy?.section === section);
+      const completePairs = pacingRounds.map(round => ['usual', 'flagged'].map(form =>
+        runs.find(row => row.accuracy.form === form && (row.accuracy.round ?? 1) === round)))
+        .filter(([usual, flagged]) => usual && flagged?.accuracy.reviewed);
+      const summaryLine = form => {
+        const attempts = completePairs.map(pair => pair[form === 'usual' ? 0 : 1]);
+        return `<li>${accuracyForms[form]} · ${attempts.reduce((n,row) => n + row.correct,0)}/${attempts.reduce((n,row) => n + row.total,0)}
+          correct · ${attempts.reduce((n,row) => n + row.accuracy.blank,0)} blank · ${attempts.reduce((n,row) => n + row.accuracy.recovered,0)}
+          recovered · ${attempts.reduce((n,row) => n + row.accuracy.reversed,0)} reversed</li>`;
+      };
       const routine = runs.find(row => row.accuracy.form === 'routine');
       const records = routine ? state.attempts.filter(row => row.id.startsWith(routine.id + '-')) : [];
       const routineText = section === 'math' ? 'Before submitting, check signs, units, restrictions, and the quantity asked for.' :
@@ -831,15 +849,18 @@ function accuracyView() {
             '<p class="muted small">This form was opened. Use a fresh official set for an additional check.</p>'}
         <h3 class="section-heading">Compare pacing strategies</h3>
         <p>Try the two skill-matched forms on different days if possible. Both have the same clock. Changes are measured against each answer on first leaving the question. For flag and return, flag time sinks and select “Start review pass” after your first pass.</p>
+        ${completePairs.length ? `<details><summary>Compare completed pairs · ${completePairs.length}</summary>
+          <ul class="line-list">${summaryLine('usual')}${summaryLine('flagged')}</ul></details>` : ''}
+        ${pacingRounds.map(round => `<h4>Matched pair ${round}</h4>
         <ul class="line-list">${['usual', 'flagged'].map(form => {
-          const saved = runs.find(row => row.accuracy.form === form);
+          const saved = runs.find(row => row.accuracy.form === form && (row.accuracy.round ?? 1) === round);
           if (saved) return `<li><strong>${accuracyForms[form]}</strong><p>${saved.correct}/${saved.total} correct ·
             ${saved.accuracy.blank} blank · ${saved.accuracy.recovered} recovered · ${saved.accuracy.reversed} changed from right to wrong</p>
             ${form === 'flagged' && !saved.accuracy.reviewed ? '<p class="muted small">No review pass recorded. Treat this attempt as a rehearsal.</p>' : ''}</li>`;
-          return `<li>${accuracySet(state, form, section).length ?
-            action('accuracy-trial', 'Start ' + accuracyForms[form].toLowerCase(), '', `data-skill="${section}:${form}"`) :
+          return `<li>${accuracySet(state, form, section, round).length ?
+            action('accuracy-trial', 'Start ' + accuracyForms[form].toLowerCase(), '', `data-skill="${section}:${form}:${round}"`) :
             'Form already opened'}</li>`;
-        }).join('')}</ul>
+        }).join('')}</ul>`).join('')}
       </section>`;
     }).join('')}</div>`;
 }
@@ -847,14 +868,27 @@ function accuracyView() {
 function skillLabView() {
   const item = diagnosis && quizById[diagnosis.item];
   if (!item) {
-    const topics = [...new Set(diagnosisItems.map(entry => entry.skill))];
     return `${heading('First-step checks', 'Find out whether the setup, the finish, or the evidence selection is getting in the way.')}
-      <p><a href="#today">Back to Today</a></p><div class="grid">
-      ${topics.map(skill => `<section class="card"><h2>${esc(skills[skill].label)}</h2>
-        ${labAvailable(diagnosisItems, state, skill).length ? action('start-first-step', 'Start first-step check', '', `data-skill="${skill}"`) :
-          '<p class="muted">The fresh checks for this skill have been opened.</p>'}</section>`).join('')}</div>`;
+      <p><a href="#today">Back to Today</a></p><section class="card form-card">
+        <form id="choose-diagnosis"><label class="field">Skill<select name="skill" required>
+        <option value="">Choose a skill</option>${Object.values(domains).map(domain =>
+          `<optgroup label="${esc(domain.name)}">${Object.keys(domain.skills).map(skill => {
+            const fresh = labAvailable(diagnosisItems, state, skill).length;
+            const prior = state.attempts.some(row => row.skill === skill && row.diagnosis && diagnosisItems.some(item => item.id === row.ref));
+            return `<option value="${skill}"${fresh || prior ? '' : ' disabled'}>${esc(skills[skill].label)}
+              ${fresh ? ' · fresh check' : prior ? ' · alternate explanation' : ' · all items opened'}</option>`;
+          }).join('')}</optgroup>`).join('')}</select></label>
+          <div class="actions"><button class="btn primary">Open first-step check</button></div>
+        </form></section>`;
   }
   const { phase, move, alternate } = diagnosis;
+  const alternateLogged = state.attempts.some(row => row.id === diagnosis.id && (row.alternate || row.alternateReviewedOn));
+  if (phase === 'alternate') return `${heading('Alternate explanation', skills[item.skill].label)}
+    <section class="card speed-task">${passageView(item)}<p class="prompt">${esc(item.prompt)}</p>
+    <div class="feedback"><p>${esc(item.alternate)}</p></div>
+    <div class="actions">${alternateLogged ? '<span class="muted">Alternate approach logged</span>' :
+      action('mark-alternate', 'I tried this approach', 'primary')}
+      ${action('close-first-step', 'Back to first-step checks')}<a class="btn" href="#today">Back to Today</a></div></section>`;
   const reading = skills[item.skill].section === 'Reading and Writing';
   const answerInput = item.choices ? item.choices.map((choice, index) =>
     `<label class="choice"><input type="radio" name="response" value="${index}"> ${esc(choice)}</label>`).join('') :
@@ -877,7 +911,8 @@ function skillLabView() {
         phase === 'done' ? `<div class="feedback" role="status"><strong>${esc(findings[diagnosis.finding])}</strong>
           <p>${esc(alternate ? item.alternate : item.explanation)}</p>
           ${alternate ? '<p class="muted small">This explanation uses a different approach because the error has recurred.</p>' : ''}
-          </div><div class="actions">${action('close-first-step', 'More first-step checks')}<a class="btn primary" href="#today">Back to Today</a></div>` :
+          </div><div class="actions">${!alternate ? action('review-alternate', 'See another approach', '', `data-skill="${item.skill}"`) : ''}
+            ${action('close-first-step', 'More first-step checks')}<a class="btn primary" href="#today">Back to Today</a></div>` :
         phase === 'rescue' && !diagnosis.setupShown ?
           `<p>Your independent answer is saved. Try again with the setup, or finish and review.</p>
           <div class="actions">${rescueButton}${action('finish-first-step', 'Finish without setup')}</div>` :
@@ -886,6 +921,28 @@ function skillLabView() {
           ${answerInput}</fieldset><div class="actions"><button class="btn primary">${diagnosis.setupShown ? 'Check and save' : 'Save independent answer'}</button></div></form>`}
       ${phase === 'done' ? '' : `<div class="actions">${action('close-first-step', 'Leave check', 'quiet')}</div>`}
     </section>`;
+}
+
+function openDiagnosis(skill, review = false) {
+  if (run) return flash('Finish or resume the current practice first.');
+  if (diagnosis && !['done', 'alternate'].includes(diagnosis.phase)) return navigate('lab');
+  if (!Object.hasOwn(skills, skill)) return;
+  const [item] = labAvailable(diagnosisItems, state, skill);
+  const prior = state.attempts.filter(row => row.skill === skill);
+  const previous = prior.findLastIndex(row => row.diagnosis);
+  try {
+    if (review || !item) {
+      const entry = prior.findLast(row => row.diagnosis && diagnosisItems.some(candidate => candidate.id === row.ref));
+      if (!entry) return flash('There is no completed explanation to revisit for that skill.');
+      setDiagnosis({ item: entry.ref, id: entry.id, phase: 'alternate' });
+    } else {
+      const alternate = previous >= 0 && prior.slice(previous + 1).some(row =>
+        row.fresh && !row.guided && ['miss', 'guess'].includes(row.outcome));
+      write({ ...state, labOpened: [...(state.labOpened ?? []), item.id] });
+      setDiagnosis({ item: item.id, id: uid(), phase: 'move', alternate });
+    }
+    navigate('lab');
+  } catch (error) { flash(error.message); }
 }
 
 function finishDiagnosis(assisted = '') {
@@ -1928,9 +1985,10 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   const guidedClinic = kind === 'clinic';
   const transfer = kind === 'transfer';
   const mixedFollowup = kind === 'mixed-transfer';
-  const [accuracySection, accuracyForm] = kind === 'accuracy-trial' ? String(skill).split(':') : [];
+  const [accuracySection, accuracyForm, rawAccuracyRound] = kind === 'accuracy-trial' ? String(skill).split(':') : [];
+  const accuracyRound = Number(rawAccuracyRound ?? 1);
   const accuracy = Object.hasOwn(accuracyForms, accuracyForm) && Object.hasOwn(accuracySections, accuracySection) ?
-    { form: accuracyForm, section: accuracySection } : null;
+    { form: accuracyForm, section: accuracySection, round: accuracyRound } : null;
   const accuracyOrder = accuracy && accuracyForm !== 'routine' ?
     { ...state.accuracyOrder, [accuracySection]: state.accuracyOrder?.[accuracySection] ?? Math.floor(Math.random() * 2) } : state.accuracyOrder;
   const coachCheckRun = kind === 'coach-check' || kind === 'coach-mix';
@@ -1952,7 +2010,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   else if (readingScreen) items = readingDiagnostic;
   else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer)
     .filter(item => !proof || item.id.startsWith('read-proof-guided-')).slice(0, 3);
-  else if (accuracy) items = accuracySet({ ...state, accuracyOrder }, accuracyForm, accuracySection);
+  else if (accuracy) items = accuracySet({ ...state, accuracyOrder }, accuracyForm, accuracySection, accuracyRound);
   else if (mixedFollowup) items = pendingTransfer(state, localDate(), candidate =>
     candidate === skill && transferSet(state, coachItems, skill).length) ? transferSet(state, coachItems, skill) : [];
   else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
@@ -2025,7 +2083,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     startSeconds: seconds,
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(coach || accuracy?.form === 'flagged' ? { coach: true } : {}),
-    ...(accuracy ? { accuracy: { form: accuracy.form, section: accuracy.section } } : {}),
+    ...(accuracy ? { accuracy: { ...accuracy } } : {}),
     ...(kind === 'retest' || mixedFollowup ? { targetSkill: skill } : {}),
     ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen ? { repeated } : {}),
     ...(guidedClinic ? { work: {}, ...(proof ? { proof } : {}), ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
@@ -2565,19 +2623,13 @@ root.addEventListener('click', event => {
     render();
     return;
   }
-  if (type === 'start-first-step') {
-    if (run) return flash('Finish or resume the current practice first.');
-    if (diagnosis && diagnosis.phase !== 'done') return navigate('lab');
-    const [item] = labAvailable(diagnosisItems, state, skill);
-    if (!item) return flash('The fresh checks for this skill have been opened.');
-    const prior = state.attempts.filter(row => row.skill === skill);
-    const previous = prior.findLastIndex(row => row.diagnosis);
-    const alternate = previous >= 0 && prior.slice(previous + 1).some(row =>
-      row.fresh && !row.guided && ['miss', 'guess'].includes(row.outcome));
+  if (type === 'start-first-step' || type === 'review-alternate') return openDiagnosis(skill, type === 'review-alternate');
+  if (type === 'mark-alternate' && diagnosis?.phase === 'alternate') {
+    const entry = state.attempts.find(row => row.id === diagnosis.id && row.diagnosis);
+    if (!entry || entry.alternateReviewedOn || entry.alternate) return;
     try {
-      write({ ...state, labOpened: [...(state.labOpened ?? []), item.id] });
-      setDiagnosis({ item: item.id, id: uid(), phase: 'move', alternate });
-      navigate('lab');
+      write({ ...state, attempts: state.attempts.map(row => row.id === entry.id ? { ...row, alternateReviewedOn: localDate() } : row) });
+      render();
     } catch (error) { flash(error.message); }
     return;
   }
@@ -2940,18 +2992,20 @@ root.addEventListener('submit', event => {
         flash('Official assignment saved.');
       } else {
         const item = state.officialAssignments?.find(row => row.id === form.dataset.id && !row.completed);
-        const label = String(fields.get('ref') ?? '').trim().replace(/\s+/g, ' ');
-        const outcome = fields.get('outcome');
-        if (!item || !label || !['correct', 'guess', 'miss', 'skipped'].includes(outcome)) return flash('Enter a short item ID and a result.');
-        const ref = 'Official bank · ' + label;
-        const duplicate = state.attempts.some(row => row.ref.toLowerCase() === ref.toLowerCase());
-        write({ ...state, attempts: [...state.attempts, { id: uid(), ref, date: today, skill: item.skill, outcome,
-          assignmentId: item.id, level: item.level, timed: fields.has('timed'), confidence: outcome === 'guess' ? 'low' : 'unknown', fresh: !duplicate }] });
-        flash(duplicate ? 'Repeat logged for practice.' : 'Official practice result saved.');
+        if (!item) return flash('Open an assignment before logging results.');
+        const parsed = parseOfficialLog(String(fields.get('ref') ?? ''), fields.get('outcome'));
+        const attempts = officialAttempts(parsed, item, state.attempts, today, fields.has('timed'), uid);
+        write({ ...state, attempts: [...state.attempts, ...attempts] });
+        const repeated = attempts.filter(row => !row.fresh).length;
+        flash(`${attempts.length} ${attempts.length === 1 ? 'result' : 'results'} saved.${repeated ? ' Already-seen items count as practice.' : ''}`);
       }
       render();
     } catch (error) { flash(error.message); }
     return;
+  }
+  if (form.id === 'choose-diagnosis') {
+    event.preventDefault();
+    return openDiagnosis(new FormData(form).get('skill'));
   }
   if (form.id === 'diagnosis-move' && diagnosis?.phase === 'move') {
     event.preventDefault();

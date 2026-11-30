@@ -1,9 +1,12 @@
+import { mathExpansion, readingDiagnosticsExpansion, readingTransfersExpansion } from './skill-lab-expansion.mjs';
 import { addDays, attemptFreshness, grade, skills } from './model.mjs';
 
 const math = (id, skill, prompt, answer, setup, explanation, alternate) =>
   ({ id: 'lab-diagnose-' + id, skill, prompt, answer, setup, explanation, alternate, level: 'Medium' });
 const reading = (id, skill, passage, prompt, choices, answer, setup, explanation, alternate) =>
   ({ ...math(id, skill, prompt, answer, setup, explanation, alternate), passage, choices });
+
+const lookupSkill = id => Object.keys(skills).find(skill => skill.toLowerCase() === id);
 
 export const diagnosisItems = [
   math('systems-1', 'systems', 'A workshop ships 17 parcels. Small parcels contain 4 parts each; large parcels contain 9. There are 108 parts in all. How many large parcels are there?', 8,
@@ -62,6 +65,11 @@ export const diagnosisItems = [
     'Separate what the signature can show about material from what it can show about makers.',
     'Several workshops used the same clay, so the clay signature does not uniquely identify a workshop.',
     'A leaves several workshops possible. B adds an unsupported timing claim and D adds exclusivity beyond the towns described.'),
+  ...mathExpansion.map(([id, prompt, answer, setup, explanation, alternate]) =>
+    math(id + '-1', lookupSkill(id), prompt, answer, setup, explanation, alternate)),
+  ...readingDiagnosticsExpansion.map(([skill, passage, prompt, choices, answer, setup, explanation, alternate]) =>
+    reading(skill + '-3', skill, passage, prompt, choices, answer, setup, explanation, alternate)),
+
 ];
 
 const check = (id, skill, prompt, answer, explanation, passage, choices) =>
@@ -84,6 +92,11 @@ export const mixedTransferItems = [
   check('inferences-2', 'inferences', 'What does the text most strongly suggest?', 3, 'The record documents one use but supplies no direct evidence about the makers’ original purpose.',
     'A hillside stair appears in early records as a route used by postal workers. The stair was already several decades old when those records were made. No construction records survive.',
     ['Postal workers helped design the stairs.', 'The stair was built exclusively for mail delivery.', 'Postal workers were its earliest users.', 'The documented use does not establish why the stair was originally built.']),
+  ...mathExpansion.map(([id, , , , , , prompt, answer, explanation]) =>
+    check(id + '-1', lookupSkill(id), prompt, answer, explanation)),
+  ...readingTransfersExpansion.map(([skill, passage, prompt, choices, answer, explanation]) =>
+    check(skill + '-3', skill, prompt, answer, explanation, passage, choices)),
+
 ];
 
 export function labAvailable(items, state, skill) {
@@ -98,6 +111,12 @@ export function diagnosisResult(item, first, assisted, usedSetup) {
   return grade(item, assisted) ? 'setup-helped' : 'needs-followup';
 }
 
+export function alternateCandidate(state, skill) {
+  const records = state.attempts.filter(row => row.skill === skill && row.diagnosis);
+  if (records.some(row => row.alternate || row.alternateReviewedOn)) return undefined;
+  return records.findLast(row => diagnosisItems.some(item => item.id === row.ref));
+}
+
 export function diagnosisPriority(state, today, preferred) {
   const recent = attemptFreshness(state.attempts).filter(row => row.date >= addDays(today, -21) && row.date <= today);
   const candidates = [preferred, ...new Set(recent.map(row => row.skill))];
@@ -106,7 +125,7 @@ export function diagnosisPriority(state, today, preferred) {
     // A previously offered approach must be tried on new questions before another is recommended.
     const last = rows.findLastIndex(row => row.diagnosis);
     const evidence = rows.slice(last + 1).filter(row => row.fresh && !row.guided && !row.trial && ['miss', 'guess'].includes(row.outcome));
-    return evidence.length >= 2 && labAvailable(diagnosisItems, state, skill).length;
+    return evidence.length >= 2 && (labAvailable(diagnosisItems, state, skill).length || alternateCandidate(state, skill));
   });
 }
 

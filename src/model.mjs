@@ -2,6 +2,7 @@ export const resources = {
   bluebook: 'https://satsuite.collegeboard.org/practice/practice-tests/bluebook',
   myPractice: 'https://mypractice.collegeboard.org/',
   questionBank: 'https://satsuite.collegeboard.org/practice/student-question-bank',
+  questionBankSearch: 'https://mypractice.collegeboard.org/questionbank/search',
   khan: 'https://www.khanacademy.org/test-prep/digital-sat',
   desmos: 'https://www.desmos.com/testing',
   satDesmos: 'https://www.desmos.com/testing/collegeboard/graphing',
@@ -134,6 +135,8 @@ export function validateState(data) {
       ...(record.guided === true ? { guided: true } : {}),
       ...(['independent', 'setup-helped', 'needs-followup', 'unresolved'].includes(record.diagnosis) ?
         { diagnosis: record.diagnosis, setupShown: record.setupShown === true, alternate: record.alternate === true } : {}),
+      ...(validDate(record.alternateReviewedOn) && record.alternateReviewedOn >= record.date && record.diagnosis ?
+        { alternateReviewedOn: record.alternateReviewedOn } : {}),
       ...(inRange(record.reviewPass, 1, 2) ? { reviewPass: record.reviewPass } : {}),
       ...(['target', 'sign', 'entry', 'boundary', 'scope', 'relationship', 'none'].includes(record.checkIssue) ?
         { checkIssue: record.checkIssue } : {}),
@@ -194,6 +197,7 @@ export function validateState(data) {
       ...(record.accuracy && ['routine', 'usual', 'flagged'].includes(record.accuracy.form) &&
         ['math', 'reading'].includes(record.accuracy.section) && ['blank', 'recovered', 'reversed'].every(k =>
           inRange(record.accuracy[k], 0, record.total)) ? { accuracy: {
+        ...(record.accuracy.round === 2 && record.accuracy.form !== 'routine' ? { round: 2 } : {}),
         form: record.accuracy.form, section: record.accuracy.section, blank: record.accuracy.blank,
         recovered: record.accuracy.recovered, reversed: record.accuracy.reversed, reviewed: record.accuracy.reviewed === true,
       } } : {}),
@@ -276,7 +280,7 @@ export function validateState(data) {
     ...(officialForms ? { officialForms } : {}),
     ...(officialAssignments ? { officialAssignments } : {}),
     ...(Array.isArray(data.labOpened) ? { labOpened: [...new Set(data.labOpened.filter(id =>
-      typeof id === 'string' && /^(?:lab-(?:diagnose|transfer)-[a-z]+|accuracy-(?:routine|usual|flagged)-(?:math|reading))-[0-9]+$/.test(id)))].slice(0, 500) } : {}),
+      typeof id === 'string' && /^(?:lab-(?:diagnose|transfer)-[a-z]+|accuracy-(?:round2-)?(?:routine|usual|flagged)-(?:math|reading))-[0-9]+$/.test(id)))].slice(0, 500) } : {}),
     ...(data.accuracyOrder && typeof data.accuracyOrder === 'object' ? { accuracyOrder: Object.fromEntries(
       Object.entries(data.accuracyOrder).filter(([key, val]) => ['math', 'reading'].includes(key) && [0, 1].includes(val))) } : {}),
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>

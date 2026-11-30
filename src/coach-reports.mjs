@@ -68,6 +68,10 @@ export function plateauReport(state, today) {
       if (!name || row.outcome === 'skipped') continue;
       const date = row.repairedOn || row.date;
       if (date <= today) approaches.set(name, { name, date, cue: row.cue || '' });
+      if (!row.alternate && row.alternateReviewedOn && row.alternateReviewedOn <= today) {
+        const alternate = 'Alternate first-step explanation';
+        approaches.set(alternate, { name: alternate, date: row.alternateReviewedOn, cue: '' });
+      }
     }
     if (approaches.size < 2) continue;
     const latest = [...approaches.values()].map(row => row.date).sort().at(-1);

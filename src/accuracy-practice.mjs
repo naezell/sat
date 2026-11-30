@@ -1,3 +1,4 @@
+import { secondPacingItems } from './pacing-round-two.mjs';
 import { makeReading } from './mock-reading.mjs';
 
 export const checkIssues = {
@@ -51,19 +52,23 @@ const reading = [
 
 export const accuracySections = { math: 'Math', reading: 'Reading and Writing' };
 export const accuracyForms = { routine: 'Accuracy routine', usual: 'Usual pacing', flagged: 'Flag and return' };
-export const accuracyItems = Object.entries(accuracyForms).flatMap(([form], index) => [
+const firstPacingItems = Object.entries(accuracyForms).flatMap(([form], index) => [
   ...math[index].map(([skill, prompt, answer, explanation], position) => ({
     id: `accuracy-${form}-math-${position + 1}`, skill, prompt, answer, explanation, level: 'Medium',
   })),
   ...makeReading(reading[index], `accuracy-${form}-reading`, 'Medium', index * 2),
 ]);
 
-export function accuracySet(state, form, section) {
-  if (!Object.hasOwn(accuracyForms, form) || !Object.hasOwn(accuracySections, section)) return [];
+export const pacingRounds = [1, 2];
+export const accuracyItems = [...firstPacingItems, ...secondPacingItems];
+
+export function accuracySet(state, form, section, round = 1) {
+  if (!pacingRounds.includes(round) || (round === 2 && form === 'routine') || !Object.hasOwn(accuracyForms, form) || !Object.hasOwn(accuracySections, section)) return [];
   // Alternate which matched form gets the coached condition. An account's first choice stays fixed across devices.
-  const order = state.accuracyOrder?.[section] ?? 0;
+  const order = ((state.accuracyOrder?.[section] ?? 0) + (round - 1)) % 2;
   const matchedForm = order === 1 && form !== 'routine' ? (form === 'usual' ? 'flagged' : 'usual') : form;
-  const pool = accuracyItems.filter(item => item.id.startsWith(`accuracy-${matchedForm}-${section}-`));
+  const prefix = round === 1 ? 'accuracy-' : 'accuracy-round2-';
+  const pool = accuracyItems.filter(item => item.id.startsWith(`${prefix}${matchedForm}-${section}-`));
   const seen = new Set([...(state.labOpened ?? []), ...state.attempts.map(row => row.ref.trim().toLowerCase())]);
   return pool.every(item => !seen.has(item.id)) ? pool : [];
 }
