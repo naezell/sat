@@ -243,7 +243,7 @@ export function validateState(data) {
   }
   const calculatorSeen = data.calculatorSeen;
   if (calculatorSeen !== undefined && (!Array.isArray(calculatorSeen) || calculatorSeen.length > 100 ||
-      calculatorSeen.some(ref => typeof ref !== 'string' || !/^calc-(?:mixed-[1-9][0-9]*|repair-(?:equivalent|nonlineareq|systems)-[1-4])$/.test(ref)))) {
+      calculatorSeen.some(ref => typeof ref !== 'string' || !/^calc-(?:mixed-[1-9][0-9]*|repair-(?:equivalent|nonlineareq|nonlinearfn|systems)-[1-4])$/.test(ref)))) {
     throw new Error('The backup contains invalid calculator practice history.');
   }
   const opened = data.readingModuleOpened;
@@ -253,7 +253,7 @@ export function validateState(data) {
         !validDate(row.original) || !validDate(row.date)))) throw new Error('The backup contains invalid retest dates.');
   return { version: 1, goal: data.goal, attempts, scores, runs,
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
-      typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
+      typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer|proof-guided|proof-retest)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
     ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
     ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(questionFeedback ? { questionFeedback } : {}),

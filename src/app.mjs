@@ -1,6 +1,7 @@
-import { patternLabels, pointLossPatterns, markMethodPractice } from './march-coaching.mjs';
-import { methodRepairItems } from './math-method-repair.mjs';
-import { mergeBackups, parseScoreSummary, syncRequest } from './sync-tools.mjs';
+import { proofGuided, proofRetests, unseenProofRetests } from './reading-proof.mjs';
+import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
+import { methodRepairItems, methodSkills } from './math-method-repair.mjs';
+import { mergeBackups, parseScoreSummary, syncRequest, syncDifferences } from './sync-tools.mjs';
 import { auditBank, itemStats, reservedOverlap } from './content-quality.mjs';
 import { practiceProgress } from './practice-progress.mjs';
 import {
@@ -43,7 +44,7 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems].map(item => [item.id, item]));
+  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   'reading-diagnostic': { title: 'Reading and Writing diagnostic', seconds: 15 * 60 },
@@ -188,7 +189,9 @@ function reviewSet(skill) {
     item.skill === skill && !exposed.has(item.id));
   const hasMethodPractice = state.attempts.some(entry => entry.skill === skill && entry.strategy &&
     methodRepairItems.some(item => item.id === entry.ref && item.topic === 'repair'));
-  const targets = hasMethodPractice && methodReserve.length ? methodReserve :
+  const readingReserve = state.attempts.some(entry => entry.guided && entry.skill === skill &&
+    entry.ref.startsWith('read-proof-guided-')) ? unseenProofRetests(state, skill) : [];
+  const targets = readingReserve.length ? readingReserve : hasMethodPractice && methodReserve.length ? methodReserve :
     reserved.length ? reserved : extraReserved.length ? extraReserved :
       selectItems(reviewItems, 'review', state.attempts, skill);
   if (!targets.length) return [];
@@ -241,6 +244,7 @@ function recommendation(style) {
     active: run,
     canRetest: skill => reviewSet(skill).length > 0,
     canCompare: skill => comparisonChoices(skill).length > 0,
+    canPracticeProof: skill => freshTeachingItems(state, skill).some(item => item.id.startsWith('read-proof-guided-')),
     freshCount: (section, focus) => coachCheck(section, focus).length,
   });
   if (next.kind === 'resume') return {
@@ -259,6 +263,12 @@ function recommendation(style) {
         `<a class="btn ${style}" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Find a fresh official question ${externalArrow}</a>`,
     };
   }
+  if (next.kind === 'proof-repair') return {
+    title: 'Practice ' + skills[next.skill].label.toLowerCase() + ' from Bluebook',
+    detail: next.count + ' Bluebook questions exposed the same pattern. Practice identifying the evidence a choice needs and why tempting choices fall short.',
+    button: action('clinic', 'Start guided Reading and Writing repair', style,
+      `data-skill="${next.skill}" data-cause="${esc(next.cause)}" data-proof="true"`),
+  };
   if (next.kind === 'method-repair') return {
     title: 'Compare two ways to solve ' + skills[next.skill].label.toLowerCase(),
     detail: next.count + ' Bluebook notes flagged the method on this skill. Try one problem with algebra and a matched problem with Desmos.',
@@ -571,7 +581,7 @@ function calculatorView() {
       <div class="actions">${action('speed-exercise', 'Start calculator lab', '', 'data-id="calculator"')}${comparisonButton()}</div></section>
     <section class="card speed-panel"><h2>Hard Math method practice</h2>
       <p>Try one question with each method. Review accuracy and time side by side. Different variants are held for delayed retests.</p>
-      <ul class="line-list">${['nonlinearEq', 'equivalent', 'systems'].map(skill =>
+      <ul class="line-list">${methodSkills.map(skill =>
         `<li><strong>${esc(skills[skill].label)}</strong><div class="actions">${comparisonButton(skill)}</div></li>`).join('')}</ul></section>
     <h2 class="section-heading">Calculator lessons</h2><div class="grid">${Object.entries(desmosCourse).map(([id, item]) => {
       const done = state.runs.some(run => run.kind === 'calc-lesson' && run.calculatorTopic === id);
@@ -880,8 +890,10 @@ function pilotView() {
 }
 
 function syncPanel() {
+  const differences = cloud?.state ? syncDifferences(state, cloud.state) : null;
   return `<section class="card speed-panel"><h2>Private cross-device sync</h2>
     <p>Save this browser’s practice records to your signed-in account. On another device, check the cloud copy and choose how to combine the records.</p>
+    <p class="muted small">Use a separate browser profile for each student on shared devices. Records in the same browser profile are stored together.</p>
     <p><a href="#pilot">Phone and laptop pilot checklist</a></p>
     <div class="actions">${action('cloud-check', 'Check cloud copy', 'primary', syncBusy ? 'disabled' : '')}
       ${cloud && !syncBusy ? cloud.state ?
@@ -891,6 +903,8 @@ function syncPanel() {
     </div>
     ${cloud ? `<p class="muted small">${cloud.state ? 'Cloud copy · ' + cloud.state.attempts.length +
       ' practice records · ' + cloud.state.scores.length + ' scores' : 'This account has no cloud copy yet.'}</p>` : ''}
+    ${differences ? `<p class="muted small">Practice, score, session, and feedback records ·
+      ${differences.deviceOnly} only on this device · ${differences.cloudOnly} only in the cloud · ${differences.different} with edits to reconcile.</p>` : ''}
     </section><section class="card speed-panel">
       <h2>Share a practice summary</h2><p>Download an overview to share with a parent or tutor. The export includes practice counts and recurring skills.</p>
       <label class="field"><input type="checkbox" id="family-scores"> Include scores in this export</label>
@@ -899,13 +913,14 @@ function syncPanel() {
 }
 
 const qualityBanks = [...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems, ...methodRepairItems,
-  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems];
+  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems];
 
 const qualityOverlap = () => reservedOverlap({
   'Mock A': Object.values(mockBank('a')).flat(),
   'Mock B': Object.values(mockBank('b')).flat(),
-  'Standalone practice': qualityBanks.filter(item => !mockItems.includes(item) && item.topic !== 'repair-retest'),
+  'Standalone practice': qualityBanks.filter(item => !mockItems.includes(item) && item.topic !== 'repair-retest' && !proofRetests.includes(item)),
   'Method retests': methodRepairItems.filter(item => item.topic === 'repair-retest'),
+  'Reading retests': proofRetests,
 });
 
 function qualityView() {
@@ -1525,7 +1540,7 @@ function resultsView() {
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
     <div class="actions">${metrics.walkStage ? '<a class="btn primary" href="#start">Continue walkthrough</a>' : ''}
     ${diagnosticReading ? '<a class="btn primary" href="#clinic">See Reading and Writing practice</a>' : ''}
-    ${clinic && result.items[0] && freshTeachingItems(state, result.items[0].skill, true).length ?
+    ${clinic && !result.items.every(item => item.ref.startsWith('read-proof-guided-')) && result.items[0] && freshTeachingItems(state, result.items[0].skill, true).length ?
       action('transfer', 'Try a fresh variant', 'primary', `data-skill="${result.items[0].skill}"`) : ''}
     ${nextRepair ? action('repair-question', 'Review a question now', 'primary', `data-id="${esc(nextRepair.id)}"`) : ''}
     ${action('close-results', 'Back to practice')}<a class="btn" href="#coach">Practice coach</a><a class="btn" href="#log">Mistake log</a></div></section>
@@ -1597,7 +1612,7 @@ function runIsTimed(active) {
   return Boolean(specs[active.kind].seconds || specs[active.kind].timed || active.adaptive?.mode === 'pacing');
 }
 
-function start(kind, skill, walkStage, coach = false, focusCause = '') {
+function start(kind, skill, walkStage, coach = false, focusCause = '', proof = false) {
   if (run) {
     flash('Resume or end the active practice first.');
     navigate('practice');
@@ -1629,7 +1644,8 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
   else if (hardMath) items = hardMathItems;
   else if (kind === 'reading-module') items = readingModules[readingForm] ?? [];
   else if (readingScreen) items = readingDiagnostic;
-  else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer);
+  else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer)
+    .filter(item => !proof || item.id.startsWith('read-proof-guided-')).slice(0, 3);
   else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
     coachQueue(state, localDate()).focus, state.coachOpened, state.study?.minutes === 10 ? 6 : 8);
   else if (kind === 'coach-check') items = coachCheck(skill, coachQueue(state, localDate()).focus);
@@ -1664,8 +1680,10 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     try { write({ ...state, ...opened }); }
     catch (error) { return flash(error.message); }
   }
-  if ((readingScreen && !repeated) || guidedClinic || transfer) {
-    try { write({ ...state, pilotOpened: [...(state.pilotOpened ?? []), ...items.map(item => item.id)] }); }
+  const openedProof = items.filter(item => item.id.startsWith('read-proof-retest-'));
+  const exposed = ((readingScreen && !repeated) || guidedClinic || transfer ? items : openedProof).map(item => item.id);
+  if (exposed.length) {
+    try { write({ ...state, pilotOpened: [...(state.pilotOpened ?? []), ...exposed] }); }
     catch (error) { return flash(error.message); }
   }
   if (coachCheckRun) {
@@ -1688,7 +1706,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(coach ? { coach: true } : {}),
     ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen ? { repeated } : {}),
-    ...(guidedClinic ? { work: {}, ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
+    ...(guidedClinic ? { work: {}, ...(proof ? { proof } : {}), ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {}, mockForm, repeated } : {}),
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
@@ -1862,7 +1880,7 @@ function finish() {
       const walkthrough = advanceWalkthrough(state, completed.walkStage, completed.id, items, localDate(), supportedWalkSkills);
       const prior = completed.kind === 'calc-compare' ? markMethodPractice(state.attempts,
         items.map(entry => ({ ...entry, topic: quizById[entry.ref].topic, pair: quizById[entry.ref].pair })),
-        completed.date) : state.attempts;
+        completed.date) : completed.proof ? markProofPractice(state.attempts, items, completed.date) : state.attempts;
       write({ ...state, attempts: [...prior, ...items], runs: [...state.runs, summary], ...(walkthrough ? { walkthrough } : {}) });
     }
   } catch (error) {
@@ -2052,6 +2070,19 @@ root.addEventListener('change', async event => {
     return;
   }
   const field = event.target;
+  if (field.name === 'module' && field.form?.id === 'bluebook-debrief') {
+    const question = field.closest('.debrief-question');
+    const inMath = field.value.startsWith('math-');
+    const section = inMath ? 'Math' : 'Reading and Writing';
+    const skill = question.querySelector('[name=skill]');
+    for (const option of skill.options) {
+      option.hidden = Boolean(field.value && option.value && skills[option.value].section !== section);
+      option.disabled = option.hidden;
+    }
+    for (const group of skill.querySelectorAll('optgroup')) group.hidden = [...group.children].every(option => option.hidden);
+    if (skill.selectedOptions[0]?.disabled) skill.value = '';
+    question.querySelector('[name=question]').max = inMath ? 22 : 27;
+  }
   if (field.name === 'cause' && field.form?.id === 'repair-plan') {
     root.querySelector('#repair-suggestion').textContent = repairCues[field.value] ?? '';
   }
@@ -2324,7 +2355,7 @@ root.addEventListener('click', event => {
   }
   if (Object.hasOwn(specs, type)) {
     if (type === 'mock' && !run && !window.confirm('Start the 2 hour 24 minute mock now?')) return;
-    return start(type, skill, undefined, button.dataset.coach === 'true');
+    return start(type, skill, undefined, button.dataset.coach === 'true', button.dataset.cause, button.dataset.proof === 'true');
   }
   if (type === 'show-adaptive') {
     if (run) {

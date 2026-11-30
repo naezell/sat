@@ -17,6 +17,20 @@ export function mergeBackups(device, cloud, preferred = 'device') {
   return validateState(merged);
 }
 
+export function syncDifferences(device, cloud) {
+  const differences = { deviceOnly: 0, cloudOnly: 0, different: 0 };
+  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback']) {
+    const deviceRows = new Map((device[field] ?? []).map(row => [row.id, row]));
+    const cloudRows = new Map((cloud[field] ?? []).map(row => [row.id, row]));
+    for (const [id, record] of deviceRows) {
+      if (!cloudRows.has(id)) differences.deviceOnly++;
+      else if (JSON.stringify(record) !== JSON.stringify(cloudRows.get(id))) differences.different++;
+    }
+    for (const id of cloudRows.keys()) if (!deviceRows.has(id)) differences.cloudOnly++;
+  }
+  return differences;
+}
+
 export function parseScoreSummary(text) {
   const values = {};
   const patterns = {

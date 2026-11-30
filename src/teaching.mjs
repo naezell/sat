@@ -1,3 +1,4 @@
+import { proofGuided } from './reading-proof.mjs';
 import { readingClinicItems, readingMoves, readingTransfer } from './reading-clinic.mjs';
 
 export const mathMoves = {
@@ -41,7 +42,7 @@ export const teachingMoves = { ...mathMoves, ...readingMoves };
 export function freshTeachingItems(state, skill, independent = false) {
   const seen = new Set([...(state.pilotOpened ?? []), ...state.attempts.map(entry => entry.ref.trim().toLowerCase())]);
   const math = teachingItems.filter(item => (Number(item.id.at(-1)) > 3) === independent);
-  return [...(independent ? readingTransfer : readingClinicItems), ...math]
+  return [...(independent ? readingTransfer : [...proofGuided, ...readingClinicItems]), ...math]
     .filter(item => item.skill === skill && !seen.has(item.id));
 }
 

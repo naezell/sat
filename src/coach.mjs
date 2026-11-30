@@ -58,14 +58,21 @@ export function selectCoachCheck(bank, section, attempts, focus, opened = []) {
   return [...selected.filter((_, index) => index % 2 === 1), ...selected.filter((_, index) => index % 2 === 0)];
 }
 
-export function nextCoachAction(state, today, { active, canRetest, freshCount, canCompare = () => false }) {
+export function nextCoachAction(state, today, { active, canRetest, freshCount, canCompare = () => false, canPracticeProof = () => false }) {
   if (active) return { kind: 'resume' };
   const queue = coachQueue(state, today);
   if (queue.due.length) {
     const review = queue.due.find(item => canRetest(item.skill));
     return { kind: 'retest', skill: (review ?? queue.due[0]).skill, inApp: Boolean(review) };
   }
-  const method = nextMethodRepair(pointLossPatterns(state.attempts, today), canCompare);
+  const patterns = pointLossPatterns(state.attempts, today);
+  const method = nextMethodRepair(patterns, canCompare);
+  const proofNotes = row => row.entries.filter(entry => !entry.repairedOn && ['miss', 'guess'].includes(entry.outcome));
+  const proof = patterns.find(row => row.category !== 'pacing' && canPracticeProof(row.skill) && proofNotes(row).length >= 2);
+  if (proof && (!method || patterns.indexOf(proof) < patterns.indexOf(method))) {
+    return { kind: 'proof-repair', skill: proof.skill, count: proofNotes(proof).length,
+      cause: proofNotes(proof)[0].cause };
+  }
   if (method) return { kind: 'method-repair', skill: method.skill, count: method.entries.length };
   const preferred = queue.section === 'Math' ? 'math' : 'reading';
   const debrief = debriefRecommendation(state, today, preferred);

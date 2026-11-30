@@ -42,3 +42,11 @@ export function markMethodPractice(attempts, items, date) {
     !entry.repairedOn && entry.date >= addDays(date, -21) && entry.date <= date ?
     { ...entry, repairedOn: date } : entry);
 }
+
+export function markProofPractice(attempts, items, date) {
+  if (!items.length || items.some(item => item.outcome === 'skipped')) return attempts;
+  const skill = items[0].skill;
+  return attempts.map(entry => isBluebookNote(entry) && entry.skill === skill && !entry.repairedOn &&
+    (entry.outcome === 'miss' || entry.outcome === 'guess') && entry.cause !== 'pacing' &&
+    entry.date >= addDays(date, -21) && entry.date <= date ? { ...entry, repairedOn: date } : entry);
+}

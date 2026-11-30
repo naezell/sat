@@ -53,12 +53,14 @@ test('comparison excludes exposed items and honors the actual method assignment'
 
 test('independently solved keys agree with every new published key', () => {
   const roots = [Math.sqrt(3 * 8 + 40), Math.sqrt(4 * 9 + 45), 10 + 3, 4 + Math.sqrt(5 * 14 + 30)];
-  const constants = [(14 + 1) / 3, (4 + 4) / 2, 11 - (2 + 3), 10 - 3];
+  const constants = [(14 + 1) / 3, (4 + 4) / 2, 14 - 2 * 4, 10 - 3];
   const solve = (a, b, c, d, e, f, m, n) =>
     (m * (c * e - b * f) + n * (a * f - c * d)) / (a * e - b * d);
   const systems = [solve(4, 3, 43, 3, -2, 11, 2, -1), solve(5, 2, 46, 2, -3, -12, 3, -1),
     solve(5, -2, 9, 4, 3, 21, 1, 2), solve(2, 5, 29, 3, -2, -4, -1, 4)];
-  const keys = [...roots, ...constants, ...systems];
+  const exponential = [3 * Math.log2((156 - 12) / 18), 2 * Math.log((184 + 5) / 7) / Math.log(3),
+    107 + (107 - 35) * (32 - 16) / (16 - 4), 2 * Math.log(5 - 4) / Math.log(3) + 2 * Math.log(243) / Math.log(3)];
+  const keys = [...roots, ...constants, ...systems, ...exponential];
   assert.equal(keys.length, methodRepairItems.length);
   for (const [index, item] of methodRepairItems.entries()) {
     assert.ok(grade(item, keys[index]), item.id);
