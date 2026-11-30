@@ -1,5 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-const entries = ['index.html', 'styles.css', ...(await readdir('src')).filter(name => name.endsWith('.mjs')).map(name => 'src/' + name)];
+const pdf = ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'LICENSE'].map(file => 'node_modules/pdfjs-dist/' + file);
+const entries = ['index.html', 'styles.css', ...pdf, ...(await readdir('src')).filter(name => name.endsWith('.mjs')).map(name => 'src/' + name)];
 const assets = Object.fromEntries(await Promise.all(entries.map(async file => ['/' + file, await readFile(file, 'utf8')])));
 await mkdir('dist/server', { recursive: true });
 const model = await readFile('src/model.mjs', 'utf8');
@@ -13,7 +14,7 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Method unavailable', { status: 405 });
     const file = path === '/' ? '/index.html' : path;
     if (!Object.hasOwn(assets, file)) return new Response('Not found', { status: 404 });
-    const type = file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
+    const type = file.endsWith('.mjs') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('/LICENSE') ? 'text/plain' : 'text/html';
     return new Response(request.method === 'HEAD' ? null : assets[file], {
       headers: { 'content-type': type + '; charset=utf-8', 'cache-control': 'no-cache' },
     });

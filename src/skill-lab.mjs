@@ -1,3 +1,4 @@
+import { transferVariants } from './transfer-variants.mjs';
 import { mathExpansion, readingDiagnosticsExpansion, readingTransfersExpansion } from './skill-lab-expansion.mjs';
 import { addDays, attemptFreshness, grade, skills } from './model.mjs';
 
@@ -97,6 +98,7 @@ export const mixedTransferItems = [
   ...readingTransfersExpansion.map(([skill, passage, prompt, choices, answer, explanation]) =>
     check(skill + '-3', skill, prompt, answer, explanation, passage, choices)),
 
+  ...transferVariants,
 ];
 
 export function labAvailable(items, state, skill) {
@@ -144,12 +146,19 @@ export function transferSet(state, distractors, skill) {
 
 export function pendingTransfer(state, today, canStart) {
   const timeline = attemptFreshness(state.attempts.filter(row => row.date <= today));
-  const lastTransfer = new Set();
+  const handled = new Set();
   for (const row of [...timeline].reverse()) {
-    if (!row.fresh || row.guided || row.trial) continue;
-    if (row.transferCheck) lastTransfer.add(row.skill);
-    if (row.reviewPass === 2 && row.timed && row.outcome === 'correct' && row.confidence !== 'low' &&
-        row.date >= addDays(today, -21) && !lastTransfer.has(row.skill) && canStart(row.skill)) return row.skill;
+    if (!row.fresh || row.guided || row.trial || handled.has(row.skill)) continue;
+    const passed = row.outcome === 'correct' && row.confidence !== 'low' && row.timed;
+    if (row.transferCheck) {
+      handled.add(row.skill);
+      if (passed && row.date <= addDays(today, -7) && canStart(row.skill)) return row.skill;
+    } else if (row.reviewPass === 2 && passed && row.date >= addDays(today, -21)) {
+      handled.add(row.skill);
+      if (canStart(row.skill)) return row.skill;
+    } else if (['miss', 'guess', 'help'].includes(row.outcome)) {
+      handled.add(row.skill);
+    }
   }
   return undefined;
 }

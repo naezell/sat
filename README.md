@@ -7,6 +7,7 @@ A Math-first study companion for the digital SAT. Study with original drills, mi
 Requires Python 3 for the local server and Node.js 22 or later for the tests. There are no dependencies to install.
 
 ```sh
+npm ci
 npm start
 ```
 
@@ -64,3 +65,5 @@ The hosted Worker is built with `node scripts/build-worker.mjs`. The private-syn
 Today offers first-step diagnosis and a timed mixed follow-up when recent evidence qualifies. The first-step and mixed-transfer banks cover all 28 tracked skills. It records reasoning and the independent answer before showing a setup. Recurring independent errors can trigger an alternate worked approach. A completed check also offers a second representation, which the student can mark as tried. A supported skill that clears its second timed delayed retest can enter a separately reserved three-question transfer set. Missing, guessing, or leaving the focus question blank schedules another check.
 
 **Accuracy and pacing** offers four-question Module 1-style routines and two matched pacing comparisons for each section. Earlier saved results appear under pair one. The comparison uses raw outcomes and first-visit answer changes. **Precision drills** cover calculator setup, written versus submitted Math answers, and Reading distractors. **Official practice** tracks exposure, links directly to College Board’s question search, and logs up to 30 item IDs and results together. Select the saved filters in College Board. **Weekly review** shows confidence patterns, recent transfer, scores, and a local tutor handoff when repeated errors follow different approaches. **Content review** shows unseen counts by skill, difficulty, and bank purpose.
+
+**Score goal dashboard** uses first, comparable Bluebook sittings to show a goal gap and recent decision evidence. The debrief can fill labeled scores from a text-based PDF or plain text on the device. It asks the student to confirm the imported values and testing conditions before saving. The timed transfer bank includes a later check for systems, nonlinear equations, equivalent expressions, percentages, command of evidence, inferences, boundaries, and transitions.

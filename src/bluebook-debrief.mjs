@@ -52,7 +52,7 @@ export function buildDebrief(state, input, nextId) {
     throw new Error('This test date already has a score. Edit it in Progress, or clear the score fields to add questions.');
   }
   const seen = new Set(state.attempts.map(entry => referenceKey(entry.ref)));
-  const attempts = notes.map(({ module, question, skill, outcome, cause }, index) => {
+  const attempts = notes.map(({ module, question, skill, outcome, cause, step }, index) => {
     const math = module.startsWith('math-');
     const section = math ? 'Math' : 'Reading and Writing';
     const position = Number(question);
@@ -68,7 +68,7 @@ export function buildDebrief(state, input, nextId) {
     seen.add(key);
     return { id: nextId(), date, skill, ref, outcome: outcome === 'slow' ? 'correct' : outcome,
       confidence: outcome === 'guess' ? 'low' : 'unknown', fresh: true, slow: outcome === 'slow',
-      cause: Object.hasOwn(causes, cause) ? cause : '' };
+      cause: Object.hasOwn(causes, cause) ? cause : '', ...(step?.trim() ? { step: step.trim().slice(0, 250) } : {}) };
   });
   return { ...state, attempts: [...state.attempts, ...attempts], scores: hasScore ?
     [...state.scores, { id: nextId(), date, source: 'bluebook', ...scores, form, comparable, ...domainResults }] : state.scores };

@@ -1,3 +1,5 @@
+import { readinessReport } from './readiness.mjs';
+import { readBluebookSummary, readReportFile } from './report-import.mjs';
 import { officialOutcomes, parseOfficialLog, officialAttempts } from './official-log.mjs';
 import { precisionItems, precisionLabels, precisionResult } from './precision-drills.mjs';
 import { confidencePatterns, weeklyReview, plateauReport, formInventory } from './coach-reports.mjs';
@@ -6,7 +8,7 @@ import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diag
 import { proofGuided, proofRetests, unseenProofRetests } from './reading-proof.mjs';
 import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
 import { methodRepairItems, methodSkills } from './math-method-repair.mjs';
-import { mergeBackups, parseScoreSummary, syncRequest, syncDifferences } from './sync-tools.mjs';
+import { mergeBackups, syncRequest, syncDifferences } from './sync-tools.mjs';
 import { auditBank, itemStats, reservedOverlap, bankCoverage } from './content-quality.mjs';
 import { practiceProgress } from './practice-progress.mjs';
 import {
@@ -184,7 +186,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -437,7 +439,7 @@ function todayView() {
       </section>
     </div>
     <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">March SAT plan</a>
-      <a href="#debrief">Bluebook debrief</a><a href="#lab">First-step checks</a><a href="#accuracy">Accuracy and pacing</a><a href="#precision">Precision drills</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
+      <a href="#readiness">Score goal dashboard</a><a href="#debrief">Bluebook debrief</a><a href="#lab">First-step checks</a><a href="#accuracy">Accuracy and pacing</a><a href="#precision">Precision drills</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
     ${bluebookEvidence(reviews)}
     <details class="card today-details"><summary>Review queue and weekly schedule</summary>
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
@@ -1114,15 +1116,68 @@ function readScoreDomains(read) {
   return Object.keys(selected).length ? { domainSignals: selected } : {};
 }
 
+function readinessView() {
+  const report = readinessReport(state, localDate());
+  const next = recommendation('primary');
+  return `${heading('Score goal dashboard', 'Use fresh Bluebook scores to measure progress and recent mistakes to choose practice.')}
+    <div class="actions"><a href="#today">Back to Today</a> <a href="#debrief">Open Bluebook debrief</a></div>
+    <div class="grid"><section class="card"><h2>Goal · ${state.goal}</h2>
+      ${report.latest ? `<dl><dt>Most recent comparable Bluebook score</dt><dd><strong>${report.latest.total}</strong> · ${dateLabel(report.latest.date)}</dd>
+      <dt>Best comparable Bluebook score</dt><dd><strong>${report.best.total}</strong> · ${dateLabel(report.best.date)}</dd>
+      <dt>Points to goal from most recent</dt><dd><strong>${report.gap}</strong></dd></dl>` :
+      '<p>Add a fresh, timed Bluebook score to see your gap to goal. You can start the study plan with partial scores or no score.</p>'}
+      ${report.split.length && report.gap ? `<h3>Section options if the other score holds</h3><ul class="line-list">${report.split.map(row =>
+        `<li><strong>${row.section} · ${row.score}</strong>
+          <p>${row.needsBoth ? 'Both sections would need to improve even if this section reaches 800.' : `A gain of ${row.gain} points in this section would meet the goal.`}</p></li>`).join('')}</ul>` : ''}
+      ${report.recent.length > 1 ? `<details><summary>Recent comparable tests</summary><ul class="line-list">${report.recent.map(row =>
+        `<li>${dateLabel(row.date)} · ${esc(row.form)} · ${row.total}</li>`).join('')}</ul></details>` : ''}
+      </section><section class="card"><h2>Priority habits</h2>
+      ${report.priorities.length ? `<ul class="line-list">${report.priorities.map(row =>
+        `<li><strong>${esc(row.section)} · ${esc(row.label)}</strong><p>${esc(row.cue)}</p>
+        <details><summary>${row.records.length} recent ${row.records.length === 1 ? 'question' : 'questions'}</summary>
+          <ul>${row.records.slice(-6).reverse().map(record => `<li>${dateLabel(record.date)} · ${esc(skills[record.skill].label)} · ${esc(record.ref)}</li>`).join('')}</ul>
+        </details></li>`).join('')}</ul>` :
+        '<p>As fresh attempts are logged, recurring mistakes and guesses will help identify what to work on.</p>'}
+      </section></div>
+    <section class="card speed-panel"><h2>Next assignment</h2><strong>${esc(next.title)}</strong>
+      <p>${esc(next.detail)}</p><div class="actions">${next.button}</div></section>`;
+}
+
 function debriefQuestion() {
-  return `<fieldset class="debrief-question"><legend>Question to review</legend><div class="fields">
+  return `<fieldset class="debrief-question"><legend>Question to review</legend><div class="debrief-grid">
     <label class="field">Module<select name="module"><option value="">Choose a module</option>${options(debriefModules)}</select></label>
     <label class="field">Question number<input name="question" type="number" min="1" max="27" step="1" inputmode="numeric"></label>
     <label class="field wide">Skill<select name="skill"><option value="">Choose a skill</option>${Object.values(domains).map(domain =>
       `<optgroup label="${esc(domain.name)}">${options(domain.skills)}</optgroup>`).join('')}</select></label>
     <label class="field">What happened?<select name="outcome"><option value="">Choose a result</option>${options(debriefResults)}</select></label>
     <label class="field">Likely cause<select name="cause"><option value="">Still figuring it out</option>${options(causes)}</select></label>
-    </div><div class="actions">${action('remove-debrief-question', 'Remove question', 'quiet')}</div></fieldset>`;
+    <label class="field debrief-note">First wrong step or your own note <span class="muted">(optional)</span>
+      <input name="step" maxlength="250" placeholder="Example: I solved for x instead of 2x"></label>
+    <div class="debrief-remove">${action('remove-debrief-question', 'Remove question', 'quiet')}</div>
+    </div></fieldset>`;
+}
+
+async function fillBluebookScores(type, button) {
+  const form = root.querySelector('#bluebook-debrief');
+  button.disabled = true;
+  try {
+    const text = type === 'import-bluebook-report' ? await readReportFile(root.querySelector('#bluebook-report').files[0]) :
+      root.querySelector('#score-summary').value;
+    if (!form?.isConnected) return;
+    const values = readBluebookSummary(text);
+    if (!['total', 'math', 'reading'].some(name => values[name])) {
+      return flash('No labeled scores found. For an image-only PDF, paste the scores or enter them below.');
+    }
+    for (const [name, value] of Object.entries(values)) {
+      if (name === 'date' && value > localDate()) continue;
+      form.elements[name].value = value;
+    }
+    flash('Review the filled fields and confirm the test conditions before saving.');
+  } catch (error) {
+    flash(error.message || 'The report could not be read. Paste the scores or enter them below.');
+  } finally {
+    button.disabled = false;
+  }
 }
 
 function debriefView() {
@@ -1130,7 +1185,10 @@ function debriefView() {
   return `${heading('Bluebook debrief', 'Use your score and the questions that slowed you down or tripped you up to pick your next practice.')}
     <div class="actions course-nav">${officialButton('myPractice', 'Open My Practice')} <a href="#today">Back to Today</a></div>
     <section class="card form-card">
-      <details class="plan-settings"><summary>Fill scores from a pasted summary</summary>
+      <details class="plan-settings"><summary>Import score report or paste scores</summary>
+        <p class="muted small">Read a text-based PDF or a text file on this device. Review any fields it fills before saving.</p>
+        <label class="field">Score report file<input type="file" id="bluebook-report" accept="application/pdf,.pdf,text/plain,.txt"></label>
+        <div class="actions">${action('import-bluebook-report', 'Read score report')}</div>
         <p class="muted small">Paste labeled lines such as Total 1380, Math 690, Reading and Writing 690, and Test 7. Review the fields before saving.</p>
         <label class="field">Score summary<textarea id="score-summary" maxlength="4000" rows="4"></textarea></label>
         <div class="actions">${action('fill-score-summary', 'Fill score fields')}</div></details>
@@ -1144,7 +1202,7 @@ function debriefView() {
           </div>
           ${scoreDomains()}
         </fieldset>
-        <div class="plan-settings"><h2>Questions to review</h2><p class="muted small">Add missed questions, correct guesses, or questions that took too long. The test number and question details identify each item.</p>
+        <div class="plan-settings"><h2>Questions to review</h2><p class="muted small">Add missed, guessed, or slow questions. Enter the module, question number, result, and your own notes.</p>
           <div id="debrief-questions">${debriefQuestion()}</div>
           <div class="actions">${action('add-debrief-question', 'Add another question')}</div>
         </div>
@@ -1373,7 +1431,7 @@ function progressView() {
   const score = scores.find(entry => entry.id === scoreEditing);
   return `${heading('Progress', 'Log real scores and compare fresh Bluebook tests taken under test conditions.')}
     <div class="actions course-nav"><a class="btn primary" href="#debrief">Bluebook debrief</a>
-      <a class="btn" href="#plan">March plan and skill progress</a><a class="btn" href="#weekly">Weekly review</a>
+      <a class="btn" href="#plan">March plan and skill progress</a><a class="btn" href="#weekly">Weekly review</a><a class="btn" href="#readiness">Score goal dashboard</a>
       <a class="btn" href="#official">Official practice</a></div>
     <div class="grid">
     <section class="card"><h2>${score ? 'Edit score' : 'Record a score'}</h2><form id="score-form">
@@ -1952,7 +2010,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, weekly: weeklyReviewView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, weekly: weeklyReviewView, readiness: readinessView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
@@ -2644,14 +2702,7 @@ root.addEventListener('click', event => {
   if (type === 'finish-first-step' && diagnosis?.phase === 'rescue') return finishDiagnosis();
 
   if (type.startsWith('cloud-')) return syncAction(type);
-  if (type === 'fill-score-summary') {
-    const values = parseScoreSummary(root.querySelector('#score-summary').value);
-    if (!Object.keys(values).length) return flash('No labeled scores found. Enter known values in the form below.');
-    const form = root.querySelector('#bluebook-debrief');
-    for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
-    flash('Review the filled fields before saving.');
-    return;
-  }
+  if (type === 'fill-score-summary' || type === 'import-bluebook-report') return fillBluebookScores(type, button);
   if (type === 'family-summary') {
     const { sections, patterns } = practiceProgress(state.attempts, localDate());
     const includeScores = root.querySelector('#family-scores').checked;
@@ -3195,7 +3246,7 @@ root.addEventListener('submit', event => {
       flash('Practice record saved.');
     } else if (form.id === 'bluebook-debrief') {
       const notes = [...form.querySelectorAll('.debrief-question')].map(row =>
-        Object.fromEntries(['module', 'question', 'skill', 'outcome', 'cause'].map(name =>
+        Object.fromEntries(['module', 'question', 'skill', 'outcome', 'cause', 'step'].map(name =>
           [name, row.querySelector('[name=' + name + ']').value]))).filter(row => Object.values(row).some(Boolean));
       const scores = scoreValues(read);
       const date = read('date');
