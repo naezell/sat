@@ -126,6 +126,7 @@ export function validateState(data) {
       level: levels.includes(record.level) ? record.level : 'Unknown',
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
       ...(record.guided === true ? { guided: true } : {}),
+      ...(record.trial === true ? { trial: true } : {}),
       ...(cleanText(record.work, 250) ? { work: cleanText(record.work, 250) } : {}),
       ...(['algebra', 'desmos', 'both'].includes(record.strategy) ? { strategy: record.strategy } : {}),
       ...(inRange(record.seconds, 0, 2100) ? { seconds: record.seconds } : {}),
@@ -147,6 +148,10 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, source: record.source, total: record.total,
       math: record.math, reading: record.reading, form: cleanText(record.form, 80),
       comparable: bool(record.comparable),
+      ...(record.domainSignals && typeof record.domainSignals === 'object' ? {
+        domainSignals: Object.fromEntries(Object.entries(record.domainSignals).filter(([key, signal]) =>
+          enumHas(domains, key) && ['focus', 'watch', 'strength'].includes(signal))),
+      } : {}),
     };
   });
   const runs = data.runs.map(record => {
@@ -166,7 +171,9 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
+        { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
       ...(record.reviewLeft && typeof record.reviewLeft === 'object' ? {
         reviewLeft: Object.fromEntries(Object.entries(record.reviewLeft).filter(([key, seconds]) =>
           ['session', 'reading1', 'reading2Lower', 'reading2Upper', 'math1', 'math2Lower', 'math2Upper'].includes(key) &&
@@ -214,7 +221,9 @@ export function validateState(data) {
       calculatorSeen.some(ref => typeof ref !== 'string' || !/^calc-mixed-[1-9][0-9]*$/.test(ref)))) {
     throw new Error('The backup contains invalid calculator practice history.');
   }
+  const opened = data.readingModuleOpened;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
     ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}),
     ...(walkthrough ? { walkthrough } : {}) };
@@ -236,7 +245,7 @@ export function attemptFreshness(attempts) {
 export function getReviews(attempts) {
   const bySkill = new Map();
   for (const attempt of attemptFreshness(attempts)) {
-    if (!attempt.fresh || attempt.outcome === 'skipped') continue;
+    if (!attempt.fresh || attempt.trial || attempt.outcome === 'skipped') continue;
     const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
     const independent = attempt.outcome === 'correct' && attempt.confidence !== 'low';
     if (attempt.guided && !previous.review) {

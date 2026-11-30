@@ -277,3 +277,11 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   }
   .calculator-expanded #calculator-dock { max-height: 74dvh; }
 }
+
+.reading-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+.reading-forms > div { padding: .85rem; border: 1px solid var(--line); border-radius: 10px; }
+.plan-settings > p, .plan-settings > .fields { margin-top: .6rem; }
+#bluebook-debrief .fields { margin-top: .7rem; }
+@media (max-width: 580px) {
+  .reading-forms { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,4 +1,6 @@
 import { extraLessons, extraLessonItems } from './extra-lessons.mjs';
+import { readingLessons, readingLessonItems } from './reading-lessons.mjs';
+import { marchMathLessons, marchMathItems } from './march-math-lessons.mjs';
 
 export const lessons = {
   systems: {
@@ -40,6 +42,8 @@ export const lessons = {
     cue: 'Underline the requested quantity and identify the fixed amount before solving.',
   },
   ...extraLessons,
+  ...marchMathLessons,
+  ...readingLessons,
 };
 
 const rows = {
@@ -77,7 +81,7 @@ export const lessonItems = [...Object.entries(rows).flatMap(([skill, list]) =>
     id: `lesson-${skill}-${index + 1}`, skill, prompt, answer, hint, explanation,
     level: index < 6 ? 'Medium' : 'Hard', guided: index < 3,
   })),
-), ...extraLessonItems];
+), ...extraLessonItems, ...marchMathItems, ...readingLessonItems];
 
 export function nextLessonChecks(items, prior, skill) {
   const seen = new Set(prior.map(item => item.ref.trim().toLowerCase()));

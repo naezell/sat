@@ -101,7 +101,7 @@ const upkeep = [
   ['words', 'Public interest in the river project stayed ____ for months, with attendance falling and little discussion at meetings. It revived after organizers set up an outdoor display that showed how a new path would cross the river.', 'Which choice most precisely completes the text?', 'muted', 'intense', 'unanimous', 'formal', 'Falling attendance and little discussion signal subdued interest.'],
 ];
 
-function makeReading(items, prefix, level, offset) {
+export function makeReading(items, prefix, level, offset) {
   return items.map(([skill, passage, prompt, correct, first, second, third, explanation], index) => {
     const choices = [first, second, third];
     const answer = [1, 3, 0, 2, 0, 3, 2, 1, 2, 0, 3, 1][(index + offset) % 12];

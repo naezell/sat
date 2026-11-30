@@ -1,4 +1,5 @@
 import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
+import { reportFocus } from './march-plan.mjs';
 
 export const defaults = { testDate: '', sessions: 4 };
 const cadence = { 3: [0, 2, 5], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 6] };
@@ -46,7 +47,11 @@ export function weekPlan(state, today, lessonSkills) {
   const recent = state.attempts.filter(item => item.date >= addDays(today, -21) && item.date <= today);
   const reviews = getReviews(state.attempts.filter(item => item.date <= today));
   const reviewSkills = new Set(reviews.map(item => item.skill));
-  const focus = skillEvidence(recent).filter(item => skills[item.skill].section === 'Math' && !reviewSkills.has(item.skill));
+  const report = reportFocus(state.scores, today);
+  const domainOrder = new Map(report.priorities.map(([domain], index) => [domain, index]));
+  const focus = skillEvidence(recent).filter(item => !reviewSkills.has(item.skill)).sort((a, b) =>
+    b.events - a.events || (domainOrder.get(skills[a.skill].domain) ?? 9) - (domainOrder.get(skills[b.skill].domain) ?? 9) ||
+    Number(skills[b.skill].section === report.section) - Number(skills[a.skill].section === report.section));
   const entries = [];
   const usedSkills = new Set();
   const baseline = state.runs.some(item => item.title === 'Math diagnostic') ||
@@ -63,6 +68,12 @@ export function weekPlan(state, today, lessonSkills) {
       entries.push({ date, kind: 'review', skill: due.skill, minutes: 10 });
       continue;
     }
+    if (report.section === 'Reading and Writing' && !readingDone && !recent.some(item =>
+      skills[item.skill].section === 'Reading and Writing' && item.timed && !item.guided)) {
+      entries.push({ date, kind: 'reading-module', minutes: 40 });
+      readingDone = true;
+      continue;
+    }
     if (!mathDone) {
       entries.push({ date, kind: 'diagnostic', minutes: 30 });
       mathDone = true;
@@ -75,6 +86,7 @@ export function weekPlan(state, today, lessonSkills) {
     const weak = focus.find(item => !usedSkills.has(item.skill));
     if (weak) {
       usedSkills.add(weak.skill);
+      if (skills[weak.skill].section === 'Reading and Writing') readingDone = true;
       entries.push({ date, kind: lessonSkills.has(weak.skill) ? 'lesson' : 'official', skill: weak.skill, minutes: 20 });
     } else if (!entries.some(entry => entry.kind === 'module' || entry.kind === 'pacing')) {
       entries.push(mathTimeSinks >= 2 ? { date, kind: 'pacing', minutes: 25 } : { date, kind: 'module', minutes: 45 });

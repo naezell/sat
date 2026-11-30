@@ -14,9 +14,9 @@ const attempt = (id, date, extra = {}) => ({
   id, ref: id, date, skill: 'percentages', outcome: 'miss', confidence: 'high', fresh: true, ...extra,
 });
 
-test('all eleven lessons have three guided questions and four distinct reserved checks', () => {
+test('all lessons have three guided questions and four distinct reserved checks', () => {
   const grouped = Object.groupBy(lessonItems, item => item.skill);
-  assert.equal(Object.keys(grouped).length, 11);
+  assert.equal(Object.keys(grouped).length, Object.keys(lessons).length);
   assert.equal(extraLessonItems.length, 56);
   for (const [skill, items] of Object.entries(grouped)) {
     assert.ok(lessons[skill].steps.length > 2);
