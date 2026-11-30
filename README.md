@@ -32,6 +32,13 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `
 - **Today** offers one next step. Resume open practice, take a due fresh retest, review a question, or try a fresh mixed check. A first-time student can start without a score. Expand the schedule to choose three, four, or five sessions and an optional test date.
 - **Progress** stores baseline and official scores, completed practice reports, and exportable local records. New timed reports show time spent on each question while it was selected in the practice view. Enter a total or a known section score. Question feedback is saved in the browser and can be exported separately.
 
+## Diagnostics and flexible practice
+
+- The Reading and Writing lab has a 12-question diagnostic, practice by skill and cause, explanations for each choice on targeted drills, and independent follow-up questions.
+- The Practice coach can combine fresh Math and Reading and Writing questions around recent trouble spots.
+- Selected Math and Reading and Writing lessons collect a first written step and gradually remove prompts. Compare your written reasoning with a worked answer. Fresh variants come from a separate bank.
+- Choose 10, 20, or 40 minutes per week-plan session. Move the plan a day when life interrupts, change individual retest dates, and use the dated mistake timeline to see what you reviewed.
+
 ## Full-length original rehearsal
 
 One full-length form contains six module banks and presents four modules per sitting. It uses the public SAT format of two 27-question Reading and Writing modules at 32 minutes each, two 22-question Math modules at 35 minutes each, and a 10-minute break between sections. The timer continues across reloads in the same browser tab. Submitting or timing out locks the current module.

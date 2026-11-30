@@ -1,6 +1,6 @@
 import {
   resources, domains, skills, causes, confidence, outcomes, levels, scoreSources,
-  feedbackCategories, emptyState, uid, localDate, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
+  feedbackCategories, emptyState, uid, localDate, addDays, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
 } from './model.mjs';
 import { questions } from './questions.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
@@ -24,8 +24,10 @@ import { createCalculatorDock } from './calculator-dock.mjs';
 import { marchTest, domainSignals, marchFocus, hadPacingIssue } from './march-plan.mjs';
 import { readingModules } from './reading-modules.mjs';
 import { buildDebrief, debriefModules, debriefResults, scoreValues } from './bluebook-debrief.mjs';
+import { readingDiagnostic, readingClinicItems, readingTransfer, readingMoves, readingFocus } from './reading-clinic.mjs';
+import { teachingItems, teachingMoves, freshTeachingItems, scaffoldFor } from './teaching.mjs';
 import { hardMathItems } from './hard-math-module.mjs';
-import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachCheck, nextCoachAction } from './coach.mjs';
+import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachCheck, selectCrossSection, nextCoachAction } from './coach.mjs';
 import { coachItems } from './coach-items.mjs';
 import { usesLessonHints, lessonHints, revealLessonHint } from './guided-hints.mjs';
 
@@ -36,9 +38,13 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems].map(item => [item.id, item]));
+  ...calculatorItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
+  'reading-diagnostic': { title: 'Reading and Writing diagnostic', seconds: 15 * 60 },
+  clinic: { title: 'Practice a misconception', seconds: 0 },
+  transfer: { title: 'Independent skill check', timed: true },
+  'coach-mix': { title: 'Math and Reading mixed check', timed: true },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
   'hard-math': { title: 'Harder Math Module 2', seconds: 35 * 60 },
   review: { title: 'Skill review', seconds: 0 },
@@ -127,7 +133,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -162,10 +168,19 @@ function reviewSet(skill) {
     otherSkills.add(item.skill);
     return true;
   }).slice(0, 2);
-  if (getReviews(state.attempts).some(review => review.skill === skill && review.stage === 2)) {
+  if (getReviews(state.attempts, state.retestDates).some(review => review.skill === skill && review.stage === 2)) {
     return [...distractors, targets[0]];
   }
   return distractors.length ? [distractors[0], targets[0], ...distractors.slice(1)] : [targets[0]];
+}
+
+function moveRetest(review) {
+  return `<details class="retime"><summary>Change retest date</summary>
+    <form class="retest-date" data-skill="${review.skill}" data-stage="${review.stage}" data-original="${review.originalDue ?? review.due}">
+      <div class="actions"><label class="field">Retest date<input required name="date" type="date" min="${localDate()}"
+        value="${review.due < localDate() ? localDate() : review.due}"></label><button class="btn" type="submit">Save retest date</button></div>
+      <p class="form-error" role="alert" hidden></p>
+    </form></details>`;
 }
 
 function queueList(reviews) {
@@ -180,7 +195,7 @@ function queueList(reviews) {
     </div><div class="actions">${lessons[review.skill] ? action('show-lesson', 'Learn the method', '', `data-skill="${review.skill}"`) : ''}
     ${due ? `${fresh ? action('retest', 'Start fresh timed retest', 'primary', `data-skill="${review.skill}"`) : ''}
       ${officialButton('questionBank', 'Find a fresh official question')}
-      <a class="btn quiet" href="#log" data-review="${review.skill}">Log a retest</a>` : ''}</div></li>`;
+      <a class="btn quiet" href="#log" data-review="${review.skill}">Log a retest</a>` : ''}</div>${moveRetest(review)}</li>`;
   }).join('')}</ul>`;
 }
 
@@ -247,6 +262,9 @@ function planAction(item) {
     if (reviewSet(skill).length) return action('retest', 'Start timed retest', 'primary', `data-skill="${skill}"`);
     return officialButton('questionBank', 'Find a fresh question');
   }
+  if (item.kind === 'short-check') return coachCheck(item.section, coachQueue(state, localDate()).focus).length ?
+    action('coach-check', 'Start short check', 'primary', `data-skill="${item.section}"`) :
+    officialButton('questionBank', 'Open question bank');
   if (item.kind === 'lesson') return action('show-lesson', 'Open lesson', '', `data-skill="${skill}"`);
   if (item.kind === 'official') return officialButton('questionBank', 'Open question bank');
   if (item.kind === 'reading-module') return action('reading-module', 'Start module', '',
@@ -258,12 +276,12 @@ function studyPlanView() {
   const setup = state.study ?? studyDefaults;
   const today = localDate();
   const upcoming = weekPlan(state, today, lessonSkills);
-  const titles = { diagnostic: 'Math diagnostic and review', module: 'Timed Math module and review',
+  const titles = { 'short-check': 'Short skills check', diagnostic: 'Math diagnostic and review', module: 'Timed Math module and review',
     reading: 'Reading and Writing maintenance', 'reading-module': 'Timed Reading and Writing module',
     official: 'Official question bank practice', pacing: 'Math pacing sprint and review' };
   return `<h2 class="section-heading">Your next seven days</h2>
     <section class="card">
-      <p class="muted">${setup.testDate && setup.testDate >= today ? 'Test date · ' + dateLabel(setup.testDate) : 'Start with a Math-heavy schedule. The plan updates as you practice.'}</p>
+      <p class="muted">${setup.testDate && setup.testDate >= today ? 'Test date · ' + dateLabel(setup.testDate) : 'The schedule rolls forward each day. Due retests stay in your review queue.'}</p>
       ${upcoming.length ? `<ul class="line-list study-sessions">${upcoming.map(item => `<li>
         <div class="row wrap"><div><strong>${esc(item.kind === 'review' ? 'Fresh retest' : item.kind === 'lesson' ?
           lessons[item.skill].title : titles[item.kind])}</strong>
@@ -275,13 +293,16 @@ function studyPlanView() {
       <form id="study-form"><div class="fields">
         <label class="field">Next test date<input name="test-date" type="date" min="${today}" value="${setup.testDate >= today ? setup.testDate : ''}"></label>
         <label class="field">Sessions per week<select name="sessions">${options({ 3: '3', 4: '4', 5: '5' }, String(setup.sessions))}</select></label>
-        </div><div class="actions"><button class="btn" type="submit">Save study settings</button></div>
+        <label class="field">Time per session<select name="minutes">${options({ 0: 'Use suggested lengths', 10: '10 minutes', 20: '20 minutes', 40: '40 minutes' }, String(setup.minutes ?? 0))}</select></label>
+        </div><div class="actions"><button class="btn" type="submit">Save study settings</button>
+        ${setup.deferredUntil > today ? action('resume-schedule', 'Resume schedule today', 'quiet') :
+          action('defer-schedule', 'Move today’s session to tomorrow', 'quiet')}</div>
         <p class="form-error" role="alert" hidden></p></form></details>
     </section>`;
 }
 
 function todayView() {
-  const reviews = getReviews(state.attempts);
+  const reviews = getReviews(state.attempts, state.retestDates);
   const next = recommendation('accent');
   const last = descending(state.scores)[0];
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
@@ -295,7 +316,7 @@ function todayView() {
       </section>
     </div>
     <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">March SAT plan</a>
-      <a href="#debrief">Bluebook debrief</a><a href="#start">First-session walkthrough</a></div>
+      <a href="#debrief">Bluebook debrief</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
     <details class="card today-details"><summary>Review queue and weekly schedule</summary>
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
     <section class="card"><h2>${lastMistake?.cue ? 'Latest prevention cue' : 'Mistake log'}</h2>
@@ -409,7 +430,7 @@ function practiceView() {
   if (result) return resultsView();
   return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
   <div class="actions walk-practice-link"><a href="#start">First-session walkthrough</a>
-  <a href="#desmos">Desmos speed course</a></div>
+  <a href="#desmos">Desmos speed course</a><a href="#clinic">Reading and Writing lab</a></div>
   <section class="card course-highlight"><h2>Speed Coach</h2><p>Practice a quick first move or run a two-pass session in Math or Reading and Writing.</p>
     <div class="actions"><a class="btn primary" href="#speed">Open Speed Coach</a></div></section>
   <section class="card full-mock"><h2>Full-length original mock</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Practice routing uses your first-module results and the report shows raw accuracy.</p>
@@ -430,7 +451,7 @@ function practiceView() {
     <div class="actions">${action('reading', 'Start Reading and Writing', 'primary')}</div></section></div>
   ${readingModuleCard()}
   <h2 class="section-heading">Skills to revisit</h2>
-  <section class="card">${queueList(getReviews(state.attempts))}</section>
+  <section class="card">${queueList(getReviews(state.attempts, state.retestDates))}</section>
   <h2 class="section-heading">Official practice</h2>
   <section class="card"><p class="muted">Take full adaptive practice tests in Bluebook, review the results in My Practice, and use the question bank to drill by skill and difficulty.</p>
     <div class="official-links">${officialLink('bluebook', 'Bluebook practice tests')}${officialLink('myPractice', 'My Practice')}${officialLink('questionBank', 'Student Question Bank')}${officialLink('khan', 'Khan Academy')}</div></section>`;
@@ -554,6 +575,38 @@ function speedExerciseView() {
     </section>`;
 }
 
+function teachingActions(skill) {
+  if (!teachingMoves[skill]) return '';
+  const guided = freshTeachingItems(state, skill).length;
+  const fresh = freshTeachingItems(state, skill, true).length;
+  return `${guided ? action('clinic', 'Practice this misconception', '', `data-skill="${skill}"`) : ''}
+    ${fresh ? action('transfer', 'Try a fresh variant', '', `data-skill="${skill}"`) : ''}`;
+}
+
+function clinicView() {
+  const focus = readingFocus(state.attempts, localDate());
+  const choices = Object.fromEntries(Object.keys(readingMoves).map(skill => [skill, skills[skill].label]));
+  const opened = (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-'));
+  const assessed = state.runs.some(run => run.kind === 'reading-diagnostic');
+  return `${heading('Reading and Writing lab', 'Find the skills that cost you questions, practice the method, then try a fresh check.')}
+    <section class="card course-highlight"><h2>Reading and Writing diagnostic</h2>
+      <p>12 original questions in 15 minutes. The report shows the questions you missed, guessed on, or left blank by skill.</p>
+      ${opened ? '<p class="muted small">This form has been opened. A repeat is for rehearsal.</p>' : ''}
+      <div class="actions">${action('reading-diagnostic', 'Start Reading and Writing diagnostic', 'primary')}
+        ${assessed ? '<a href="#progress">Open a saved report</a>' : ''}</div></section>
+    ${focus.length ? `<h2 class="section-heading">Skills to revisit</h2><section class="card"><ul class="line-list">${focus.slice(0, 3).map(row =>
+      `<li><strong>${esc(skills[row.skill].label)}</strong><p class="muted small">${row.misses} missed · ${row.guesses} unsure correct · ${row.blanks} blank · ${row.seen} recent questions</p>
+        <div class="actions">${action('show-lesson', 'Open related lesson', '', `data-skill="${row.skill}"`)}${teachingActions(row.skill)}</div></li>`).join('')}</ul></section>` : ''}
+    <h2 class="section-heading">Practice by error type</h2>
+    <section class="card"><form id="reading-error-practice"><div class="fields">
+      <label class="field">Skill<select name="skill">${options(choices, focus.find(row => readingMoves[row.skill])?.skill)}</select></label>
+      <label class="field">What got in the way?<select name="cause">${options(causes, 'setup')}</select></label>
+      </div><div class="actions"><button class="btn primary" type="submit">Practice this error</button></div></form></section>
+    <div class="grid-three speed-panel">${Object.entries(readingMoves).map(([skill, move]) =>
+      `<section class="card"><h3>${esc(skills[skill].label)}</h3><p>${esc(move)}</p>
+      <div class="actions">${teachingActions(skill)}${action('show-lesson', 'Open lesson', 'quiet', `data-skill="${skill}"`)}</div></section>`).join('')}</div>`;
+}
+
 function learnView() {
   const lesson = activeLesson && lessons[activeLesson];
   const graph = activeGraph && graphDemos[activeGraph];
@@ -574,13 +627,14 @@ function learnView() {
       <ol class="steps">${graph.desmos.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
       ${officialButton('desmos', 'Open Desmos Test Mode')}</aside></div>`;
   if (lesson) {
-    const reviews = getReviews(state.attempts);
+    const reviews = getReviews(state.attempts, state.retestDates);
     return `${heading(lesson.title, lesson.intro)}
       <button class="btn quiet" data-action="learn-home">Back to Learn</button>
       <section class="card"><h2>Worked example</h2><p class="prompt">${esc(lesson.problem)}</p>
       <ol class="steps">${lesson.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
       <p><strong>Prevention cue</strong> · ${esc(lesson.cue)}</p><div class="actions">
       ${action('lesson', 'Start guided practice', 'primary', `data-skill="${activeLesson}"`)}
+      ${teachingActions(activeLesson)}
       ${lesson.graph ? action('show-graph', 'Try the interactive graph', '', `data-id="${lesson.graph}"`) : ''}</div></section>
       <h2 class="section-heading">Delayed retest</h2><section class="card">${queueList(reviews.filter(review => review.skill === activeLesson))}</section>`;
   }
@@ -616,7 +670,9 @@ function logView() {
   const skill = item?.skill ?? prefillSkill ?? '';
   const allSkills = Object.values(domains).map(domain => `<optgroup label="${esc(domain.name)}">
     ${options(domain.skills, skill)}</optgroup>`).join('');
-  const entries = descending(attemptFreshness(state.attempts));
+  const allEntries = descending(attemptFreshness(state.attempts));
+  const entries = allEntries.filter(entry =>
+    !entry.trial && (['miss', 'guess', 'help'].includes(entry.outcome) || entry.slow || entry.confidence === 'low'));
   return `${heading('Mistake log', 'Capture the first wrong step and one cue to try next time. Log a fresh correct answer here when you finish an official retest.')}
     <section class="card form-card"><h2>${item ? 'Edit practice record' : 'Log a practice item'}</h2>
     <form id="log-form"><div class="fields">
@@ -634,15 +690,21 @@ function logView() {
       <label class="field wide"><input type="checkbox" name="fresh" ${item?.fresh !== false ? 'checked' : ''}> First time seeing this question</label>
     </div><div class="actions"><button class="btn primary" type="submit">Save practice record</button>
       ${item ? action('cancel-edit', 'Cancel', 'quiet') : ''}</div><p class="form-error" role="alert" hidden></p></form></section>
-    <h2 class="section-heading">Recent practice</h2>
-    <section class="card">${entries.length ? `<ul class="line-list">${entries.slice(0, 30).map(entry =>
-      `<li><div class="row wrap"><div><strong>${esc(skills[entry.skill].label)}</strong><p class="muted small">${esc(entry.ref)} · ${dateLabel(entry.date)}${entry.fresh ? '' : ' · Repeat'}</p></div>
+    <h2 class="section-heading">Mistake timeline</h2>
+    <section class="card">${entries.length ? `<ul class="line-list">${entries.slice(0, 30).map((entry, index) =>
+      `<li>${entries[index - 1]?.date === entry.date ? '' : `<h3 class="timeline-day">${dateLabel(entry.date)}</h3>`}<div class="row wrap"><div><strong>${esc(skills[entry.skill].label)}</strong><p class="muted small">${esc(entry.ref)} · ${dateLabel(entry.date)}${entry.fresh ? '' : ' · Repeat'}</p></div>
       ${tagged(outcomes[entry.outcome], entry.outcome === 'correct' ? 'good' : 'warm')}</div>
+      <p class="muted small">${esc(causes[entry.cause] ?? 'Cause unrecorded')} · ${esc(confidence[entry.confidence])} confidence
+        ${entry.repairedOn ? ' · Reviewed ' + dateLabel(entry.repairedOn) : ''}</p>
       ${entry.cue ? `<p class="small">${esc(entry.cue)}</p>` : ''}
       <div class="actions">${action('edit', 'Edit', 'quiet', `data-id="${esc(entry.id)}"`)}
       ${lessons[entry.skill] ? action('show-lesson', 'Open related lesson', 'quiet', `data-skill="${entry.skill}"`) : ''}
-      ${adaptiveTopics[entry.skill] ? action('show-adaptive', 'Practice this error pattern', 'quiet', `data-skill="${entry.skill}"`) : ''}</div></li>`).join('')}</ul>` :
-      '<p class="muted">Your practice records will appear here after you save one or finish a drill.</p>'}</section>`;
+      ${adaptiveTopics[entry.skill] ? action('show-adaptive', 'Practice this error pattern', 'quiet', `data-skill="${entry.skill}"`) : ''}
+      ${teachingMoves[entry.skill] ? teachingActions(entry.skill) : ''}</div></li>`).join('')}</ul>` :
+      '<p class="muted">Missed, guessed, and slow questions will appear here.</p>'}
+    <details class="plan-settings"><summary>All recent practice records</summary><ul class="line-list">${allEntries.slice(0, 30).map(entry =>
+      `<li class="row wrap"><span>${esc(entry.ref)} · ${esc(outcomes[entry.outcome])}</span>
+        ${action('edit', 'Edit record', 'quiet', `data-id="${esc(entry.id)}"`)}</li>`).join('')}</ul></details></section>`;
 }
 
 function scoreLine(score) {
@@ -766,7 +828,7 @@ function progressView() {
 function marchView() {
   const today = localDate();
   const plan = marchFocus(state, today);
-  const due = getReviews(state.attempts).filter(review => review.due <= today);
+  const due = getReviews(state.attempts, state.retestDates).filter(review => review.due <= today);
   const comparable = bluebookTrend(state.scores).at(-1);
   const testDate = state.study?.testDate;
   return `${heading('March SAT plan', 'Use a score or a practice set to choose your next session.')}
@@ -832,7 +894,8 @@ function coachView() {
   const queue = coachQueue(state, localDate());
   const next = recommendation('primary');
   const completed = state.attempts.filter(attempt => attempt.repairedOn).length;
-  const upcoming = getReviews(state.attempts).filter(review => review.due > localDate());
+  const mixed = selectCrossSection(coachItems, state.attempts, queue.focus, state.coachOpened, state.study?.minutes === 10 ? 6 : 8);
+  const upcoming = getReviews(state.attempts, state.retestDates).filter(review => review.due > localDate());
   return `${heading('Practice coach', 'Review a mistake, make a change, and check that it holds on a fresh question.')}
     <div class="actions course-nav"><a class="btn quiet" href="#plan">March SAT plan</a></div>
     <section class="card course-highlight"><h2>${esc(next.title)}</h2>
@@ -849,7 +912,10 @@ function coachView() {
         return `<div class="speed-panel"><h3>${label}</h3><div class="actions">
           ${items.length ? action('coach-check', 'Start ' + items.length + '-question check', '', `data-skill="${id}"`) :
             officialButton('questionBank', 'Find fresh official questions')}</div></div>`;
-      }).join('')}</section></div>
+      }).join('')}
+      ${mixed.length ? `<div class="speed-panel"><h3>Math and Reading together</h3><p class="muted small">A fresh ${mixed.length}-question mix weighted toward recent trouble spots.</p>
+        <div class="actions">${action('coach-mix', 'Start cross-section check')}</div></div>` : ''}
+      </section></div>
     ${upcoming.length ? `<section class="card speed-panel"><h2>Scheduled retests</h2>${queueList(upcoming.slice(0, 4))}</section>` : ''}`;
 }
 
@@ -986,7 +1052,8 @@ function quizView() {
   const timer = review ? null : timerStatus(run, Date.now());
   const title = run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title :
     run.readingForm ? spec.title + ' · Form ' + run.readingForm.toUpperCase() : spec.title;
-  const subtitle = run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
+  const scaffold = run.kind === 'clinic' ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
+  const subtitle = run.kind === 'clinic' ? 'Write your reasoning, check it against the solution, then try a fresh variant.' : run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
     calculator ? (review ? 'Choose a method, answer, and compare with the worked approach.' :
       'Choose a method for each problem. The calculator is available while the timer runs.') :
     review ? 'Fresh mixed check. Choose a method before answering.' :
@@ -1010,7 +1077,8 @@ function quizView() {
       ${run.passes?.[currentPaceKey()] ? '' : action('start-review-pass', 'Start review pass', 'quiet')}</div>` : ''}
     ${comparing ? `<p class="speed-guidance"><strong>Use ${esc(strategyLabels[run.strategies[item.id]])} on this question.</strong></p>` : ''}
     ${practiceCopy(item, notes)}
-    ${adaptive?.mode === 'setup' ? `<label class="field adaptive-field">Write your equation or setup
+    ${scaffold ? `<p class="speed-guidance">${esc(scaffold)}</p>` : ''}
+    ${adaptive?.mode === 'setup' || run.kind === 'clinic' ? `<label class="field adaptive-field">${run.kind === 'clinic' ? 'Show your first step or the evidence you used' : 'Write your equation or setup'}
       <textarea name="adaptive-work" maxlength="250" ${first ? 'readonly' : ''}>${esc(run.work[item.id])}</textarea></label>` : ''}
     ${adaptive?.mode === 'pacing' || calculator ? `<label class="field adaptive-field">Method used<select name="adaptive-strategy" ${locked ? 'disabled' : ''}>
       <option value="">Choose a method</option>${options(strategyLabels, run.strategies[item.id])}</select></label>` : ''}
@@ -1032,6 +1100,9 @@ function quizView() {
     ${review && phase ? `<div class="feedback" role="status" tabindex="-1"><b>${locked ? 'Worked solution' :
       shown ? `Hint ${shown} of ${availableHints.length}` : phase === 'hint' ? 'Try this hint' : 'Try again'}</b>
     <p>${esc(locked ? item.explanation : tip || 'Your first answer is saved. Retry on your own or reveal a hint.')}</p>
+    ${locked && run.kind === 'clinic' && run.work?.[item.id] ? `<p><strong>Your first step</strong> · ${esc(run.work[item.id])}</p>
+      <p>Compare your step with the worked solution and identify where your reasoning differed.</p>` : ''}
+    ${locked && item.choiceReasons && first && !grade(item, first.answer) ? `<p><strong>Why your choice falls short</strong> · ${esc(item.choiceReasons[Number(first.answer)])}</p>` : ''}
     ${locked && item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}</div>` : ''}
     <div class="actions">
       ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
@@ -1184,7 +1255,9 @@ function resultsView() {
   const metrics = result.summary;
   const candidateIds = new Set(repairCandidates(state.attempts, localDate()).map(item => item.id));
   const nextRepair = result.items.find(item => candidateIds.has(item.id));
-  const guided = result.kind === 'review' || result.kind === 'lesson' || result.kind === 'calc-lesson' ||
+  const clinic = result.kind === 'clinic';
+  const diagnosticReading = result.kind === 'reading-diagnostic';
+  const guided = clinic || result.kind === 'review' || result.kind === 'lesson' || result.kind === 'calc-lesson' ||
     (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
   return `${heading(metrics.title + ' results', metrics.mock ?
     'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
@@ -1195,10 +1268,13 @@ function resultsView() {
       ${!guided ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
     <div class="actions">${metrics.walkStage ? '<a class="btn primary" href="#start">Continue walkthrough</a>' : ''}
+    ${diagnosticReading ? '<a class="btn primary" href="#clinic">See Reading and Writing practice</a>' : ''}
+    ${clinic && result.items[0] && freshTeachingItems(state, result.items[0].skill, true).length ?
+      action('transfer', 'Try a fresh variant', 'primary', `data-skill="${result.items[0].skill}"`) : ''}
     ${nextRepair ? action('repair-question', 'Review a question now', 'primary', `data-id="${esc(nextRepair.id)}"`) : ''}
     ${action('close-results', 'Back to practice')}<a class="btn" href="#coach">Practice coach</a><a class="btn" href="#log">Mistake log</a></div></section>
     ${mockReport(metrics, result.items)}
-    ${metrics.readingForm ? sectionSkillReport('Reading and Writing', result.items, metrics.repeated) : ''}
+    ${metrics.readingForm || diagnosticReading ? sectionSkillReport('Reading and Writing', result.items, metrics.repeated) : ''}
     ${metrics.kind === 'hard-math' ? sectionSkillReport('Math', result.items, metrics.repeated) : ''}
     ${adaptiveReport(metrics, result.items)}
     ${calculatorReport(metrics, result.items)}
@@ -1214,6 +1290,8 @@ function resultsView() {
       ${entry.work ? `<p><strong>Your setup:</strong> ${esc(entry.work)}</p>` : ''}
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
+      ${item.choiceReasons ? `<details><summary>Why each choice works or fails</summary><ul class="line-list">${item.choices.map((choice, i) =>
+        `<li><strong>${'ABCD'[i]}. ${esc(choice)}</strong><p>${esc(item.choiceReasons[i])}</p></li>`).join('')}</ul></details>` : ''}
       ${item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}
       <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)} ${reportButton(item.id, metrics.title)}</div></details></li>`;
     }).join('')}</ul></section>`;
@@ -1235,12 +1313,16 @@ function sectionSkillReport(section, items, repeated) {
 
 function render() {
   const route = page();
+  const todayDetailsOpen = root.querySelector('.today-details')?.open;
+  const scheduleOpen = root.querySelector('#study-form')?.closest('details')?.open;
   pendingHighlight = undefined;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView })[route]();
+  if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
+  if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
   if (route === 'learn' && activeGraph) updateGraph();
   if (route === 'practice') beginVisit();
@@ -1255,7 +1337,7 @@ function runIsTimed(active) {
   return Boolean(specs[active.kind].seconds || specs[active.kind].timed || active.adaptive?.mode === 'pacing');
 }
 
-function start(kind, skill, walkStage, coach = false) {
+function start(kind, skill, walkStage, coach = false, focusCause = '') {
   if (run) {
     flash('Resume or end the active practice first.');
     navigate('practice');
@@ -1266,7 +1348,12 @@ function start(kind, skill, walkStage, coach = false) {
   const comparisons = kind === 'calc-compare' ? availableComparisons(state.attempts, state.calculatorSeen ?? []) : null;
   const readingForm = kind === 'reading-module' && Object.hasOwn(readingModules, skill) ? skill : null;
   const hardMath = kind === 'hard-math';
-  const repeated = hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
+  const readingScreen = kind === 'reading-diagnostic';
+  const guidedClinic = kind === 'clinic';
+  const transfer = kind === 'transfer';
+  const coachCheckRun = kind === 'coach-check' || kind === 'coach-mix';
+  const repeated = readingScreen ? (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) :
+    hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
   const topic = kind === 'calc-mix' ? 'mixed' : skill;
   let items;
   if (comparisons) items = comparisons.flatMap((pair, index) =>
@@ -1277,6 +1364,10 @@ function start(kind, skill, walkStage, coach = false) {
   else if (kind === 'reading') items = readingPractice;
   else if (hardMath) items = hardMathItems;
   else if (kind === 'reading-module') items = readingModules[readingForm] ?? [];
+  else if (readingScreen) items = readingDiagnostic;
+  else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer);
+  else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
+    coachQueue(state, localDate()).focus, state.coachOpened, state.study?.minutes === 10 ? 6 : 8);
   else if (kind === 'coach-check') items = coachCheck(skill, coachQueue(state, localDate()).focus);
   else if (kind === 'pacing') items = pacingItems;
   else if (walkStage === 'retest') {
@@ -1295,7 +1386,8 @@ function start(kind, skill, walkStage, coach = false) {
     write({ ...state, walkthrough: { ...state.walkthrough,
       openedRetests: [...state.walkthrough.openedRetests, items[0].id] } });
   }
-  const seconds = kind === 'coach-check' ? items.length * (skill === 'math' ? 95 : 72) :
+  const seconds = coachCheckRun || transfer ? items.reduce((seconds, item) =>
+    seconds + (skills[item.skill].section === 'Math' ? 95 : 72), 0) :
     kind === 'retest' ? items.length * (skills[skill].section === 'Math' ? 95 : 72) :
     kind === 'calc-mix' || comparisons ? items.length * 100 : plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
   if (!repeated && (readingForm || hardMath)) {
@@ -1303,7 +1395,11 @@ function start(kind, skill, walkStage, coach = false) {
     try { write({ ...state, ...opened }); }
     catch (error) { return flash(error.message); }
   }
-  if (kind === 'coach-check') {
+  if ((readingScreen && !repeated) || guidedClinic || transfer) {
+    try { write({ ...state, pilotOpened: [...(state.pilotOpened ?? []), ...items.map(item => item.id)] }); }
+    catch (error) { return flash(error.message); }
+  }
+  if (coachCheckRun) {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
@@ -1322,7 +1418,8 @@ function start(kind, skill, walkStage, coach = false) {
     startSeconds: seconds,
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(coach ? { coach: true } : {}),
-    ...(readingForm ? { readingForm, repeated } : hardMath ? { repeated } : {}),
+    ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen ? { repeated } : {}),
+    ...(guidedClinic ? { work: {}, ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
@@ -1357,7 +1454,7 @@ function check() {
   const answer = run.answers[item.id]?.trim();
   if (!answer) return flash('Enter your answer before checking.');
   if (!run.firstAttempts[item.id]) {
-    if (run.adaptive?.mode === 'setup' && !run.work[item.id]?.trim()) return flash('Write your setup before checking.');
+    if ((run.adaptive?.mode === 'setup' || run.kind === 'clinic') && !run.work[item.id]?.trim()) return flash('Write your setup before checking.');
     if (!run.certainty[item.id]) return flash('Choose your confidence before checking.');
     run.firstAttempts[item.id] = { answer, confidence: run.certainty[item.id] };
     if (run.walkStage === 'retest') {
@@ -1365,7 +1462,7 @@ function check() {
       finish();
       return;
     }
-    if (grade(item, answer)) run.feedback[item.id] = 'solution';
+    if (run.kind === 'clinic' || grade(item, answer)) run.feedback[item.id] = 'solution';
     else if (usesLessonHints(run, item)) {
       run.feedback[item.id] = 'retry';
       delete run.answers[item.id];
@@ -1457,7 +1554,7 @@ function finish() {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: !completed.repeated,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
-      ...(completed.kind === 'lesson' || completed.kind === 'calc-lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
+      ...(completed.kind === 'lesson' || completed.kind === 'clinic' || completed.kind === 'calc-lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
         (completed.walkStage === 'repair' && item.skill === state.walkthrough?.skill) ? { guided: true } : {}),
       ...(completed.hintCounts?.[id] ? { hintsUsed: completed.hintCounts[id] } : {}),
       ...(completed.work?.[id]?.trim() ? { work: completed.work[id] } : {}),
@@ -1473,7 +1570,7 @@ function finish() {
     id: completed.id, date: completed.date, title: specs[completed.kind].title +
       (completed.readingForm ? ' · Form ' + completed.readingForm.toUpperCase() : ''), kind: completed.kind, total: scored.length,
     ...(completed.readingForm ? { readingForm: completed.readingForm, repeated: completed.repeated } :
-      completed.kind === 'hard-math' ? { repeated: completed.repeated } : {}),
+      ['hard-math', 'reading-diagnostic'].includes(completed.kind) ? { repeated: completed.repeated } : {}),
     correct: scored.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
     flagged: scored.filter(entry => completed.flagged[entry.question]).length,
     flaggedCorrect: scored.filter(entry => completed.flagged[entry.question] &&
@@ -1779,6 +1876,17 @@ root.addEventListener('click', event => {
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
   if (testActions.has(type)) return useTestTool(type, id, Number(index));
+  if (type === 'defer-schedule' || type === 'resume-schedule') {
+    const study = { ...(state.study ?? studyDefaults),
+      deferredUntil: type === 'defer-schedule' ? addDays(localDate(), 1) : undefined };
+    try {
+      write({ ...state, study });
+      render();
+      root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
+      flash(type === 'defer-schedule' ? 'Weekly schedule moved forward a day.' : 'Weekly schedule resumes today.');
+    } catch (error) { flash(error.message); }
+    return;
+  }
   if (type === 'add-debrief-question' || type === 'remove-debrief-question') {
     const rows = root.querySelector('#debrief-questions');
     const add = root.querySelector('[data-action=add-debrief-question]');
@@ -2041,6 +2149,35 @@ root.addEventListener('submit', event => {
     feedback.hidden = false;
     return;
   }
+  if (form.id === 'reading-error-practice') {
+    event.preventDefault();
+    const fields = new FormData(form);
+    const skill = fields.get('skill');
+    if (!Object.hasOwn(readingMoves, skill)) return;
+    if (!freshTeachingItems(state, skill).length) return flash('You’ve opened these questions. Try a fresh variant or the related lesson.');
+    start('clinic', skill, undefined, false, fields.get('cause'));
+    return;
+  }
+  if (form.matches('.retest-date')) {
+    event.preventDefault();
+    const date = new FormData(form).get('date');
+    const { skill, original } = form.dataset;
+    const stage = Number(form.dataset.stage);
+    const dates = (state.retestDates ?? []).filter(row => row.skill !== skill || row.stage !== stage || row.original !== original);
+    if (!getReviews(state.attempts, state.retestDates).some(review => review.skill === skill && review.stage === stage &&
+        (review.originalDue ?? review.due) === original)) return;
+    try {
+      const nextDates = date === original ? dates : [...dates, { skill, stage, original, date }];
+      write({ ...state, retestDates: nextDates });
+      render();
+      flash('Retest date saved.');
+    } catch (error) {
+      const output = form.querySelector('.form-error');
+      output.textContent = error.message;
+      output.hidden = false;
+    }
+    return;
+  }
   if (!['log-form', 'score-form', 'goal-form', 'study-form', 'walk-baseline-form', 'walk-external-form',
     'bluebook-debrief', 'repair-plan'].includes(form.id)) return;
   event.preventDefault();
@@ -2086,6 +2223,7 @@ root.addEventListener('submit', event => {
       };
       const previous = state.attempts.find(item => item.id === editing);
       if (previous?.guided) record.guided = true;
+      if (previous?.trial) record.trial = true;
       if (previous?.hintsUsed) record.hintsUsed = previous.hintsUsed;
       if (previous?.response !== undefined) record.response = previous.response;
       if (previous?.seconds !== undefined) record.seconds = previous.seconds;
@@ -2130,7 +2268,8 @@ root.addEventListener('submit', event => {
       scoreEditing = undefined;
       flash('Score saved.');
     } else if (form.id === 'study-form') {
-      write({ ...state, study: { testDate: read('test-date'), sessions: Number(read('sessions')) } });
+      write({ ...state, study: { ...state.study, testDate: read('test-date'), sessions: Number(read('sessions')),
+        minutes: Number(read('minutes')) } });
       flash('Study plan updated.');
     } else {
       write({ ...state, goal: Number(read('goal')) });

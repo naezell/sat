@@ -179,10 +179,10 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
-      ...(record.kind === 'hard-math' ? { repeated: bool(record.repeated) } : {}),
+      ...(['hard-math', 'reading-diagnostic'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
       ...(record.reviewLeft && typeof record.reviewLeft === 'object' ? {
         reviewLeft: Object.fromEntries(Object.entries(record.reviewLeft).filter(([key, seconds]) =>
           ['session', 'reading1', 'reading2Lower', 'reading2Upper', 'math1', 'math2Lower', 'math2Upper'].includes(key) &&
@@ -245,14 +245,23 @@ export function validateState(data) {
     throw new Error('The backup contains invalid calculator practice history.');
   }
   const opened = data.readingModuleOpened;
+  const overrides = data.retestDates;
+  if (overrides !== undefined && (!Array.isArray(overrides) || overrides.length > 300 ||
+      overrides.some(row => !row || !enumHas(skills, row.skill) || ![1, 2].includes(row.stage) ||
+        !validDate(row.original) || !validDate(row.date)))) throw new Error('The backup contains invalid retest dates.');
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
+      typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
+    ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
     ...(questionFeedback ? { questionFeedback } : {}),
     ...(data.hardMathOpened === true ? { hardMathOpened: true } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
       typeof id === 'string' && /^coach-(math|reading)-[0-9]{1,2}$/.test(id)))] } : {}),
     ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
-    ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}),
+    ...(study ? { study: { testDate: study.testDate, sessions: study.sessions,
+      ...([10, 20, 40].includes(study.minutes) ? { minutes: study.minutes } : {}),
+      ...(validDate(study.deferredUntil) ? { deferredUntil: study.deferredUntil } : {}) } } : {}),
     ...(walkthrough ? { walkthrough } : {}) };
 
 }
@@ -269,7 +278,12 @@ export function attemptFreshness(attempts) {
   });
 }
 
-export function getReviews(attempts) {
+export function getReviews(attempts, dates = []) {
+  const moved = new Map(dates.map(row => [`${row.skill}/${row.stage}/${row.original}`, row.date]));
+  const scheduled = (skill, due, stage) => {
+    const date = moved.get(`${skill}/${stage}/${due}`);
+    return date ? { skill, due: date, stage, originalDue: due } : { skill, due, stage };
+  };
   const bySkill = new Map();
   const timeline = attemptFreshness(attempts).filter(attempt => attempt.fresh && !attempt.trial).flatMap(attempt =>
     attempt.repairedOn ? [attempt, { skill: attempt.skill, date: attempt.repairedOn, repairEvent: true }] : [attempt]);
@@ -278,23 +292,23 @@ export function getReviews(attempts) {
     if (attempt.outcome === 'skipped') continue;
     const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
     if (attempt.repairEvent) {
-      previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
+      previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
       bySkill.set(attempt.skill, previous);
       continue;
     }
     const independent = attempt.outcome === 'correct' && attempt.confidence !== 'low';
     if (attempt.guided && !previous.review) {
-      previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
+      previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
     }
     if (!independent) {
       previous.evidence = previous.evidence.filter(day => day >= addDays(attempt.date, -21));
       previous.evidence.push(attempt.date);
       if (previous.evidence.length >= 2 || previous.review) {
-        previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
+        previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
       }
     } else if (!attempt.guided && previous.review && attempt.date >= previous.review.due) {
       if (previous.review.stage === 1) {
-        previous.review = { skill: attempt.skill, due: addDays(attempt.date, 5), stage: 2 };
+        previous.review = scheduled(attempt.skill, addDays(attempt.date, 5), 2);
       } else {
         previous.evidence = [];
         previous.review = null;

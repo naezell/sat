@@ -18,13 +18,14 @@ export function repairCandidates(attempts, today) {
       (['miss', 'guess', 'help'].includes(item.outcome) ||
         (item.outcome === 'skipped' ? item.pace?.visited : hadPacingIssue(item) || item.confidence === 'low')))
     .sort((a, b) => Number(Boolean(a.cue)) - Number(Boolean(b.cue)) ||
+      Number(b.outcome === 'miss' && b.confidence === 'high') - Number(a.outcome === 'miss' && a.confidence === 'high') ||
       b.date.localeCompare(a.date) ||
       Number(b.outcome === 'guess' || b.outcome === 'miss') - Number(a.outcome === 'guess' || a.outcome === 'miss'));
 }
 
 export function coachQueue(state, today) {
   const attempts = state.attempts;
-  const due = getReviews(attempts.filter(item => item.date <= today)).filter(item => item.due <= today);
+  const due = getReviews(attempts.filter(item => item.date <= today), state.retestDates).filter(item => item.due <= today);
   const repairs = repairCandidates(attempts, today);
   const plan = marchFocus(state, today);
   return { due, repairs, section: plan.section, focus: plan.focus.map(row => row.skill) };
@@ -73,4 +74,13 @@ export function nextCoachAction(state, today, { active, canRetest, freshCount })
     if (count) return { kind: 'fresh', section, count };
   }
   return { kind: 'official', section: preferred };
+}
+
+export function selectCrossSection(bank, attempts, focus, opened, length = 8) {
+  const math = selectCoachCheck(bank, 'math', attempts, focus.filter(skill => skills[skill].section === 'Math'), opened);
+  const reading = selectCoachCheck(bank, 'reading', attempts, focus.filter(skill => skills[skill].section === 'Reading and Writing'), opened);
+  const count = Math.min(math.length, reading.length, Math.floor(length / 2));
+  const prioritize = set => [...set].sort((a, b) => Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)));
+  const readingOrder = prioritize(reading);
+  return prioritize(math).slice(0, count).flatMap((item, index) => [item, readingOrder[index]]);
 }

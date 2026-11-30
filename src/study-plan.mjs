@@ -42,11 +42,12 @@ export function sessionInsights(attempts) {
 
 export function weekPlan(state, today, lessonSkills) {
   const options = state.study ?? defaults;
+  const start = options.deferredUntil && options.deferredUntil > today ? options.deferredUntil : today;
   const days = (cadence[options.sessions] ?? cadence[defaults.sessions])
-    .map(daysAway => addDays(today, daysAway))
+    .map(daysAway => addDays(start, daysAway)).filter(day => day <= addDays(today, 6))
     .filter(date => !options.testDate || options.testDate < today || date < options.testDate);
   const recent = state.attempts.filter(item => item.date >= addDays(today, -21) && item.date <= today);
-  const reviews = getReviews(state.attempts.filter(item => item.date <= today));
+  const reviews = getReviews(state.attempts.filter(item => item.date <= today), state.retestDates);
   const reviewSkills = new Set(reviews.map(item => item.skill));
   const report = reportFocus(state.scores, today);
   const domainOrder = new Map(report.priorities.map(([domain], index) => [domain, index]));
@@ -100,7 +101,16 @@ export function weekPlan(state, today, lessonSkills) {
       entries.push({ date, kind: 'official', minutes: 20 });
     }
   }
-  return entries;
+  return options.minutes ? entries.map(entry => {
+    if (entry.kind === 'review') return entry;
+    const reading = entry.kind.startsWith('reading') || (entry.skill && skills[entry.skill].section === 'Reading and Writing');
+    if (options.minutes === 10 || (entry.minutes > options.minutes && entry.kind === 'lesson')) {
+      return { ...entry, kind: 'short-check', section: reading ? 'reading' : 'math', minutes: 10 };
+    }
+    if (entry.kind === 'reading-module' && options.minutes === 20) return { ...entry, kind: 'reading', minutes: 20 };
+    if (entry.kind === 'module' && options.minutes === 20) return { ...entry, kind: 'pacing', minutes: 20 };
+    return { ...entry, minutes: Math.min(entry.minutes, options.minutes) };
+  }) : entries;
 }
 
 export function endVisit(run, at) {

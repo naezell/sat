@@ -301,3 +301,8 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 @media (max-width: 520px) {
   #bluebook-debrief .fields { grid-template-columns: 1fr; }
 }
+
+.retime { margin-top: .55rem; }
+.retime > summary { font-size: .88rem; color: var(--green); }
+.retime .actions { align-items: flex-end; }
+.timeline-day { margin-bottom: .65rem; }
