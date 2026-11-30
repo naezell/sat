@@ -127,6 +127,7 @@ export function validateState(data) {
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
       ...(record.guided === true ? { guided: true } : {}),
       ...(record.trial === true ? { trial: true } : {}),
+      ...(validDate(record.repairedOn) && record.repairedOn >= record.date ? { repairedOn: record.repairedOn } : {}),
       ...(cleanText(record.work, 250) ? { work: cleanText(record.work, 250) } : {}),
       ...(['algebra', 'desmos', 'both'].includes(record.strategy) ? { strategy: record.strategy } : {}),
       ...(inRange(record.seconds, 0, 2100) ? { seconds: record.seconds } : {}),
@@ -171,7 +172,7 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
       ...(record.reviewLeft && typeof record.reviewLeft === 'object' ? {
@@ -223,6 +224,8 @@ export function validateState(data) {
   }
   const opened = data.readingModuleOpened;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
+      typeof id === 'string' && /^coach-(math|reading)-[0-9]{1,2}$/.test(id)))] } : {}),
     ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
     ...(study ? { study: { testDate: study.testDate, sessions: study.sessions } } : {}),
@@ -244,9 +247,17 @@ export function attemptFreshness(attempts) {
 
 export function getReviews(attempts) {
   const bySkill = new Map();
-  for (const attempt of attemptFreshness(attempts)) {
-    if (!attempt.fresh || attempt.trial || attempt.outcome === 'skipped') continue;
+  const timeline = attemptFreshness(attempts).filter(attempt => attempt.fresh && !attempt.trial).flatMap(attempt =>
+    attempt.repairedOn ? [attempt, { skill: attempt.skill, date: attempt.repairedOn, repairEvent: true }] : [attempt]);
+  timeline.sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(a.repairEvent)) - Number(Boolean(b.repairEvent)));
+  for (const attempt of timeline) {
+    if (attempt.outcome === 'skipped') continue;
     const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
+    if (attempt.repairEvent) {
+      previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };
+      bySkill.set(attempt.skill, previous);
+      continue;
+    }
     const independent = attempt.outcome === 'correct' && attempt.confidence !== 'low';
     if (attempt.guided && !previous.review) {
       previous.review = { skill: attempt.skill, due: addDays(attempt.date, 2), stage: 1 };

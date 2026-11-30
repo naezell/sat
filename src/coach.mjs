@@ -1,0 +1,56 @@
+import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
+import { hadPacingIssue, marchFocus } from './march-plan.mjs';
+
+export const coachSections = { math: 'Math', reading: 'Reading and Writing' };
+export const repairCues = {
+  concept: 'Name the rule and explain why it applies before starting.',
+  setup: 'State the requested quantity or claim before choosing a move.',
+  execution: 'Check the sign, units, evidence, or condition that could change your answer.',
+  method: 'Choose the shorter reliable method and verify its result.',
+  pacing: 'If you can’t name a next step, flag the question and come back.',
+};
+
+export function repairCandidates(attempts, today) {
+  return attemptFreshness(attempts)
+    .filter(item => item.fresh && !item.guided && !item.trial && !item.repairedOn &&
+      item.date <= today && item.date >= addDays(today, -35) &&
+      (['miss', 'guess', 'help'].includes(item.outcome) ||
+        (item.outcome === 'skipped' ? item.pace?.visited : hadPacingIssue(item) || item.confidence === 'low')))
+    .sort((a, b) => Number(Boolean(a.cue)) - Number(Boolean(b.cue)) ||
+      b.date.localeCompare(a.date) ||
+      Number(b.outcome === 'guess' || b.outcome === 'miss') - Number(a.outcome === 'guess' || a.outcome === 'miss'));
+}
+
+export function coachQueue(state, today) {
+  const attempts = state.attempts;
+  const due = getReviews(attempts.filter(item => item.date <= today)).filter(item => item.due <= today);
+  const repairs = repairCandidates(attempts, today);
+  const plan = marchFocus(state, today);
+  return { due, repairs, section: plan.section, focus: plan.focus.map(row => row.skill) };
+}
+
+export function selectCoachCheck(bank, section, attempts, focus, opened = []) {
+  const seen = new Set([...opened, ...attempts.map(item => item.ref.trim().toLowerCase())]);
+  const pool = bank.filter(item => skills[item.skill].section === coachSections[section] && !seen.has(item.id));
+  if (pool.length < 3) return [];
+  const selected = [];
+  const domains = new Set();
+  const take = item => {
+    selected.push(item);
+    domains.add(skills[item.skill].domain);
+  };
+  for (const skill of focus.slice(0, 2)) {
+    const item = pool.find(item => item.skill === skill && !selected.includes(item));
+    if (item) take(item);
+  }
+  for (const item of pool) {
+    if (selected.length >= 6) break;
+    if (!domains.has(skills[item.skill].domain)) take(item);
+  }
+  for (const item of pool) {
+    if (selected.length >= 6) break;
+    if (!selected.includes(item)) take(item);
+  }
+  // Separate the two focus items so the set still requires a choice of method.
+  return [...selected.filter((_, index) => index % 2 === 1), ...selected.filter((_, index) => index % 2 === 0)];
+}

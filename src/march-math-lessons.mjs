@@ -1,4 +1,32 @@
 export const marchMathLessons = {
+  linearTwo: {
+    title: 'Read intercepts and slopes from an equation',
+    intro: 'Use the zero coordinate for the intercept you need.',
+    problem: 'Find the x-intercept of 3x + 2y = 18.',
+    steps: ['An x-intercept has y = 0.', 'The equation becomes 3x = 18.', 'The intercept is (6, 0). If the question asks for the x-coordinate, enter 6.'],
+    cue: 'Set the other coordinate to zero and check which intercept is requested.',
+  },
+  rates: {
+    title: 'Line up the units before comparing rates',
+    intro: 'Convert to a common unit before scaling or comparing.',
+    problem: 'A machine fills 12 bottles in 30 seconds. How many does it fill per minute?',
+    steps: ['A minute is 60 seconds.', 'Sixty seconds is twice the stated interval.', 'At a constant rate, twice the time produces twice the bottles, or 24.'],
+    cue: 'Write the numerator and denominator units before multiplying.',
+  },
+  inference: {
+    title: 'Read a margin of error and the scope of a study',
+    intro: 'Distinguish sampling uncertainty from evidence of causation.',
+    problem: 'A random sample estimates 52% support with a margin of error of 5 percentage points. What interval does that describe?',
+    steps: ['The margin is stated in percentage points.', 'Subtract 5 for the lower bound and add 5 for the upper bound.', 'The interval runs from 47% to 57%. A causal claim would need a different kind of evidence.'],
+    cue: 'Check whether the question asks about the interval, who was sampled, or a causal claim.',
+  },
+  triangles: {
+    title: 'Match corresponding angles and sides',
+    intro: 'Use parallel lines or shared angles to identify similar triangles, then label corresponding sides.',
+    problem: 'The shortest sides of similar triangles measure 6 and 9. The smaller triangle has perimeter 24. What is the larger perimeter?',
+    steps: ['Find the length scale: 9/6 = 1.5.', 'Each corresponding side in the larger triangle is 1.5 times as long.', 'Perimeter adds lengths, so 24 × 1.5 = 36.'],
+    cue: 'Match sides by their opposite angles before writing a ratio.',
+  },
   linearFunctions: {
     title: 'Use slope to move between inputs',
     intro: 'Find the change in output per unit of input. Use that rate to reach the requested point.',
@@ -39,6 +67,47 @@ export const marchMathLessons = {
 };
 
 const rows = {
+  linearTwo: [
+    ['What is the x-coordinate of the x-intercept of 2x + 5y = 14?', 7, 'Set y = 0 and divide 14 by 2.'],
+    ['What is the y-coordinate of the y-intercept of 7x − 4y = 12?', -3, 'Set x = 0 and divide 12 by −4.'],
+    ['What is the slope of the line 6x + 3y = 21?', -2, 'Isolate y to get y = −2x + 7.'],
+    ['The line 5x + 2y = 20 crosses the axes. What is the sum of its x- and y-intercept values?', 14, 'The intercept values are 4 and 10.'],
+    ['A line passes through (−2, 5) and (4, −4). What is its y-intercept value?', 2, 'The slope is −9/6. Substitute either point into y = mx + b.'],
+    ['A line through (3, 4) is parallel to 2x − y = 1. What is its y-intercept value?', -2, 'Use the shared slope 2 and substitute the point.'],
+    ['A line perpendicular to y = −x/4 + 2 passes through (2, 3). What is its y-intercept value?', -5, 'The perpendicular slope is 4. Then 3 = 8 + b.'],
+  ],
+  rates: [
+    ['A tap fills 15 liters in 3 minutes. How many liters will it fill in 18 minutes at that rate?', 90, 'The rate is 5 liters per minute. Multiply by 18.'],
+    ['A cyclist travels 600 meters in 2 minutes. What is the speed in meters per second?', 5, 'Divide 600 meters by 120 seconds.'],
+    ['Six meters of trim cost $27. What is the cost of ten meters at the same rate?', 45, 'Each meter costs $4.50.'],
+    ['A scanner processes 42 pages every 70 seconds. How many pages does it process in five minutes at that rate?', 180, 'Use 300 seconds at 42/70 pages per second.'],
+    ['A recipe uses 9 tablespoons for 24 portions. How many tablespoons are needed for 40 portions?', 15, 'Multiply 40 by 9/24.'],
+    ['A vehicle uses 8 liters per 100 kilometers. How many kilometers can it travel on 22 liters at that rate?', 275, 'Multiply 22 liters by 100/8 kilometers per liter.'],
+    ['A tank gains 14 L every 40 seconds and loses 3 L per minute. What is its net gain after four minutes?', 72, 'The inflow is 21 L per minute. The net rate is 18 L per minute.'],
+  ],
+  inference: [
+    ['A poll estimates 48% support with a margin of error of 3 percentage points. What is the lower bound in percent?', 45, 'Subtract 3 percentage points.'],
+    ['A poll estimates 63% support with a margin of error of 4 percentage points. What is the upper bound in percent?', 67, 'Add 4 percentage points.'],
+    ['A survey asks 200 randomly selected students at one high school about bus service. To which group is the result most directly generalizable?', 1,
+      'The sample was drawn from students at one school. It can inform estimates for that school if the sample was representative.',
+      ['All high school students statewide', 'Students at the school sampled', 'Only students who ride that bus', 'All students in the city']],
+    ['An interval centered at 71% has a margin of error of 6 percentage points. How wide is the interval in percentage points?', 12, 'The interval is 65% to 77%. Width is twice the margin.'],
+    ['Students who chose to join a study group earned higher scores than students who did not. Which conclusion is supported by the study?', 2,
+      'Joining and scoring higher were associated. Self-selection means differences between groups may also explain the gap.',
+      ['Joining caused all participants to score higher.', 'Students were randomly assigned to study groups.',
+        'Group membership was associated with higher scores.', 'The study rules out differences in students’ prior knowledge.']],
+    ['One survey estimates 72% with margin 5 points, and another estimates 66% with margin 3 points. How wide is the overlap of the two intervals in percentage points?', 2, 'The intervals are 67 to 77 and 63 to 69. Their overlap runs from 67 to 69.'],
+    ['A study’s interval runs from 47.2% to 54.8%. If the estimate is at the midpoint, what percent was estimated?', 51, 'Average the endpoints.'],
+  ],
+  triangles: [
+    ['Two angles of a triangle are 36° and 82°. What is the third angle’s measure in degrees?', 62, 'Subtract the two given angles from 180°.'],
+    ['Two similar triangles have corresponding bases 9 and 12. A 15-unit side in the smaller triangle corresponds to what length in the larger?', 20, 'Multiply 15 by 12/9.'],
+    ['In an isosceles triangle, the two equal angles are each 42°. What is the remaining angle in degrees?', 96, 'The equal angles total 84°, leaving 96°.'],
+    ['Similar triangles have shortest sides 8 and 14. The larger has perimeter 63. What is the smaller perimeter?', 36, 'Scale the perimeter by 8/14.'],
+    ['A triangle has angles x°, (2x)°, and (3x)°. What is the largest angle in degrees?', 90, 'Solve 6x = 180 and multiply x by 3.'],
+    ['A right triangle has a 30° angle and a hypotenuse of length 34. What is the length of the side opposite the 30° angle?', 17, 'The shortest side of a 30°–60°–90° triangle is half the hypotenuse.'],
+    ['Two similar triangles have areas 24 and 54 square units. What is the longer length corresponding to a 10-unit side in the smaller triangle?', 15, 'Use the square root of the area ratio, √(54/24) = 1.5.'],
+  ],
   linearFunctions: [
     ['A linear function has g(1) = 9 and g(4) = 21. What is g(6)?', 29, 'The slope is 4. Two steps from 4 to 6 add 8 to 21.'],
     ['A linear function has h(−2) = 16 and h(2) = 4. What is h(0)?', 10, 'Halfway between the two inputs, the output is halfway between 16 and 4.'],
@@ -87,8 +156,9 @@ const rows = {
 };
 
 export const marchMathItems = Object.entries(rows).flatMap(([skill, list]) =>
-  list.map(([prompt, answer, explanation], index) => ({
+  list.map(([prompt, answer, explanation, choices], index) => ({
     id: 'march-math-' + skill + '-' + (index + 1), skill, prompt, answer, explanation,
     hint: marchMathLessons[skill].cue, level: index < 5 ? 'Medium' : 'Hard', guided: index < 3,
+    ...(choices ? { choices } : {}),
   })),
 );

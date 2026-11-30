@@ -86,6 +86,10 @@ test('reading skills have distinct delayed checks and a future timed check follo
 
 test('each new math answer agrees with independent computation', () => {
   const expected = {
+    linearTwo: [14/2, 12/-4, -6/3, 20/5+20/2, 5-(-2)*(-9/6), 4-2*3, 3-4*2],
+    rates: [15/3*18, 600/120, 27/6*10, 42/70*300, 9/24*40, 22*100/8, (14*60/40-3)*4],
+    inference: [48-3, 63+4, 1, 2*6, 2, Math.min(77,69)-Math.max(67,63), (47.2+54.8)/2],
+    triangles: [180-36-82, 15*12/9, 180-2*42, 63*8/14, 180/6*3, 34/2, 10*Math.sqrt(54/24)],
     linearFunctions: [21 + (6-4)*(21-9)/(4-1), (16+4)/2, 20+2*7, 15+2*(15-5)/4, 14-(-3)*(-16/8), -4+2*27/6, (14-2)/(5-(-1))],
     circles: [(18/2)**2, Math.sqrt(64), (30/2)**2, 2*Math.hypot(6,8), 3*360/45/2, Math.sqrt(11+4**2+3**2), 12**2-5**2],
     probability: [9/24, 13/20, 3/15, 12/24, 11/80, (34-14)/34, 18/(18+10)],
