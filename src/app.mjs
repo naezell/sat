@@ -447,7 +447,11 @@ function dailyStatus(today = localDate()) {
 }
 
 function startDailySession() {
-  if (run) return navigate('practice');
+  if (run) {
+    run.dailyResume = true;
+    storeRun();
+    return navigate('practice');
+  }
   const { saved, plan, step, diagnosisOpen } = dailyStatus();
   if (diagnosisOpen) return navigate('lab');
   if (!step) return navigate('today');
@@ -2022,7 +2026,7 @@ function resultsView() {
     <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${guided ? 'First answers correct' : 'Final answers correct'}</span></div>
       ${!guided ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
-    <div class="actions">${(metrics.dailyStep || state.dailyPlan?.date === localDate()) ?
+    <div class="actions">${(metrics.dailyStep || result.dailyResume || state.dailyPlan?.date === localDate()) ?
       (dailyStatus().step ? action('daily-start', 'Continue today’s session', 'primary') : '<a class="btn primary" href="#today">Back to Today</a>') : ''}
     ${metrics.walkStage ? '<a class="btn primary" href="#start">Continue walkthrough</a>' : ''}
     ${diagnosticReading ? '<a class="btn primary" href="#clinic">See Reading and Writing practice</a>' : ''}
@@ -2439,7 +2443,7 @@ function finish() {
     flash(error.message);
     return;
   }
-  result = { kind: completed.kind, items, summary };
+  result = { kind: completed.kind, items, summary, dailyResume: completed.dailyResume };
   run = undefined;
   storeRun();
   if (page() === 'practice' || page() === 'start') render();
