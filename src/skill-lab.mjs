@@ -66,6 +66,13 @@ export const diagnosisItems = [
     'Separate what the signature can show about material from what it can show about makers.',
     'Several workshops used the same clay, so the clay signature does not uniquely identify a workshop.',
     'A leaves several workshops possible. B adds an unsupported timing claim and D adds exclusivity beyond the towns described.'),
+  reading('statisticalclaims-1', 'statisticalClaims', '',
+    'A food truck compares sales on days its owner independently chose whether to display a menu board. Sales were higher with the board, which was used mostly on festival days. Which limitation most affects a causal claim?',
+    ['Sales cannot be measured on festival days.', 'Festival traffic may increase sales and also coincide with displaying the board.',
+      'A comparison cannot be made unless every day has the same sales.', 'Displaying a board at a festival is equivalent to random assignment.'], 1,
+    'Name another factor associated with both the menu board and sales.',
+    'Festival traffic could explain some or all of the sales difference. The owner did not randomly assign the sign.',
+    'Sort the days into festival and nonfestival. Comparing board versus no board within either category reduces the festival difference. Randomly assigning the board would strengthen the design.'),
   ...mathExpansion.map(([id, prompt, answer, setup, explanation, alternate]) =>
     math(id + '-1', lookupSkill(id), prompt, answer, setup, explanation, alternate)),
   ...readingDiagnosticsExpansion.map(([skill, passage, prompt, choices, answer, setup, explanation, alternate]) =>
@@ -98,6 +105,11 @@ export const mixedTransferItems = [
   ...readingTransfersExpansion.map(([skill, passage, prompt, choices, answer, explanation]) =>
     check(skill + '-3', skill, prompt, answer, explanation, passage, choices)),
 
+  check('statisticalclaims-1', 'statisticalClaims',
+    'All participants in a trial came from one volunteer coding club. A lottery assigned them to work with or without a timer. The timer group submitted more correct programs. Which conclusion is supported?', 2,
+    'The lottery supports a causal comparison in the trial. One volunteer club does not represent all people who learn coding.', undefined,
+    ['The timer boosts performance for every learner.', 'No causal claim is possible because participants volunteered.',
+      'The timer can explain the difference in this trial, with broader generalization limited by recruitment.', 'Volunteers were randomly selected from all coding students.']),
   ...transferVariants,
 ];
 

@@ -1,3 +1,4 @@
+import { statisticalClaimsLesson, statisticalClaimsItems } from './statistics-practice.mjs';
 import { extraLessons, extraLessonItems } from './extra-lessons.mjs';
 import { readingLessons, readingLessonItems } from './reading-lessons.mjs';
 import { marchMathLessons, marchMathItems } from './march-math-lessons.mjs';
@@ -43,6 +44,7 @@ export const lessons = {
   },
   ...extraLessons,
   ...marchMathLessons,
+  statisticalClaims: statisticalClaimsLesson,
   ...readingLessons,
 };
 
@@ -81,7 +83,7 @@ export const lessonItems = [...Object.entries(rows).flatMap(([skill, list]) =>
     id: `lesson-${skill}-${index + 1}`, skill, prompt, answer, hint, explanation,
     level: index < 6 ? 'Medium' : 'Hard', guided: index < 3,
   })),
-), ...extraLessonItems, ...marchMathItems, ...readingLessonItems];
+), ...extraLessonItems, ...marchMathItems, ...readingLessonItems, ...statisticalClaimsItems];
 
 export function nextLessonChecks(items, prior, skill) {
   const seen = new Set(prior.map(item => item.ref.trim().toLowerCase()));

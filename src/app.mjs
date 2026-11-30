@@ -1,3 +1,6 @@
+import { figureItems } from './figure-practice.mjs';
+import { expandedPractice, freshHardPractice, hardSkillItems } from './hard-skill-practice.mjs';
+import { questionFigure } from './question-figures.mjs';
 import { bankFilters, batchProgress, bluebookCalendar, calendarSummary, calendarTasks, checkpointRecord,
   finishCheckpoint, nextHardBatch, satDates, satTarget } from './official-cadence.mjs';
 import { buildDailyPlan, dailyDue, dailyMix, dailyStepKey, defaultWeeklyGoal, latestBluebookSections,
@@ -50,7 +53,8 @@ import { usesLessonHints, lessonHints, revealLessonHint } from './guided-hints.m
 
 const dataKey = 'sat-practice-coach-v1';
 const runKey = 'sat-practice-coach-active-v1';
-const reviewItems = [...questions, ...readingPractice];
+const dailyPractice = [...coachItems, ...expandedPractice];
+const reviewItems = [...questions, ...readingPractice, ...expandedPractice];
 const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
@@ -66,6 +70,7 @@ const specs = {
   'daily-mix': { title: 'Timed mixed practice', timed: true },
   'coach-mix': { title: 'Math and Reading mixed check', timed: true },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
+  'hard-skill': { title: 'Targeted Hard practice', timed: true },
   'hard-math': { title: 'Harder Math Module 2', seconds: 35 * 60 },
   review: { title: 'Skill review', seconds: 0 },
   lesson: { title: 'Guided practice', seconds: 0 },
@@ -220,7 +225,7 @@ const options = (values, value) => Object.entries(values).map(([id, label]) =>
 const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p class="lead">${subtitle}</p></div>`;
 
 function reviewSet(skill) {
-  const prior = [...state.attempts, ...(state.retestOpened ?? []).map(ref => ({ ref, skill }))];
+  const prior = [...state.attempts, ...[...(state.retestOpened ?? []), ...(state.walkthrough?.openedRetests ?? []), ...(state.coachOpened ?? [])].map(ref => ({ ref, skill }))];
   const reserved = nextLessonChecks(lessonItems.filter(item => !item.guided), prior, skill);
   const extraReserved = adaptiveRetests(prior, skill);
   const exposed = new Set([...(state.calculatorSeen ?? []), ...prior.map(entry => entry.ref.trim().toLowerCase())]);
@@ -658,10 +663,24 @@ function practiceView() {
     <div class="actions">${action('pacing', 'Start pacing sprint', 'primary')}</div></section>
     <section class="card"><h2>Reading and Writing maintenance</h2><p class="muted">9 original questions in 11 minutes, covering grammar, evidence, and transitions.</p>
     <div class="actions">${action('reading', 'Start Reading and Writing', 'primary')}</div></section></div>
+  ${hardSkillCard()}
   ${readingModuleCard()}
   <h2 class="section-heading">Official practice</h2>
   <section class="card"><p class="muted">Take full adaptive practice tests in Bluebook, review the results in My Practice, and use the question bank to drill by skill and difficulty.</p>
     <div class="official-links">${officialLink('bluebook', 'Bluebook practice tests')}${officialLink('myPractice', 'My Practice')}${officialLink('questionBank', 'Student Question Bank')}${officialLink('khan', 'Khan Academy')}</div></section></details>`;
+}
+
+function hardSkillCard() {
+  const supported = [...new Set(expandedPractice.map(item => item.skill))];
+  const counts = Object.fromEntries(supported.map(skill => [skill, freshHardPractice(state, skill).length]));
+  const choices = Object.fromEntries(supported.filter(skill => counts[skill]).map(skill => [skill, skills[skill].label]));
+  return `<section class="card speed-panel"><h2>Targeted Hard practice</h2>
+    <p>Choose a skill for a timed set of up to four fresh questions. Several skills use graphs, tables, or diagrams.</p>
+    ${Object.keys(choices).length ? `<form id="hard-skill-form" class="actions">
+      <label class="field">Skill<select name="skill">${options(choices)}</select></label>
+      <button class="btn primary" type="submit">Start targeted practice</button></form>` :
+      '<p>These sets have been seen. <a href="#official">Find more Hard practice in the official question bank</a>.</p>'}
+    </section>`;
 }
 
 function readingModuleCard() {
@@ -1430,6 +1449,8 @@ const reservedBanks = {
   'Method retests': methodRepairItems.filter(item => item.topic === 'repair-retest'),
   'Reading retests': proofRetests,
   'Timed mixed transfer': mixedTransferItems,
+  'Delayed lesson checks': lessonItems.filter(item => !item.guided),
+  'Delayed adaptive checks': adaptiveItems.filter(item => item.mode === 'reserve'),
 };
 const reservedSet = new Set(Object.values(reservedBanks).flat());
 const qualityOverlap = () => reservedOverlap({
@@ -1439,8 +1460,8 @@ const qualityOverlap = () => reservedOverlap({
 
 const coverageGroups = {
   ...reservedBanks,
-  'Delayed lesson checks': lessonItems.filter(item => !item.guided),
-  'Delayed adaptive checks': adaptiveItems.filter(item => item.mode === 'reserve'),
+  'Figure practice': figureItems,
+  'Hard skill practice': hardSkillItems,
   'Timed form banks': [...hardMathItems, ...Object.values(readingModules).flat(), ...accuracyItems],
   'First-step diagnosis': diagnosisItems,
   'Precision drills': precisionItems,
@@ -1451,7 +1472,7 @@ coverageGroups['Standalone practice'] = qualityBanks.filter(item => !specialPurp
 function coverageView() {
   const seen = new Set([
     ...state.attempts.map(row => row.ref.trim().toLowerCase()),
-    ...(state.labOpened ?? []), ...(state.coachOpened ?? []), ...(state.calculatorSeen ?? []),
+    ...(state.labOpened ?? []), ...(state.coachOpened ?? []), ...(state.retestOpened ?? []), ...(state.calculatorSeen ?? []),
     ...(state.pilotOpened ?? []), ...(state.walkthrough?.openedRetests ?? []),
     ...(state.mockOpened ?? []).flatMap(form => Object.values(mockBank(form)).flat().map(item => item.id)),
     ...(state.readingModuleOpened ?? []).flatMap(form => (readingModules[form] ?? []).map(item => item.id)),
@@ -1764,15 +1785,16 @@ function timerText() {
 }
 
 function passageView(item, renderPart = value => esc(value)) {
-  if (!item.passage) return '';
+  const figure = questionFigure(item.figure);
+  if (!item.passage) return figure;
   const notesIntro = 'A student has gathered these notes: ';
   if (item.passage.startsWith(notesIntro)) {
     const notes = item.passage.slice(notesIntro.length).split(/(?<=[.!?])\s+(?=[A-Z])/);
     return `<div class="passage">A student has gathered these notes.
-      <ul class="reading-notes">${notes.map((note, index) => `<li>${renderPart(note, 'note-' + index)}</li>`).join('')}</ul></div>`;
+      <ul class="reading-notes">${notes.map((note, index) => `<li>${renderPart(note, 'note-' + index)}</li>`).join('')}</ul></div>${figure}`;
   }
   return `<div class="passage">${item.passage.split(/ (?=Text 2:)/).map(
-    (part, index) => renderPart(part, 'passage-' + index)).join('<br><br>')}</div>`;
+    (part, index) => renderPart(part, 'passage-' + index)).join('<br><br>')}</div>${figure}`;
 }
 
 function mathReference() {
@@ -2207,8 +2229,8 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     { form: accuracyForm, section: accuracySection, round: accuracyRound } : null;
   const accuracyOrder = accuracy && accuracyForm !== 'routine' ?
     { ...state.accuracyOrder, [accuracySection]: state.accuracyOrder?.[accuracySection] ?? Math.floor(Math.random() * 2) } : state.accuracyOrder;
-  const coachCheckRun = ['coach-check', 'coach-mix', 'daily-mix'].includes(kind);
-  const mix = kind === 'daily-mix' ? dailyMix(coachItems, state,
+  const coachCheckRun = ['coach-check', 'coach-mix', 'daily-mix', 'hard-skill'].includes(kind);
+  const mix = kind === 'daily-mix' ? dailyMix(dailyPractice, state,
     state.dailyPlan?.steps.filter(step => step.kind === 'focus').map(step => step.skill) ?? []) : null;
   const repeated = mix ? mix.repeated : mockForm ? Boolean(state.mockOpened?.includes(mockForm) ||
     state.runs.some(row => row.mock && (row.mockForm ?? 'a') === mockForm)) : readingScreen ? (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) :
@@ -2232,6 +2254,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   else if (mixedFollowup) items = pendingTransfer(state, localDate(), candidate =>
     candidate === skill && transferSet(state, coachItems, skill).length) ? transferSet(state, coachItems, skill) : [];
   else if (mix) items = mix.items;
+  else if (kind === 'hard-skill') items = freshHardPractice(state, skill);
   else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
     coachQueue(state, localDate()).focus, state.coachOpened, state.study?.minutes === 10 ? 6 : 8);
   else if (kind === 'coach-check') items = coachCheck(skill, coachQueue(state, localDate()).focus);
@@ -3222,6 +3245,10 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'hard-skill-form') {
+    event.preventDefault();
+    return start('hard-skill', new FormData(form).get('skill'));
+  }
   if (form.id === 'precision-drill' && precisionRun && !precisionRun.result) {
     event.preventDefault();
     const item = precisionItems.find(entry => entry.id === precisionRun.item);

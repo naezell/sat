@@ -1,3 +1,4 @@
+import { figureIssues } from './question-figures.mjs';
 import { skills, grade } from './model.mjs';
 
 export function auditBank(items) {
@@ -11,7 +12,7 @@ export function auditBank(items) {
   }
   return items.map(item => {
     const stem = ((item.passage ?? '') + ' ' + item.prompt).toLowerCase().replace(/\s+/g, ' ').trim();
-    const issues = [];
+    const issues = item.figure !== undefined ? figureIssues(item.figure) : [];
     if (ids.get(item.id) > 1) issues.push('Duplicate ID');
     if (stems.get(stem) > 1) issues.push('Duplicate question text');
     if (!Object.hasOwn(skills, item.skill)) issues.push('Missing or invalid skill');

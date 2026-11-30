@@ -45,12 +45,13 @@ export function nextDailyStep(plan, runs, due, canRetest) {
 }
 
 export function dailyMix(bank, state, focus) {
-  const seen = new Set([...state.attempts.map(row => row.ref.trim().toLowerCase()), ...(state.coachOpened ?? [])]);
+  const seen = new Set([...state.attempts.map(row => row.ref.trim().toLowerCase()), ...(state.coachOpened ?? []), ...(state.retestOpened ?? [])]);
   const candidates = bank.filter(item => !item.guided && !item.reserved);
   const choose = pool => {
     const sections = ['Math', 'Reading and Writing'].map(section =>
       pool.filter(item => skills[item.skill].section === section).sort((a, b) =>
-        Number(focus.includes(b.skill)) - Number(focus.includes(a.skill))));
+        Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)) ||
+        (focus.includes(a.skill) && focus.includes(b.skill) ? Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0)));
     const [math, reading] = sections.map(items => {
       const unique = new Map();
       for (const item of items) if (!unique.has(item.skill)) unique.set(item.skill, item);

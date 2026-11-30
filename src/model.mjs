@@ -33,6 +33,7 @@ export const domains = {
     models: 'Two-variable data and models',
     probability: 'Probability and conditional probability',
     inference: 'Inference and margin of error',
+    statisticalClaims: 'Evaluating statistical claims: observational studies and experiments',
   }},
   geometry: { name: 'Geometry and Trigonometry', section: 'Math', skills: {
     area: 'Area and volume',
@@ -209,7 +210,7 @@ export function validateState(data) {
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
       ...(['hard-math', 'reading-diagnostic', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
@@ -331,7 +332,7 @@ export function validateState(data) {
     ...(questionFeedback ? { questionFeedback } : {}),
     ...(data.hardMathOpened === true ? { hardMathOpened: true } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
-      typeof id === 'string' && /^coach-(math|reading)-[0-9]{1,2}$/.test(id)))] } : {}),
+      typeof id === 'string' && /^(?:coach-(?:math|reading)-[0-9]{1,2}|p3-(?:hard-)?[a-zA-Z]+-[1-8])$/.test(id)))] } : {}),
     ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
     ...(study ? { study: { testDate: study.testDate, sessions: study.sessions,
