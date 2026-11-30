@@ -3294,7 +3294,7 @@ root.addEventListener('submit', event => {
     return;
   }
   if (!['log-form', 'score-form', 'goal-form', 'study-form', 'walk-baseline-form', 'walk-external-form',
-    'bluebook-debrief', 'repair-plan'].includes(form.id)) return;
+    'bluebook-debrief', 'repair-plan', 'weekly-goal-form'].includes(form.id)) return;
   event.preventDefault();
   const data = new FormData(form);
   const read = key => String(data.get(key) ?? '').trim();
