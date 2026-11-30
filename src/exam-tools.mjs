@@ -16,7 +16,7 @@ export function questionStatus(run, id) {
 
 export function navigatorItems(run, filter) {
   return run.items.map((id, index) => ({ index, ...questionStatus(run, id) }))
-    .filter(item => filter === 'flagged' ? item.flagged : filter === 'unanswered' ? !item.answered : true);
+    .filter(item => filter === 'flagged' ? item.flagged : filter === 'unanswered' ? !item.answered : filter === 'unsure' ? run.certainty?.[run.items[item.index]] === 'low' : true);
 }
 
 export function toggleChoice(run, id, index) {

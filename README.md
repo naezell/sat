@@ -41,8 +41,10 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `
 
 ## Full-length original rehearsal
 
-One full-length form contains six module banks and presents four modules per sitting. It uses the public SAT format of two 27-question Reading and Writing modules at 32 minutes each, two 22-question Math modules at 35 minutes each, and a 10-minute break between sections. The timer continues across reloads in the same browser tab. Submitting or timing out locks the current module.
+Each of two full-length forms contains six module banks and presents four modules per sitting. It uses the public SAT format of two 27-question Reading and Writing modules at 32 minutes each, two 22-question Math modules at 35 minutes each, and a 10-minute break between sections. The timer continues across reloads in the same browser tab. Submitting or timing out locks the current module.
 
 The app chooses a lower- or higher-difficulty second module independently for each section. The practice thresholds are 18 of 25 in Reading and Writing and 14 of 20 in Math. Two trial questions per module are included in the experience and excluded from routing and raw accuracy. Results report 90 scored questions by section and domain and offer worked solutions for all 98 presented questions.
 
 The two second-module paths and their thresholds are app-authored practice rules without psychometric calibration. Use Bluebook for official scaled scores and test readiness. See [SAT structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [College Board scoring](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
+
+Form B uses a separate original question bank. Retakes are labeled as rehearsal. Progress compares two 14-day periods for fresh independent accuracy and timed pace, with question counts. The Desmos course includes regression and equivalent-expression drills. Timed question lists and answer reviews can be filtered by guesses and other answer statuses.

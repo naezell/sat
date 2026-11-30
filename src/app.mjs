@@ -1,3 +1,4 @@
+import { practiceProgress } from './practice-progress.mjs';
 import {
   resources, domains, skills, causes, confidence, outcomes, levels, scoreSources,
   feedbackCategories, emptyState, uid, localDate, addDays, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
@@ -10,7 +11,7 @@ import { desmosCourse, calculatorItems, freshCalculatorItems, calculatorMethodSt
 import { firstSession, walkthroughPhase, walkthroughReason, advanceWalkthrough, pickWalkRetest } from './walkthrough.mjs';
 import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
 import { defaults as studyDefaults, weekPlan, sessionInsights, endVisit } from './study-plan.mjs';
-import { mockForms, mockItems, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
+import { mockBank, mockItems, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
 import {
   speedSections, paceCauses, paceCauseKeys, leavePaceQuestion, startReviewPass, replayForItem, summarizeReplay,
   availableComparisons, comparisonResults,
@@ -86,6 +87,7 @@ let pendingHighlight;
 let noticeTimer;
 let scoreEditing;
 let activeRepair;
+let resultsFilter = 'all';
 let lastDebrief;
 try {
   const saved = localStorage.getItem(dataKey);
@@ -433,9 +435,9 @@ function practiceView() {
   <a href="#desmos">Desmos speed course</a><a href="#clinic">Reading and Writing lab</a></div>
   <section class="card course-highlight"><h2>Speed Coach</h2><p>Practice a quick first move or run a two-pass session in Math or Reading and Writing.</p>
     <div class="actions"><a class="btn primary" href="#speed">Open Speed Coach</a></div></section>
-  <section class="card full-mock"><h2>Full-length original mock</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Practice routing uses your first-module results and the report shows raw accuracy.</p>
-    ${state.runs.some(entry => entry.mock) ? '<p class="muted small">This form has been completed before. A retake reuses its questions.</p>' : ''}
-    <div class="actions">${action('mock', 'Start full mock', 'primary')}</div></section>
+  <section class="card full-mock"><h2>Full-length original mocks</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Each form routes independently and reports raw accuracy.</p>
+    <div class="actions">${['a', 'b'].map(form => action('mock', 'Start Form ' + form.toUpperCase(), 'primary', `data-skill="${form}"`)).join('')}</div>
+    ${state.mockOpened?.length ? `<p class="muted small">Previously opened · ${state.mockOpened.map(form => form.toUpperCase()).join(', ')}. Retakes are rehearsal.</p>` : ''}</section>
   <div class="grid"><section class="card"><h2>Adaptive Math drill</h2><p class="muted">Get a fresh set matched to a recent setup, concept, checking, timing, or confidence pattern.</p>
     <div class="actions">${action('show-adaptive', 'Choose adaptive drill', 'primary')}</div></section>
     <section class="card"><h2>Math diagnostic</h2><p class="muted">12 original questions in 19 minutes across the four Math domains.</p>
@@ -772,6 +774,29 @@ function debriefView() {
     </section>`;
 }
 
+function practiceProgressView() {
+  const { sections, patterns } = practiceProgress(state.attempts, localDate());
+  const official = descending(state.scores).find(score => score.source === 'official');
+  const latestBluebook = descending(state.scores).find(score => score.source === 'bluebook');
+  const due = getReviews(state.attempts, state.retestDates).filter(review => review.due <= localDate()).length;
+  const accuracy = row => row.total ? row.correct + '/' + row.total : '—';
+  return `<section class="card speed-panel"><h2>Practice trends</h2>
+    <p class="muted small">Independent correct answers on fresh questions by section. Pace uses timed questions with recorded time.</p>
+    <div class="grid speed-panel">${sections.map(({ section, current, previous }) => `<section>
+      <h3>${section}</h3><p>Last 14 days · ${accuracy(current)} correct with confidence</p>
+      <p>Prior 14 days · ${accuracy(previous)} correct with confidence</p>
+      <p class="muted small">${current.blanks} unanswered${current.seconds !== null ?
+        ' · ' + timeOnQuestion(current.seconds) + ' average on ' + current.timed + ' timed questions' : ''}</p>
+      ${previous.seconds !== null ? `<p class="muted small">Prior period · ${timeOnQuestion(previous.seconds)} average on ${previous.timed} timed questions</p>` : ''}</section>`).join('')}</div>
+    <p><strong>${due}</strong> retests due <a href="#coach">Open Practice coach</a></p>
+    <p class="muted small">Latest official · ${official ? scoreLine(official) : 'No score entered'}<br>
+      Latest Bluebook · ${latestBluebook ? scoreLine(latestBluebook) : 'No score entered'}</p>
+    ${patterns.length ? `<h3 class="speed-panel">Recurring errors</h3><ul class="line-list">${patterns.slice(0, 5).map(row =>
+      `<li>${esc(skills[row.skill].label)} · ${row.count} questions${row.cause ? ' · ' + esc(causes[row.cause]) : ''}
+        ${lessons[row.skill] ? action('show-lesson', 'Open lesson', 'quiet', `data-skill="${row.skill}"`) : ''}</li>`).join('')}</ul>` : ''}
+    </section>`;
+}
+
 function progressView() {
   const trend = bluebookTrend(state.scores);
   const scores = descending(state.scores);
@@ -798,6 +823,7 @@ function progressView() {
       <form id="goal-form"><div class="actions"><label class="field">Target score<input name="goal" required type="number" min="400" max="1600" step="10" value="${state.goal}"></label>
       <button class="btn" type="submit">Set goal</button></div><p class="form-error" role="alert" hidden></p></form>
     </section></div>
+    ${practiceProgressView()}
     <h2 class="section-heading">Score history</h2>
     <section class="card">${scores.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Source</th><th scope="col">Total</th><th scope="col">Math</th><th scope="col">Reading and Writing</th><th scope="col">Edit</th></tr></thead>
        <tbody>${scores.map(entry => `<tr><td>${dateLabel(entry.date)}</td><td>${esc(scoreSources[entry.source])}${entry.form ? ` · ${esc(entry.form)}` : ''}</td>
@@ -1018,14 +1044,22 @@ function practiceCopy(item, notes) {
 function questionNavigator() {
   const filter = run.tools?.filter ?? 'all';
   const links = navigatorItems(run, filter);
-  return `<div class="navigator-filters" role="group" aria-label="Filter questions">
-    ${Object.entries({ all: 'All questions', unanswered: 'Unanswered', flagged: 'Flagged' }).map(([key, label]) =>
+  const answered = run.items.filter(id => run.answers[id]?.trim()).length;
+  return `<p class="muted small navigator-count">${answered}/${run.items.length} answered · ${run.items.filter(id => run.flagged[id]).length} flagged</p>
+    <div class="navigator-filters" role="group" aria-label="Filter questions">
+    ${Object.entries({ all: 'All questions', unanswered: 'Unanswered', flagged: 'Flagged', unsure: 'Guesses' }).map(([key, label]) =>
       action('test-filter', label, '', `data-id="${key}" aria-pressed="${filter === key}"`)).join('')}</div>
+    ${answered < run.items.length ? `<div class="actions">${action('next-unanswered', 'Next unanswered', 'quiet')}</div>` : ''}
     ${links.length ? `<div class="question-nav">${links.map(({ index, answered, flagged }) =>
       `<button type="button" class="btn ${answered ? 'answered' : ''} ${flagged ? 'flagged' : ''}" data-action="jump" data-index="${index}"
         aria-label="Question ${index + 1}, ${answered ? 'answered' : 'unanswered'}${flagged ? ', flagged' : ''}"
         ${index === run.index ? 'aria-current="step"' : ''}>${index + 1}</button>`).join('')}</div>` :
       '<p class="muted small">No questions match this filter.</p>'}`;
+}
+
+function finishPrompt(name) {
+  const blanks = run.items.filter(id => !run.answers[id]?.trim()).length;
+  return 'Finish this ' + name + '?' + (blanks ? ' Unanswered questions · ' + blanks + '.' : '');
 }
 
 function breakView() {
@@ -1139,7 +1173,7 @@ function reviewCue() {
 
 function mockReport(summary, attempts) {
   if (!summary.mock) return '';
-  const { modules, domains } = mockBreakdown(summary.mock, attempts);
+  const { modules, domains } = mockBreakdown(summary.mock, attempts, summary.mockForm);
   const totals = (from, to) => modules.slice(from, to).reduce((n, module) => n + module.correct, 0);
   return `<h2 class="section-heading">Section results</h2><div class="grid">
     <section class="card"><h3>Reading and Writing · ${totals(0, 2)}/50</h3>${mockRows(modules.slice(0, 2))}</section>
@@ -1232,7 +1266,7 @@ function replayPanel(title, entries, reviewLeft) {
 
 function pacingReplay(summary, items) {
   const byQuestion = new Map(items.map(entry => [entry.question, entry]));
-  const panels = summary.mock ? mockSections(summary.mock).map(({ key, title, items: moduleItems }) =>
+  const panels = summary.mock ? mockSections(summary.mock, summary.mockForm).map(({ key, title, items: moduleItems }) =>
     replayPanel(title, moduleItems.map(item => byQuestion.get(item.id)).filter(Boolean), summary.reviewLeft?.[key])).join('') :
     replayPanel(summary.title, items, summary.reviewLeft?.session);
   return panels ? `<h2 class="section-heading">Pacing replay</h2>
@@ -1253,6 +1287,10 @@ function adaptiveReport(summary, items) {
 
 function resultsView() {
   const metrics = result.summary;
+  const answerRows = result.items.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
+    resultsFilter === 'all' || (resultsFilter === 'miss' && entry.outcome === 'miss') ||
+    (resultsFilter === 'guess' && entry.outcome === 'guess') || (resultsFilter === 'skipped' && entry.outcome === 'skipped') ||
+    (resultsFilter === 'flagged' && entry.slow));
   const candidateIds = new Set(repairCandidates(state.attempts, localDate()).map(item => item.id));
   const nextRepair = result.items.find(item => candidateIds.has(item.id));
   const clinic = result.kind === 'clinic';
@@ -1260,7 +1298,8 @@ function resultsView() {
   const guided = clinic || result.kind === 'review' || result.kind === 'lesson' || result.kind === 'calc-lesson' ||
     (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
   return `${heading(metrics.title + ' results', metrics.mock ?
-    'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
+    (metrics.repeated ? 'Previously opened form. Use this result for rehearsal. ' : '') +
+      'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
     result.kind === 'hard-math' ? 'Raw accuracy on 22 original practice questions. Use Bluebook to track your official practice scores.' :
     'Use the worked solutions to identify a specific change for your next attempt.')}
     <section class="card"><h2>Session summary</h2>
@@ -1281,7 +1320,11 @@ function resultsView() {
     ${pacingReplay(metrics, result.items)}
     ${practiceInsights(result.items, Boolean(metrics.mock))}
     <h2 class="section-heading">Review answers</h2>
-    <section class="card"><ul class="line-list">${result.items.map((entry, index) => {
+    <section class="card"><div class="actions" role="group" aria-label="Filter reviewed questions">
+      ${Object.entries({ all: 'All answers', miss: 'Missed', guess: 'Guessed correctly', skipped: 'Unanswered', flagged: 'Flagged' }).map(([key, label]) =>
+        action('filter-results', label, '', `data-id="${key}" aria-pressed="${resultsFilter === key}"`)).join('')}</div>
+      <p class="muted small">${answerRows.length} of ${result.items.length} questions shown</p>
+      <ul class="line-list">${answerRows.map(({ entry, index }) => {
       const item = quizById[entry.question];
       return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}${entry.trial ? ' · Trial item' : ''}${entry.seconds > 0 ? ' · ' + timeOnQuestion(entry.seconds) : ''}</summary>
       ${passageView(item)}
@@ -1348,11 +1391,13 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
   const comparisons = kind === 'calc-compare' ? availableComparisons(state.attempts, state.calculatorSeen ?? []) : null;
   const readingForm = kind === 'reading-module' && Object.hasOwn(readingModules, skill) ? skill : null;
   const hardMath = kind === 'hard-math';
+  const mockForm = kind === 'mock' ? (skill === 'b' ? 'b' : 'a') : undefined;
   const readingScreen = kind === 'reading-diagnostic';
   const guidedClinic = kind === 'clinic';
   const transfer = kind === 'transfer';
   const coachCheckRun = kind === 'coach-check' || kind === 'coach-mix';
-  const repeated = readingScreen ? (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) :
+  const repeated = mockForm ? Boolean(state.mockOpened?.includes(mockForm) ||
+    state.runs.some(row => row.mock && (row.mockForm ?? 'a') === mockForm)) : readingScreen ? (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) :
     hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
   const topic = kind === 'calc-mix' ? 'mixed' : skill;
   let items;
@@ -1360,7 +1405,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     (index % 2 ? [...pair].reverse() : pair).map(id => quizById[id]));
   else if (calculator) items = remainingCalculatorQuestions(topic);
   else if (kind === 'adaptive') items = plan?.items ?? [];
-  else if (kind === 'mock') items = mockForms.reading1;
+  else if (mockForm) items = mockBank(mockForm).reading1;
   else if (kind === 'reading') items = readingPractice;
   else if (hardMath) items = hardMathItems;
   else if (kind === 'reading-module') items = readingModules[readingForm] ?? [];
@@ -1381,7 +1426,12 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     return;
   }
   result = undefined;
+  resultsFilter = 'all';
   showAdaptive = false;
+  if (mockForm && !state.mockOpened?.includes(mockForm)) {
+    try { write({ ...state, mockOpened: [...(state.mockOpened ?? []), mockForm] }); }
+    catch (error) { return flash(error.message); }
+  }
   if (walkStage === 'retest') {
     write({ ...state, walkthrough: { ...state.walkthrough,
       openedRetests: [...state.walkthrough.openedRetests, items[0].id] } });
@@ -1420,7 +1470,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     ...(coach ? { coach: true } : {}),
     ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen ? { repeated } : {}),
     ...(guidedClinic ? { work: {}, ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
-    ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
+    ...(kind === 'mock' ? { stage: 0, routes: {}, mockForm, repeated } : {}),
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
     ...(comparisons ? { strategies: Object.fromEntries(comparisons.flatMap(([first, second]) =>
@@ -1481,8 +1531,8 @@ function check() {
 function advanceMock(at) {
   leavePaceQuestion(run, at);
   const stage = mockStages[run.stage];
-  if (stage.key === 'reading1') run.routes.reading = routeModule(stage.key, run.answers);
-  if (stage.key === 'math1') run.routes.math = routeModule(stage.key, run.answers);
+  if (stage.key === 'reading1') run.routes.reading = routeModule(stage.key, run.answers, run.mockForm);
+  if (stage.key === 'math1') run.routes.math = routeModule(stage.key, run.answers, run.mockForm);
   if (run.stage === mockStages.length - 1) {
     finish();
     return;
@@ -1490,7 +1540,7 @@ function advanceMock(at) {
   run.stage++;
   run.index = 0;
   const form = mockFormKey(run.stage, run.routes);
-  run.items = form === 'break' ? [] : mockForms[form].map(item => item.id);
+  run.items = form === 'break' ? [] : mockBank(run.mockForm)[form].map(item => item.id);
   run.startSeconds = mockStages[run.stage].minutes * 60;
   run.endsAt = at + run.startSeconds * 1000;
   if (run.tools) {
@@ -1539,9 +1589,9 @@ function finish() {
   if (!completed) return;
   leavePaceQuestion(completed, Date.now());
   const timed = runIsTimed(completed);
-  const mocks = completed.kind === 'mock' ? mockSections(completed.routes) : [];
+  const mocks = completed.kind === 'mock' ? mockSections(completed.routes, completed.mockForm) : [];
   const pool = mocks.length ? mocks.flatMap(module =>
-    module.items.map(item => ({ id: item.id, trial: isTrial(module.key, item.id), key: module.key }))) :
+    module.items.map(item => ({ id: item.id, trial: isTrial(module.key, item.id, completed.mockForm), key: module.key }))) :
     completed.items.map(id => ({ id, trial: false, key: 'session' }));
   const items = pool.map(({ id, trial, key }) => {
     const item = quizById[id];
@@ -1568,7 +1618,7 @@ function finish() {
   const scored = items.filter(item => !item.trial);
   const summary = {
     id: completed.id, date: completed.date, title: specs[completed.kind].title +
-      (completed.readingForm ? ' · Form ' + completed.readingForm.toUpperCase() : ''), kind: completed.kind, total: scored.length,
+      (completed.readingForm || completed.mockForm ? ' · Form ' + (completed.readingForm ?? completed.mockForm).toUpperCase() : ''), kind: completed.kind, total: scored.length,
     ...(completed.readingForm ? { readingForm: completed.readingForm, repeated: completed.repeated } :
       ['hard-math', 'reading-diagnostic'].includes(completed.kind) ? { repeated: completed.repeated } : {}),
     correct: scored.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
@@ -1580,7 +1630,7 @@ function finish() {
       return completed.flagged[entry.question] && grade(item, entry.answer) &&
         !grade(item, completed.flagsAt[entry.question] ?? completed.firstPass[entry.question]);
     }).length,
-    ...(mocks.length ? { mock: { ...completed.routes } } : {}),
+    ...(mocks.length ? { mock: { ...completed.routes }, mockForm: completed.mockForm ?? 'a', repeated: Boolean(completed.repeated) } : {}),
     ...(completed.adaptive ? { adaptive: completed.adaptive } : {}),
     ...(completed.walkStage ? { walkStage: completed.walkStage } : {}),
     ...(completed.calculatorTopic ? { calculatorTopic: completed.calculatorTopic } : {}),
@@ -1875,6 +1925,12 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
+  if (type === 'filter-results' && result && ['all', 'miss', 'guess', 'skipped', 'flagged'].includes(id)) {
+    resultsFilter = id;
+    render();
+    root.querySelector('[data-action=filter-results][aria-pressed=true]')?.focus();
+    return;
+  }
   if (testActions.has(type)) return useTestTool(type, id, Number(index));
   if (type === 'defer-schedule' || type === 'resume-schedule') {
     const study = { ...(state.study ?? studyDefaults),
@@ -2024,7 +2080,7 @@ root.addEventListener('click', event => {
     }
   } else if (type === 'finish-module') {
     const current = run.stage;
-    if (window.confirm('Finish this module and lock its answers?') && run?.stage === current) {
+    if (window.confirm(finishPrompt('module')) && run?.stage === current) {
       if (run.endsAt && run.endsAt <= Date.now()) processClock();
       else advanceMock(Date.now());
     }
@@ -2034,14 +2090,15 @@ root.addEventListener('click', event => {
     if (!summary) return;
     const stored = state.attempts.filter(entry => entry.id.startsWith(summary.id + '-') && Object.hasOwn(quizById, entry.ref));
     const records = new Map(stored.map(entry => [entry.ref, entry]));
-    const items = summary.mock ? mockSections(summary.mock).flatMap(module => module.items.map(item => {
+    const items = summary.mock ? mockSections(summary.mock, summary.mockForm).flatMap(module => module.items.map(item => {
       const attempt = records.get(item.id);
       const answer = attempt?.response ?? '';
       const outcome = !answer ? 'skipped' : !grade(item, answer) ? 'miss' : attempt?.confidence === 'low' ? 'guess' : 'correct';
       return { ...attempt, id: summary.id + '-' + item.id, question: item.id, skill: item.skill, date: summary.date,
-        answer, outcome, trial: isTrial(module.key, item.id) };
+        answer, outcome, trial: isTrial(module.key, item.id, summary.mockForm) };
     })) : stored.map(attempt => ({ ...attempt, question: attempt.ref, answer: attempt.response ?? '' }));
     result = { kind: summary.kind ?? 'mock', items, summary };
+    resultsFilter = 'all';
     showAdaptive = false;
     navigate('practice');
   } else if (type === 'edit') {
@@ -2055,6 +2112,12 @@ root.addEventListener('click', event => {
   } else if (type === 'next') jump(run.index + 1);
   else if (type === 'previous') jump(run.index - 1);
   else if (type === 'jump') jump(Number(index));
+  else if (type === 'next-unanswered' && run?.endsAt) {
+    const next = run.items.findIndex((id, position) => position > run.index && !run.answers[id]?.trim());
+    const target = next >= 0 ? next : run.items.findIndex(id => !run.answers[id]?.trim());
+    if (target >= 0 && target !== run.index) jump(target);
+    else root.querySelector('#prompt')?.focus();
+  }
   else if (type === 'flag') {
     const current = run.items[run.index];
     run.flagged[current] = !run.flagged[current];
@@ -2067,6 +2130,8 @@ root.addEventListener('click', event => {
     else run.certainty[current] = 'low';
     storeRun();
     button.setAttribute('aria-pressed', String(run.certainty[current] === 'low'));
+    const navigator = root.querySelector('#test-navigator');
+    if (navigator) navigator.innerHTML = questionNavigator();
   } else if (type === 'check') check();
   else if (type === 'next-lesson-hint' || type === 'show-lesson-solution') {
     if (!run || runIsTimed(run)) return;
@@ -2084,7 +2149,7 @@ root.addEventListener('click', event => {
     if (run.index + 1 < run.items.length) jump(run.index + 1);
     else finish();
   } else if (type === 'finish') {
-    if (window.confirm('Finish this practice and reveal the answers?')) finish();
+    if (window.confirm(finishPrompt('practice'))) finish();
   } else if (type === 'abandon') {
     if (!window.confirm('End this session and discard its unfinished answers?')) return;
     run = undefined;

@@ -25,6 +25,22 @@ export const desmosCourse = {
     steps: ['Define the function once, then enter f(3) on the next line. The result is 405.', 'For multiple inputs, add a table. Enter inputs in the first column, such as x₁. Enter f(x₁) as the second column heading.', 'For an exponential pattern with equal input steps, compare ratios of neighboring outputs. For a linear pattern, compare their differences.'],
     cue: 'Match the input units and the requested output before entering the numbers.',
   },
+  regression: {
+    title: 'Fit and verify a linear model',
+    goal: 'Use a data table to find the coefficients of a specified model, then check the requested prediction.',
+    example: 'A line goes through (1, 9), (3, 17), and (5, 25). Predict the output at x = 7.',
+    entries: ['x_1: 1, 3, 5 · y_1: 9, 17, 25', 'y_1 ~ m x_1 + b'],
+    steps: ['Enter the points into a two-column Desmos table. Add the regression on a separate line.', 'Read m = 4 and b = 5. In a new line, evaluate 4(7) + 5.', 'The outputs change by 8 when the input changes by 2. Confirm that slope and substitute a given point before reporting 33.'],
+    cue: 'Use the model specified by the question. Check whether it asks for a coefficient or a prediction.',
+  },
+  identity: {
+    title: 'Use test values to screen equivalent expressions',
+    goal: 'Rule out plausible choices quickly and verify the candidate as an exact identity.',
+    example: 'For all x, (x + a)(2x − 5) = 2x² + 3x − 20. Find a.',
+    entries: ['f(x)=(x+4)(2x-5)', 'g(x)=2x^2+3x-20'],
+    steps: ['Set x = 0. The constant terms give −5a = −20 and a = 4.', 'Compare values of the two expressions on the calculator. A mismatch disproves a candidate.', 'Verify the candidate by expanding. The middle coefficient is 8 − 5 = 3 and the constant is −20.'],
+    cue: 'Matching a few inputs is a check. Show that the coefficients match to prove equivalence.',
+  },
   choice: {
     title: 'Choose the fastest reliable method',
     goal: 'Make a quick decision between algebra, Desmos, and checking with both.',
@@ -59,6 +75,18 @@ const rows = {
     ['Medium','nonlinearEq','The graphs y = x² + x − 2 and y = 4 intersect twice. How much greater is the larger x-coordinate than the smaller one?',5,'Setting the expressions equal gives (x + 3)(x − 2) = 0. Then 2 − (−3) = 5.','Either factor or read the two x-values on the graph, then subtract.'],
     ['Easy','percentages','A $65 price rises by 16%. What is the new price in dollars?',75.4,'Multiply 65 by 1.16 to get 75.40.','A single multiplication is enough. Use the scientific or graphing calculator for the arithmetic if helpful.'],
     ['Hard','nonlinearEq','For what value of c does y = 8x + c meet y = x² + 14 in exactly one point?',-2,'Equate and complete the square: (x − 4)² = c + 2. Set c + 2 = 0 to get one real solution.','A slider can help visualize tangency. Completing the square gives an exact check.'],
+  ],
+  regression: [
+    ['Medium','models','A linear model passes through (2, 9), (4, 15), and (6, 21). What does it predict at x = 10?',33,'The slope is 3 and the intercept is 3, so evaluate 3(10) + 3.','Put the points in a Desmos table and use y₁ ~ mx₁ + b. Verify the slope from any two points.'],
+    ['Medium','models','A linear model passes through (0, 38), (4, 30), and (8, 22). What value of x gives a predicted output of 8?',15,'The model is y = 38 − 2x. Set the output to 8 and divide the difference of 30 by 2.','Fit the line, then graph y = 8 or solve for the input with algebra.'],
+    ['Hard','models','The points (0, 20), (2, 45), and (4, 101.25) fit the model y = a·bˣ exactly with b > 0. What is b?',1.5,'At x = 0, a is 20. Then b² = 45/20 = 2.25, so b = 1.5.','Fit the stated model using y₁ ~ a b^(x₁) with b > 0. Check the positive square root.'],
+    ['Medium','models','The points (−2, 5), (0, 11), and (2, 17) are on a line. By how much does its output change when the input rises by 5?',15,'The slope is 6/2 = 3. Multiply by the input change, 5.','A table regression returns slope 3. Multiply the slope by the given change in input.'],
+  ],
+  identity: [
+    ['Medium','equivalent','If (x + c)(3x − 7) = 3x² + 8x − 35 for all x, what is c?',5,'Compare constants: −7c = −35. Verify the x coefficient is 3(5) − 7 = 8.','Use x = 0 to isolate c, then expand to verify.'],
+    ['Hard','equivalent','For every x, (2x + p)(x + 4) = 2x² + 5x − 12. What is p?',-3,'Compare constants: 4p = −12. The middle coefficient 8 + p is 5.','Check the sign by evaluating at zero before expanding.'],
+    ['Medium','equivalent','For all x, x² + kx + 49 = (x + 7)². What is k?',14,'Expanding gives x² + 14x + 49.','Zero cannot distinguish k here because the middle term disappears. Use x = 1 to find k, then expand.'],
+    ['Medium','equivalent','For all x, (x − 3)(x + c) = x² + 4x − 21. What is c?',7,'Compare constants: −3c = −21. The x coefficient is c − 3 = 4.','Find c by substituting zero and verify the full expression by expansion.'],
   ],
   mixed: [
     ['Easy','systems','The lines y = 4x − 7 and y = −2x + 11 intersect. What is the y-coordinate of the intersection?',5,'Equate the expressions to get 6x = 18 and x = 3. Then y = 5.','Use the second coordinate of (3, 5). Equate the two expressions for y or graph both lines.'],

@@ -10,7 +10,7 @@ const answer = item => String(item.answer);
 
 test('each branch yields 98 distinct questions in 134 minutes plus the 10-minute break', () => {
   assert.deepEqual(mockStages.map(stage => stage.minutes), [32, 32, 10, 35, 35]);
-  assert.equal(mockItems.length, 147);
+  assert.equal(Object.values(mockForms).flat().length, 147);
   const catalogue = [...mockItems, ...questions, ...readingPractice, ...lessonItems];
   assert.equal(new Set(catalogue.map(item => item.id)).size, catalogue.length);
   for (const item of catalogue) {

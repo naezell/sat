@@ -189,8 +189,10 @@ export function validateState(data) {
           inRange(seconds, 0, 2100))),
       } : {}),
       ...(['diagnostic', 'repair', 'retest'].includes(record.walkStage) ? { walkStage: record.walkStage } : {}),
-      ...(['intersections', 'systems', 'tables', 'choice', 'mixed'].includes(record.calculatorTopic) ? { calculatorTopic: record.calculatorTopic } : {}),
-      ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math } } : {}),
+      ...(['intersections', 'systems', 'tables', 'choice', 'mixed', 'regression', 'identity'].includes(record.calculatorTopic) ? { calculatorTopic: record.calculatorTopic } : {}),
+      ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math },
+        ...(record.mockForm === 'a' || record.mockForm === 'b' ? { mockForm: record.mockForm } : {}),
+        ...(record.repeated === true ? { repeated: true } : {}) } : {}),
       ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
   });
@@ -253,6 +255,7 @@ export function validateState(data) {
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
       typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
     ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
+    ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(questionFeedback ? { questionFeedback } : {}),
     ...(data.hardMathOpened === true ? { hardMathOpened: true } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>

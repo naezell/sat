@@ -7,9 +7,9 @@ import { adaptiveItems } from '../src/adaptive.mjs';
 import { lessonItems } from '../src/lessons.mjs';
 import { mockItems } from '../src/mock.mjs';
 
-test('all four Desmos lessons include examples and independent questions', () => {
+test('all six Desmos lessons include examples and independent questions', () => {
   const entries = Object.entries(desmosCourse);
-  assert.equal(entries.length,4);
+  assert.equal(entries.length,6);
   for (const [topic,lesson] of entries) {
     assert.equal(lesson.entries.length,2);
     assert.ok(lesson.steps.length >= 3);
@@ -21,12 +21,13 @@ test('all four Desmos lessons include examples and independent questions', () =>
   assert.ok(calculatorItems.every(item=>skills[item.skill].section==='Math' && item.methodTip));
 });
 
-test('independent arithmetic agrees with all 28 course and timed-set answers', () => {
+test('independent arithmetic agrees with all 36 course and timed-set answers', () => {
   const expected = [
     7+10, (-4-Math.sqrt(16+84))/2, Math.sqrt(18-2)*2, (1+Math.sqrt(1+24))/2,
     (13-1)/3+1, 3*4,3,(5+3)/2,
     3*(-2)**2-4*(-2)+7, 1.2**(3-1),27*(27/18),2*(7-4)**2,
     (38+18)/7,Math.sqrt(1+24),65*1.16,14-(8/2)**2,
+    (15-9)/(4-2)*8+9, (38-8)/2, Math.sqrt(45/20), (17-5)/4*5, 35/7, -12/4, 2*7, 21/3,
     4*((11+7)/(4+2))-7,7,25*(1.4**2),(45-9)/6,16/4,20-(6/2)**2,
     6+(14-6)/2,2*Math.sqrt(13-8+4),18*1.5**2,3-3*4,180*.85*.9,(2+Math.sqrt(4+60))/2,
   ];
