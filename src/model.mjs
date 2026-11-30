@@ -3,6 +3,11 @@ export const resources = {
   myPractice: 'https://mypractice.collegeboard.org/',
   questionBank: 'https://satsuite.collegeboard.org/practice/student-question-bank',
   questionBankSearch: 'https://mypractice.collegeboard.org/questionbank/search',
+  satDates: 'https://satsuite.collegeboard.org/sat/dates-deadlines',
+  devicePrep: 'https://bluebook.collegeboard.org/students/prepare-your-device',
+  deviceLoan: 'https://satsuite.collegeboard.org/sat/device-lending',
+  testDay: 'https://satsuite.collegeboard.org/sat/what-to-bring-do/what-to-bring',
+  calculatorPolicy: 'https://satsuite.collegeboard.org/sat/what-to-bring-do/calculator-policy',
   khan: 'https://www.khanacademy.org/test-prep/digital-sat',
   desmos: 'https://www.desmos.com/testing',
   satDesmos: 'https://www.desmos.com/testing/collegeboard/graphing',
@@ -289,8 +294,26 @@ export function validateState(data) {
   const officialAssignments = Array.isArray(data.officialAssignments) ? data.officialAssignments.filter(row => row &&
     cleanText(row.id, 80) && enumHas(skills, row.skill) && ['Easy', 'Medium', 'Hard'].includes(row.level) && validDate(row.date))
     .slice(-300).map(row => ({ id: cleanText(row.id, 80), skill: row.skill, level: row.level, date: row.date,
+      ...(row.level === 'Hard' && inRange(row.batchSize, 1, 30) ? { batchSize: row.batchSize } : {}),
       ...(validDate(row.completed) && row.completed >= row.date ? { completed: row.completed } : {}) })) : undefined;
+  const bluebookCheckpoints = Array.isArray(data.bluebookCheckpoints) ? data.bluebookCheckpoints.filter(row =>
+    validDate(row?.target) && validDate(row.scheduled) && validDate(row.actualDate) && row.actualDate <= row.target &&
+    [91, 70, 49, 28, 7].some(offset => addDays(row.target, -offset) === row.scheduled) &&
+    cleanText(row.form, 70) && inRange(row.finishedAt, 1, 253402300799999)).slice(-100).map(row => ({
+      target: row.target, scheduled: row.scheduled, actualDate: row.actualDate, form: cleanText(row.form, 70), finishedAt: row.finishedAt,
+      ...(inRange(row.debriefedAt, row.finishedAt, 253402300799999) ? { debriefedAt: row.debriefedAt } : {}),
+    })) : undefined;
+  const calendarChecks = data.calendarChecks && typeof data.calendarChecks === 'object' ? Object.fromEntries(
+    Object.entries(data.calendarChecks).filter(([key, row]) => {
+      const [date, id, extra] = key.split('/');
+      return extra === undefined && validDate(date) &&
+        ['device-check', 'device-loan', 'registration', 'exam-setup', 'ticket', 'photo-id', 'charge', 'calculator'].includes(id) &&
+        typeof row?.checked === 'boolean' && inRange(row.at, 1, 253402300799999);
+    }).slice(-200).map(([key, row]) => [key, { checked: row.checked, at: row.at }])) : undefined;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(bluebookCheckpoints ? { bluebookCheckpoints: [...new Map(bluebookCheckpoints.map(row =>
+      [row.target + '/' + row.scheduled, row])).values()] } : {}),
+    ...(calendarChecks ? { calendarChecks } : {}),
     ...(dailyPlan ? { dailyPlan } : {}),
     ...(Array.isArray(data.retestOpened) ? { retestOpened: [...new Set(data.retestOpened.filter(id =>
       typeof id === 'string' && /^[a-z][a-z0-9-]{1,79}$/.test(id)))].slice(0, 1500) } : {}),

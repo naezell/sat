@@ -21,6 +21,21 @@ export function mergeBackups(device, cloud, preferred = 'device') {
     merged.officialAssignments = merged.officialAssignments.map(row =>
       finished.has(row.id) ? { ...row, completed: finished.get(row.id) } : row);
   }
+  if (older.bluebookCheckpoints || newer.bluebookCheckpoints) {
+    const checkpoints = new Map();
+    for (const row of [...(older.bluebookCheckpoints ?? []), ...(newer.bluebookCheckpoints ?? [])]) {
+      const key = row.target + '/' + row.scheduled;
+      const previous = checkpoints.get(key);
+      if (!previous?.debriefedAt || row.debriefedAt) checkpoints.set(key, row);
+    }
+    merged.bluebookCheckpoints = [...checkpoints.values()];
+  }
+  if (older.calendarChecks || newer.calendarChecks) {
+    merged.calendarChecks = { ...older.calendarChecks };
+    for (const [key, row] of Object.entries(newer.calendarChecks ?? {})) {
+      if (row.at >= (merged.calendarChecks[key]?.at ?? 0)) merged.calendarChecks[key] = row;
+    }
+  }
   if (older.accuracyOrder || newer.accuracyOrder) merged.accuracyOrder = { ...older.accuracyOrder, ...newer.accuracyOrder };
   if (older.retestDates || newer.retestDates) {
     const records = [...(older.retestDates ?? []), ...(newer.retestDates ?? [])];
@@ -39,6 +54,9 @@ export function syncDifferences(device, cloud) {
       else if (JSON.stringify(record) !== JSON.stringify(cloudRows.get(id))) differences.different++;
     }
     for (const id of cloudRows.keys()) if (!deviceRows.has(id)) differences.cloudOnly++;
+  }
+  for (const field of ['bluebookCheckpoints', 'calendarChecks']) {
+    if (JSON.stringify(device[field] ?? null) !== JSON.stringify(cloud[field] ?? null)) differences.different++;
   }
   return differences;
 }

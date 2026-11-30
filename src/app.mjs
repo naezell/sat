@@ -1,3 +1,5 @@
+import { bankFilters, batchProgress, bluebookCalendar, calendarSummary, calendarTasks, checkpointRecord,
+  finishCheckpoint, nextHardBatch, satDates, satTarget } from './official-cadence.mjs';
 import { buildDailyPlan, dailyDue, dailyMix, dailyStepKey, defaultWeeklyGoal, latestBluebookSections,
   nextDailyStep, pauseStudy, rankDailySkills, studySeconds, studySnapshot } from './daily-session.mjs';
 import { readinessReport } from './readiness.mjs';
@@ -143,6 +145,7 @@ const qualityKey = 'sat-quality-work-v1';
 let qualityWork = { versions: {}, feedback: {} };
 try { qualityWork = JSON.parse(localStorage.getItem(qualityKey)) ?? qualityWork; } catch { /* Use a new local review log. */ }
 let lastDebrief;
+let debriefCheckpoint;
 try {
   const saved = localStorage.getItem(dataKey);
   if (saved) state = validateState(JSON.parse(saved));
@@ -193,11 +196,14 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'calendar'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
 }).format(new Date(value + 'T12:00:00'));
+const dateTimeLabel = timestamp => new Intl.DateTimeFormat(undefined, {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+}).format(new Date(timestamp));
 const dayHeader = () => new Intl.DateTimeFormat(undefined, {
   weekday: 'long', month: 'long', day: 'numeric',
 }).format(new Date());
@@ -507,8 +513,9 @@ function todayView() {
       <div><strong>${progress.streak} ${progress.streak === 1 ? 'day' : 'days'}</strong><span>Study streak</span></div>
       <div><strong>${progress.recovered}</strong><span>Points recovered</span><small>Earlier misses matched to fresh retest passes</small></div>
     </section>
+    ${todayOfficialPlan(today)}
     <details class="card today-details"><summary>More tools</summary>
-    <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">March SAT plan</a>
+    <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">SAT study plan</a>
       <a href="#readiness">Score goal dashboard</a><a href="#debrief">Bluebook debrief</a><a href="#lab">First-step checks</a><a href="#accuracy">Accuracy and pacing</a><a href="#precision">Precision drills</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
     ${bluebookEvidence(reviews)}
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}
@@ -822,14 +829,79 @@ function precisionView() {
     </section>`;
 }
 
+function todayOfficialPlan(today) {
+  const { target, remaining, pendingReview, overdue, nextTest, nextDeadline } = calendarSummary(state, today, Date.now());
+  const batch = nextHardBatch(state, today);
+  return `<section class="card speed-panel"><h2>SAT countdown</h2>
+    <p>${remaining > 0 ? remaining + ' days until ' + dateLabel(target) :
+      remaining === 0 ? 'SAT test day' : 'Target date passed · ' + dateLabel(target)}</p>
+    ${pendingReview ? `<p><a href="#debrief">Debrief Bluebook ${esc(pendingReview.record.form)}</a> ·
+      ${overdue ? 'Overdue since' : 'Due'} ${dateTimeLabel(pendingReview.debriefDue)}</p>` :
+      nextTest ? `<p>Next full Bluebook practice · ${dateLabel(nextTest.date)}</p>` : ''}
+    ${nextDeadline ? `<p>${esc(nextDeadline.title)} · ${dateLabel(nextDeadline.due)}</p>` : ''}
+    <div class="actions"><a href="#calendar">Open SAT calendar</a>
+      <a href="#official">${batch.existing ? 'Resume' : 'See'} Hard practice · ${esc(skills[batch.skill].label)}</a></div></section>`;
+}
+
+function calendarView() {
+  const now = new Date();
+  const today = localDate(now);
+  const target = satTarget(state);
+  const localTime = today + 'T' + now.toTimeString().slice(0, 5);
+  const dates = Object.fromEntries(Object.keys(satDates).map(date => [date,
+    dateLabel(date) + (date === marchTest ? ' · March target' : ' · Backup')]));
+  if (!Object.hasOwn(dates, target)) dates[target] = dateLabel(target) + ' · Custom';
+  const slots = bluebookCalendar(state, target);
+  const checks = state.calendarChecks ?? {};
+  const practiceSlot = slot => `<li><strong>${dateLabel(slot.date)}</strong>
+    ${slot.record ? `<p>Bluebook ${esc(slot.record.form)} · finished ${dateTimeLabel(slot.record.finishedAt)}</p>
+      <p>${slot.record.debriefedAt ?
+        (slot.record.debriefedAt <= slot.debriefDue ? 'Debrief saved within 24 hours' : 'Debrief saved after 24 hours') :
+        `${action('open-checkpoint-debrief', 'Open Bluebook debrief', 'quiet', `data-id="${slot.date}"`)} · ${now.getTime() > slot.debriefDue ? 'Overdue since' : 'Due'} ${dateTimeLabel(slot.debriefDue)}`}</p>` :
+      `<p class="muted small">Debrief due within 24 hours of finishing.</p>
+      <details><summary>Record completed practice</summary>
+        <form class="checkpoint-form" data-date="${slot.date}"><div class="fields">
+          <label class="field">Bluebook test number<input name="form" maxlength="70" required placeholder="Example: 7"></label>
+          <label class="field">When you finished<input type="datetime-local" name="finished" required max="${localTime}" value="${localTime}"></label></div>
+          <button class="btn" type="submit">Save and open debrief</button>
+        </form></details>`}</li>`;
+  const previous = slots.filter(slot => !slot.record && slot.date < today);
+  return `${heading('SAT calendar', 'Plan full Bluebook practices three weeks apart. The last one is a week before the SAT.')}
+    <p><a href="#today">Back to Today</a></p>
+    <section class="card speed-panel">
+    <form id="calendar-target" class="actions"><label class="field">SAT test date
+      <select name="target">${options(dates, target)}</select></label><button class="btn" type="submit">Save test date</button></form></section>
+    <div class="grid speed-panel"><section class="card"><h2>Bluebook practice schedule</h2>
+      <p>Choose a fresh form in Bluebook. Record when you finish to start the 24-hour debrief clock.</p>
+      <div class="actions">${officialButton('bluebook', 'Open Bluebook practice')} <a href="#official">Check form history</a></div>
+      <ul class="line-list">${slots.filter(slot => slot.record || slot.date >= today).map(practiceSlot).join('')}</ul>
+      ${previous.length ? `<details><summary>Past practice dates</summary><ul class="line-list">${previous.map(practiceSlot).join('')}</ul></details>` : ''}
+    </section><section class="card"><h2>Registration and test-day checklist</h2>
+      ${Object.hasOwn(satDates, target) ? '' : `<p>Check College Board for the registration deadline for this date. ${officialLink('satDates', 'See official dates')}</p>`}
+      <ul class="line-list">${calendarTasks(target).map(task => `<li>
+        <label class="choice"><input type="checkbox" data-calendar-check="${task.id}" ${checks[target + '/' + task.id]?.checked ? 'checked' : ''}>
+        <strong>${esc(task.title)}</strong></label>
+        <p class="muted small">${task.opens ? dateLabel(task.opens) + ' through ' + dateLabel(task.due) : dateLabel(task.due)}
+        ${task.detail ? ' · ' + esc(task.detail) : ''} · ${officialLink(task.resource, 'College Board instructions')}</p>
+      </li>`).join('')}</ul></section></div>`;
+}
+
 function officialPracticeView() {
   const today = localDate();
   const inventory = formInventory(state, today);
+  const batch = nextHardBatch(state, today);
   const assignments = descending(state.officialAssignments ?? []);
   const open = assignments.filter(row => !row.completed);
   const choices = Object.fromEntries(Object.entries(skills).map(([id, row]) => [id, row.label]));
   return `${heading('Official practice', 'Keep track of Bluebook forms and use the official question bank for fresh practice.')}
     <div class="actions"><a href="#today">Back to Today</a> <a href="#debrief">Open Bluebook debrief</a></div>
+    <section class="card speed-panel" id="hard-batch"><h2>Next Hard batch</h2>
+      <p><strong>${batch.batchSize} questions · ${esc(skills[batch.skill].label)}</strong></p>
+      ${batch.evidence ? `<p>${batch.evidence.errors} of ${batch.evidence.total} recent independent answers were missed or uncertain.</p>` : ''}
+      <p>${bankFilters(batch.skill, 'Hard').map(esc).join(' → ')}. Turn on <strong>Exclude Active Questions</strong> to protect future Bluebook forms.</p>
+      <div class="actions">${batch.existing ? `<a href="#batch-${esc(batch.id)}" data-action="jump-official-batch" data-id="${esc(batch.id)}">Jump to quick log</a>` :
+        action('start-hard-batch', 'Start this Hard batch', 'primary')}
+        ${officialButton('questionBankSearch', 'Open Student Question Bank')}</div></section>
     <div class="grid speed-panel"><section class="card"><h2>Bluebook forms</h2>
       <p>Record the forms you see in Bluebook. Once a form has been opened, it stays in your exposure history.</p>
       <form id="official-form-status"><div class="fields">
@@ -843,9 +915,9 @@ function officialPracticeView() {
         <label class="field">Skill<select name="skill">${options(choices, assignedSkill)}</select></label>
         <label class="field">Difficulty<select name="level">${options({ Easy: 'Easy', Medium: 'Medium', Hard: 'Hard' }, 'Medium')}</select></label>
       </div><div class="actions"><button class="btn primary">Save assignment</button></div></form>
-      ${open.map(row => `<div class="speed-panel"><h3>${esc(skills[row.skill].label)} · ${esc(row.level)}</h3>
-        <p>Select SAT → ${esc(skills[row.skill].section)} → ${esc(skills[row.skill].domainName)} → ${esc(skills[row.skill].label)} → ${esc(row.level)}.
-        Exclude active practice questions to keep Bluebook benchmarks fresh.</p>${officialButton('questionBankSearch','Open official question search')}
+      ${open.map(row => `<div class="speed-panel" id="batch-${esc(row.id)}"><h3>${esc(skills[row.skill].label)} · ${esc(row.level)}</h3>
+        <p>Select ${bankFilters(row.skill, row.level).map(esc).join(' → ')}.
+        Turn on <strong>Exclude Active Questions</strong> to keep Bluebook benchmarks fresh.</p>${officialButton('questionBankSearch','Open official question search')}
         <form class="official-quick-log" data-id="${esc(row.id)}">
           <div class="fields"><label class="field wide">Item IDs or short labels<textarea name="ref" rows="3" maxlength="2400" required
             placeholder="Q101, correct&#10;Q102, guess"></textarea></label>
@@ -854,7 +926,9 @@ function officialPracticeView() {
           <p class="muted small">Log up to 30 IDs, one per line. Add a comma and correct, guess, miss, or skipped to override the default. Keep question text in the official bank.</p>
           <div class="actions"><button class="btn" type="submit">Log results</button>
           ${action('complete-official', 'Finish assignment', 'quiet', `data-id="${esc(row.id)}"`)}</div></form>
-          <p class="muted small">${state.attempts.filter(entry => entry.assignmentId === row.id).length} logged</p>
+          ${row.batchSize ? '<p class="muted small">Fresh results help choose the focus skills for your next daily session.</p>' : ''}
+          <p class="muted small">${row.batchSize ? batchProgress(state.attempts, row.id) + ' / ' + row.batchSize + ' new questions answered' :
+            state.attempts.filter(entry => entry.assignmentId === row.id).length + ' logged'}</p>
         </div>`).join('')}
       ${assignments.some(row => row.completed) ? `<details><summary>Completed assignments</summary><ul class="line-list">
         ${assignments.filter(row => row.completed).slice(0, 12).map(row =>
@@ -1258,6 +1332,8 @@ async function fillBluebookScores(type, button) {
 
 function debriefView() {
   const today = localDate();
+  const checkpoint = bluebookCalendar(state, satTarget(state)).find(row => row.date === debriefCheckpoint &&
+    row.record && !row.record.debriefedAt)?.record ?? calendarSummary(state, today, Date.now()).pendingReview?.record;
   return `${heading('Bluebook debrief', 'Use your score and the questions that slowed you down or tripped you up to pick your next practice.')}
     <div class="actions course-nav">${officialButton('myPractice', 'Open My Practice')} <a href="#today">Back to Today</a></div>
     <section class="card form-card">
@@ -1269,8 +1345,8 @@ function debriefView() {
         <label class="field">Score summary<textarea id="score-summary" maxlength="4000" rows="4"></textarea></label>
         <div class="actions">${action('fill-score-summary', 'Fill score fields')}</div></details>
       <form id="bluebook-debrief">
-        <div class="fields"><label class="field">Bluebook test number<input name="form" maxlength="70" placeholder="Example: 7" value="${esc(lastDebrief?.form)}"></label>
-          <label class="field">Practice date<input name="date" type="date" required max="${today}" value="${lastDebrief?.date ?? today}"></label></div>
+        <div class="fields"><label class="field">Bluebook test number<input name="form" maxlength="70" placeholder="Example: 7" value="${esc(checkpoint?.form ?? lastDebrief?.form)}"></label>
+          <label class="field">Practice date<input name="date" type="date" required max="${today}" value="${checkpoint?.actualDate ?? lastDebrief?.date ?? today}"></label></div>
         <fieldset class="plan-settings"><legend>Scores you know</legend>
           <p class="muted small">Enter a total or any section score you know. Leave these blank to log questions only.</p>
           <div class="fields">${scoreFields()}
@@ -1563,8 +1639,8 @@ function marchView() {
   const due = getReviews(state.attempts, state.retestDates).filter(review => review.due <= today);
   const comparable = bluebookTrend(state.scores).at(-1);
   const testDate = state.study?.testDate;
-  return `${heading('March SAT plan', 'Use a score or a practice set to choose your next session.')}
-    <div class="actions course-nav"><a class="btn primary" href="#coach">Open practice coach</a></div>
+  return `${heading('SAT study plan', 'Use a score or a practice set to choose your next session.')}
+    <div class="actions course-nav"><a class="btn primary" href="#coach">Open practice coach</a> <a href="#calendar">Open SAT calendar</a></div>
     <div class="grid">
       <section class="card course-highlight"><h2>Target and baseline</h2>
         <p>${dateLabel(testDate || marchTest)} · Goal ${state.goal}</p>
@@ -1629,7 +1705,7 @@ function coachView() {
   const mixed = selectCrossSection(coachItems, state.attempts, queue.focus, state.coachOpened, state.study?.minutes === 10 ? 6 : 8);
   const upcoming = getReviews(state.attempts, state.retestDates).filter(review => review.due > localDate());
   return `${heading('Practice coach', 'Review a mistake, make a change, and check that it holds on a fresh question.')}
-    <div class="actions course-nav"><a class="btn quiet" href="#plan">March SAT plan</a></div>
+    <div class="actions course-nav"><a class="btn quiet" href="#plan">SAT study plan</a></div>
     <section class="card course-highlight"><h2>${esc(next.title)}</h2>
       <p>${esc(next.detail)}</p><div class="actions">${next.button}</div>
     </section>
@@ -2091,7 +2167,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, weekly: weeklyReviewView, readiness: readinessView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, weekly: weeklyReviewView, readiness: readinessView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
@@ -2629,6 +2705,18 @@ root.addEventListener('change', async event => {
     return;
   }
   const field = event.target;
+  if (field.dataset.calendarCheck) {
+    const target = satTarget(state);
+    if (!calendarTasks(target).some(task => task.id === field.dataset.calendarCheck)) return;
+    const key = target + '/' + field.dataset.calendarCheck;
+    try {
+      write({ ...state, calendarChecks: { ...state.calendarChecks, [key]: { checked: field.checked, at: Date.now() } } });
+    } catch (error) {
+      field.checked = !field.checked;
+      flash(error.message);
+    }
+    return;
+  }
   if (field.name === 'coverage-purpose' && Object.hasOwn(coverageGroups, field.value)) {
     coveragePurpose = field.value;
     render();
@@ -2769,6 +2857,29 @@ root.addEventListener('click', event => {
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
   if (type === 'daily-start') return startDailySession();
+  if (type === 'open-checkpoint-debrief') {
+    debriefCheckpoint = id;
+    return navigate('debrief');
+  }
+  if (type === 'jump-official-batch') {
+    event.preventDefault();
+    return document.getElementById('batch-' + id)?.querySelector('textarea')?.focus();
+  }
+  if (type === 'start-hard-batch') {
+    const today = localDate();
+    const batch = nextHardBatch(state, today);
+    if (batch.existing) return;
+    const prior = state.officialAssignments ?? [];
+    const existing = prior.find(row => row.skill === batch.skill && row.level === 'Hard' && !row.completed);
+    const row = { id: existing?.id ?? uid(), date: existing?.date ?? today,
+      skill: batch.skill, level: 'Hard', batchSize: batch.batchSize };
+    try {
+      write({ ...state, officialAssignments: [...prior.filter(item => item.id !== row.id), row] });
+      render();
+      document.getElementById('batch-' + row.id)?.querySelector('textarea')?.focus();
+    } catch (error) { flash(error.message); }
+    return;
+  }
   if (type === 'assign-official') {
     assignedSkill = Object.hasOwn(skills, skill) ? skill : undefined;
     return navigate('official');
@@ -3129,6 +3240,28 @@ root.addEventListener('submit', event => {
     } catch (error) { flash(error.message); }
     return;
   }
+  if (form.id === 'calendar-target' || form.classList.contains('checkpoint-form')) {
+    event.preventDefault();
+    const fields = new FormData(form);
+    try {
+      if (form.id === 'calendar-target') {
+        const target = fields.get('target');
+        if (!Object.hasOwn(satDates, target) && target !== satTarget(state)) return;
+        write({ ...state, study: { ...(state.study ?? studyDefaults), testDate: target } });
+        render();
+        return flash('SAT calendar updated.');
+      }
+      const finished = new Date(fields.get('finished'));
+      const formName = String(fields.get('form') ?? '').trim();
+      const row = checkpointRecord(state, { scheduled: form.dataset.date,
+        form: formName, finishedAt: finished.getTime(), actualDate: localDate(finished) }, Date.now());
+      write({ ...state, bluebookCheckpoints: [...(state.bluebookCheckpoints ?? []), row],
+        officialForms: [...(state.officialForms ?? []), { form: row.form, status: 'completed', date: row.actualDate }] });
+      debriefCheckpoint = row.scheduled;
+      navigate('debrief');
+    } catch (error) { flash(error.message); }
+    return;
+  }
   if (form.id === 'official-form-status' || form.id === 'official-assignment' || form.classList.contains('official-quick-log')) {
     event.preventDefault();
     const fields = new FormData(form);
@@ -3373,8 +3506,11 @@ root.addEventListener('submit', event => {
       if (domainResults.domainSignals && Object.values(scores).every(value => value === null)) {
         throw new Error('Enter a score to save domain results.');
       }
-      write(buildDebrief(state, { date, form: formName, comparable: data.has('comparable'), scores,
-        domainResults, notes }, uid));
+      const updated = buildDebrief(state, { date, form: formName, comparable: data.has('comparable'), scores, domainResults, notes }, uid);
+      const checkpoint = state.bluebookCheckpoints?.find(row => !row.debriefedAt && row.actualDate === date &&
+        bluebookFormKey(row.form) === bluebookFormKey(formName));
+      write(finishCheckpoint(updated, checkpoint, formName, date, Date.now()));
+      debriefCheckpoint = undefined;
       lastDebrief = { date, form: formName };
       flash('Bluebook debrief saved.');
       navigate('today');
