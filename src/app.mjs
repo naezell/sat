@@ -1,3 +1,5 @@
+import { accuracyItems, accuracySet, accuracyForms, accuracySections, checkIssues } from './accuracy-practice.mjs';
+import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diagnosisPriority, transferSet, pendingTransfer } from './skill-lab.mjs';
 import { proofGuided, proofRetests, unseenProofRetests } from './reading-proof.mjs';
 import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
 import { methodRepairItems, methodSkills } from './math-method-repair.mjs';
@@ -44,12 +46,14 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems].map(item => [item.id, item]));
+  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   'reading-diagnostic': { title: 'Reading and Writing diagnostic', seconds: 15 * 60 },
   clinic: { title: 'Practice a misconception', seconds: 0 },
   transfer: { title: 'Independent skill check', timed: true },
+  'accuracy-trial': { title: 'Module 1 accuracy practice', timed: true },
+  'mixed-transfer': { title: 'Timed mixed follow-up', timed: true },
   'coach-mix': { title: 'Math and Reading mixed check', timed: true },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
   'hard-math': { title: 'Harder Math Module 2', seconds: 35 * 60 },
@@ -88,6 +92,19 @@ let calculatorTopic;
 let adaptiveFocus;
 let showAdaptive = false;
 let speedExercise;
+const diagnosisKey = 'sat-active-first-move-v1';
+let diagnosis;
+try {
+  const saved = JSON.parse(sessionStorage.getItem(diagnosisKey));
+  if (saved && diagnosisItems.some(item => item.id === saved.item) &&
+      ['move', 'answer', 'rescue', 'done'].includes(saved.phase)) diagnosis = saved;
+} catch { /* Start a new first-step check. */ }
+function setDiagnosis(next) {
+  if (next) sessionStorage.setItem(diagnosisKey, JSON.stringify(next));
+  else sessionStorage.removeItem(diagnosisKey);
+  diagnosis = next;
+}
+
 let pendingHighlight;
 let noticeTimer;
 let scoreEditing;
@@ -161,7 +178,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -243,6 +260,8 @@ function recommendation(style) {
   const next = nextCoachAction(state, localDate(), {
     active: run,
     canRetest: skill => reviewSet(skill).length > 0,
+    diagnosis: preferred => diagnosisPriority(state, localDate(), preferred),
+    transfer: () => pendingTransfer(state, localDate(), skill => transferSet(state, coachItems, skill).length),
     canCompare: skill => comparisonChoices(skill).length > 0,
     canPracticeProof: skill => freshTeachingItems(state, skill).some(item => item.id.startsWith('read-proof-guided-')),
     freshCount: (section, focus) => coachCheck(section, focus).length,
@@ -263,6 +282,16 @@ function recommendation(style) {
         `<a class="btn ${style}" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Find a fresh official question ${externalArrow}</a>`,
     };
   }
+  if (next.kind === 'mixed-transfer') return {
+    title: 'Try a mixed follow-up',
+    detail: 'You passed the delayed checks. See whether you can spot the right approach on a different-looking question in a timed mix.',
+    button: action('mixed-transfer', 'Start timed mixed follow-up', style, `data-skill="${next.skill}"`),
+  };
+  if (next.kind === 'first-step') return {
+    title: 'Find where your first step goes off track',
+    detail: 'Recent answers suggest ' + skills[next.skill].label.toLowerCase() + ' is worth checking. Record your first move, then try the question independently.',
+    button: action('start-first-step', 'Start first-step check', style, `data-skill="${next.skill}"`),
+  };
   if (next.kind === 'proof-repair') return {
     title: 'Practice ' + skills[next.skill].label.toLowerCase() + ' from Bluebook',
     detail: next.count + ' Bluebook questions exposed the same pattern. Practice identifying the evidence a choice needs and why tempting choices fall short.',
@@ -390,7 +419,7 @@ function todayView() {
       </section>
     </div>
     <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">March SAT plan</a>
-      <a href="#debrief">Bluebook debrief</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
+      <a href="#debrief">Bluebook debrief</a><a href="#lab">First-step checks</a><a href="#accuracy">Accuracy and pacing</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
     ${bluebookEvidence(reviews)}
     <details class="card today-details"><summary>Review queue and weekly schedule</summary>
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
@@ -662,6 +691,94 @@ function teachingActions(skill) {
     ${fresh ? action('transfer', 'Try a fresh variant', '', `data-skill="${skill}"`) : ''}`;
 }
 
+function accuracyView() {
+  return `${heading('Accuracy and pacing', 'Use short Module 1-style sets to test your checking and flag-and-return routines.')}
+    <p><a href="#today">Back to Today</a></p><div class="grid">
+    ${Object.entries(accuracySections).map(([section, label]) => {
+      const runs = state.runs.filter(row => row.accuracy?.section === section);
+      const routine = runs.find(row => row.accuracy.form === 'routine');
+      const records = routine ? state.attempts.filter(row => row.id.startsWith(routine.id + '-')) : [];
+      const routineText = section === 'math' ? 'Before submitting, check signs, units, restrictions, and the quantity asked for.' :
+        'Before submitting, check the clause boundary, the relationship between ideas, and whether the wording stays within the evidence.';
+      return `<section class="card"><h2>${label}</h2><h3>Module 1 accuracy routine</h3><p>${routineText}</p>
+        ${routine ? `<p>${routine.correct}/${routine.total} correct · ${records.filter(row => row.checkIssue && row.checkIssue !== 'none').length} preventable errors tagged</p>` :
+          accuracySet(state, 'routine', section).length ? action('accuracy-trial', 'Start accuracy set', 'primary', `data-skill="${section}:routine"`) :
+            '<p class="muted small">This form was opened. Use a fresh official set for an additional check.</p>'}
+        <h3 class="section-heading">Compare pacing strategies</h3>
+        <p>Try the two skill-matched forms on different days if possible. Both have the same clock. For the second approach, flag time sinks and select “Start review pass” after your first pass.</p>
+        <ul class="line-list">${['usual', 'flagged'].map(form => {
+          const saved = runs.find(row => row.accuracy.form === form);
+          if (saved) return `<li><strong>${accuracyForms[form]}</strong><p>${saved.correct}/${saved.total} correct ·
+            ${saved.accuracy.blank} blank · ${saved.accuracy.recovered} recovered · ${saved.accuracy.reversed} changed from right to wrong</p>
+            ${form === 'flagged' && !saved.accuracy.reviewed ? '<p class="muted small">No review pass recorded. Treat this attempt as a rehearsal.</p>' : ''}</li>`;
+          return `<li>${accuracySet(state, form, section).length ?
+            action('accuracy-trial', 'Start ' + accuracyForms[form].toLowerCase(), '', `data-skill="${section}:${form}"`) :
+            'Form already opened'}</li>`;
+        }).join('')}</ul>
+      </section>`;
+    }).join('')}</div>`;
+}
+
+function skillLabView() {
+  const item = diagnosis && quizById[diagnosis.item];
+  if (!item) {
+    const topics = [...new Set(diagnosisItems.map(entry => entry.skill))];
+    return `${heading('First-step checks', 'Find out whether the setup, the finish, or the evidence selection is getting in the way.')}
+      <p><a href="#today">Back to Today</a></p><div class="grid">
+      ${topics.map(skill => `<section class="card"><h2>${esc(skills[skill].label)}</h2>
+        ${labAvailable(diagnosisItems, state, skill).length ? action('start-first-step', 'Start first-step check', '', `data-skill="${skill}"`) :
+          '<p class="muted">The fresh checks for this skill have been opened.</p>'}</section>`).join('')}</div>`;
+  }
+  const { phase, move, alternate } = diagnosis;
+  const reading = skills[item.skill].section === 'Reading and Writing';
+  const answerInput = item.choices ? item.choices.map((choice, index) =>
+    `<label class="choice"><input type="radio" name="response" value="${index}"> ${esc(choice)}</label>`).join('') :
+    '<label class="field">Answer<input name="response" maxlength="30" inputmode="text"></label>';
+  const findings = {
+    independent: 'You solved this independently.',
+    'setup-helped': 'The setup helped you finish. Practice making that first move yourself.',
+    'needs-followup': 'The supplied setup was not enough on this question. Review the steps that follow it.',
+    unresolved: 'There is not enough evidence to tell which step caused the difficulty.',
+  };
+  const rescueButton = phase === 'rescue' && !diagnosis.setupShown ? action('first-step-rescue', 'Show only the setup', 'primary') : '';
+  return `${heading('First-step check', skills[item.skill].label)}
+    <section class="card speed-task">${passageView(item)}<p class="prompt">${esc(item.prompt)}</p>
+      ${move ? `<p><strong>Your first move</strong> · ${esc(move)}</p>` : ''}
+      ${phase === 'move' ? `<form id="diagnosis-move">
+        <label class="field">${reading ? 'Which words or facts should your answer have to account for?' :
+          'Write your first equation, diagram labels, or starting move.'}
+          <textarea name="move" required maxlength="250"></textarea></label>
+        <div class="actions"><button class="btn primary">Save first move</button></div></form>` :
+        phase === 'done' ? `<div class="feedback" role="status"><strong>${esc(findings[diagnosis.finding])}</strong>
+          <p>${esc(alternate ? item.alternate : item.explanation)}</p>
+          ${alternate ? '<p class="muted small">This explanation uses a different approach because the error has recurred.</p>' : ''}
+          </div><div class="actions">${action('close-first-step', 'More first-step checks')}<a class="btn primary" href="#today">Back to Today</a></div>` :
+        phase === 'rescue' && !diagnosis.setupShown ?
+          `<p>Your independent answer is saved. Try again with the setup, or finish and review.</p>
+          <div class="actions">${rescueButton}${action('finish-first-step', 'Finish without setup')}</div>` :
+          `${diagnosis.setupShown ? `<p class="speed-guidance">${esc(item.setup)}</p>` : ''}
+          <form id="diagnosis-answer"><fieldset><legend>${diagnosis.setupShown ? 'Try using the setup' : 'Answer independently'}</legend>
+          ${answerInput}</fieldset><div class="actions"><button class="btn primary">${diagnosis.setupShown ? 'Check and save' : 'Save independent answer'}</button></div></form>`}
+      ${phase === 'done' ? '' : `<div class="actions">${action('close-first-step', 'Leave check', 'quiet')}</div>`}
+    </section>`;
+}
+
+function finishDiagnosis(assisted = '') {
+  const item = quizById[diagnosis.item];
+  const finding = diagnosisResult(item, diagnosis.first, assisted, diagnosis.setupShown);
+  const entry = { id: diagnosis.id, date: localDate(), ref: item.id, skill: item.skill, level: item.level, fresh: true,
+    outcome: finding === 'independent' ? 'correct' : finding === 'setup-helped' ? 'help' :
+      diagnosis.first || assisted ? 'miss' : 'skipped',
+    work: diagnosis.move, response: diagnosis.first, diagnosis: finding, setupShown: diagnosis.setupShown,
+    alternate: diagnosis.alternate, ...(diagnosis.setupShown ? { guided: true } : {}),
+    ...(finding === 'setup-helped' ? { cause: 'setup' } : {}) };
+  try {
+    if (!state.attempts.some(row => row.id === entry.id)) write({ ...state, attempts: [...state.attempts, entry] });
+    setDiagnosis({ ...diagnosis, phase: 'done', finding });
+    render();
+  } catch (error) { flash(error.message); }
+}
+
 function clinicView() {
   const focus = readingFocus(state.attempts, localDate());
   const choices = Object.fromEntries(Object.keys(readingMoves).map(skill => [skill, skills[skill].label]));
@@ -913,7 +1030,7 @@ function syncPanel() {
 }
 
 const qualityBanks = [...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems, ...methodRepairItems,
-  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems];
+  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems];
 
 const qualityOverlap = () => reservedOverlap({
   'Mock A': Object.values(mockBank('a')).flat(),
@@ -1316,7 +1433,7 @@ function quizView() {
   const tools = run.tools ?? {};
   const notes = tools.questions?.[item.id] ?? {};
   const timer = review ? null : timerStatus(run, Date.now());
-  const title = run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title :
+  const title = run.accuracy ? accuracyForms[run.accuracy.form] : run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title :
     run.readingForm ? spec.title + ' · Form ' + run.readingForm.toUpperCase() : spec.title;
   const scaffold = run.kind === 'clinic' ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
   const subtitle = run.kind === 'clinic' ? 'Write your reasoning, check it against the solution, then try a fresh variant.' : run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
@@ -1517,6 +1634,16 @@ function adaptiveReport(summary, items) {
     ${mode === 'concept' ? '<p class="muted small">A fresh mixed retest is scheduled in your review queue.</p>' : ''}</section>`;
 }
 
+function accuracyReviewPanel(items) {
+  return `<section class="card speed-panel"><h2>Accuracy review</h2>
+    <p>Tag a preventable error only if you can identify what would have caught it. The tags are saved with your practice records.</p>
+    ${items.length ? `<ul class="line-list">${items.map(row => `<li>
+      <label class="field">${esc(skills[row.skill].label)} · ${esc(outcomes[row.outcome])}
+        <select name="check-issue" data-entry="${esc(row.id)}"><option value="">Choose a reason</option>
+          ${options(checkIssues, row.checkIssue)}</select></label></li>`).join('')}</ul>` : ''}
+      <a href="#accuracy">See accuracy and pacing results</a></section>`;
+}
+
 function resultsView() {
   const metrics = result.summary;
   const answerRows = result.items.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
@@ -1544,11 +1671,17 @@ function resultsView() {
       action('transfer', 'Try a fresh variant', 'primary', `data-skill="${result.items[0].skill}"`) : ''}
     ${nextRepair ? action('repair-question', 'Review a question now', 'primary', `data-id="${esc(nextRepair.id)}"`) : ''}
     ${action('close-results', 'Back to practice')}<a class="btn" href="#coach">Practice coach</a><a class="btn" href="#log">Mistake log</a></div></section>
+    ${metrics.accuracy ? accuracyReviewPanel(result.items.filter(row => row.outcome !== 'correct')) : ''}
     ${mockReport(metrics, result.items)}
     ${metrics.readingForm || diagnosticReading ? sectionSkillReport('Reading and Writing', result.items, metrics.repeated) : ''}
     ${metrics.kind === 'hard-math' ? sectionSkillReport('Math', result.items, metrics.repeated) : ''}
     ${adaptiveReport(metrics, result.items)}
     ${calculatorReport(metrics, result.items)}
+    ${result.kind === 'mixed-transfer' ? `<section class="card speed-panel"><h2>Transfer result</h2>
+      <p>${result.items.find(row => row.transferCheck)?.outcome === 'correct' ?
+        'You recognized and solved the focus skill in a fresh, timed mix.' :
+        'The focus question still needs work. A fresh check has been added to the review queue.'}</p>
+      <a href="#today">See Today</a></section>` : ''}
     ${pacingReplay(metrics, result.items)}
     ${practiceInsights(result.items, Boolean(metrics.mock))}
     <h2 class="section-heading">Review answers</h2>
@@ -1595,7 +1728,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
@@ -1627,6 +1760,12 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   const readingScreen = kind === 'reading-diagnostic';
   const guidedClinic = kind === 'clinic';
   const transfer = kind === 'transfer';
+  const mixedFollowup = kind === 'mixed-transfer';
+  const [accuracySection, accuracyForm] = kind === 'accuracy-trial' ? String(skill).split(':') : [];
+  const accuracy = Object.hasOwn(accuracyForms, accuracyForm) && Object.hasOwn(accuracySections, accuracySection) ?
+    { form: accuracyForm, section: accuracySection } : null;
+  const accuracyOrder = accuracy && accuracyForm !== 'routine' ?
+    { ...state.accuracyOrder, [accuracySection]: state.accuracyOrder?.[accuracySection] ?? Math.floor(Math.random() * 2) } : state.accuracyOrder;
   const coachCheckRun = kind === 'coach-check' || kind === 'coach-mix';
   const repeated = mockForm ? Boolean(state.mockOpened?.includes(mockForm) ||
     state.runs.some(row => row.mock && (row.mockForm ?? 'a') === mockForm)) : readingScreen ? (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) :
@@ -1646,6 +1785,9 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   else if (readingScreen) items = readingDiagnostic;
   else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer)
     .filter(item => !proof || item.id.startsWith('read-proof-guided-')).slice(0, 3);
+  else if (accuracy) items = accuracySet({ ...state, accuracyOrder }, accuracyForm, accuracySection);
+  else if (mixedFollowup) items = pendingTransfer(state, localDate(), candidate =>
+    candidate === skill && transferSet(state, coachItems, skill).length) ? transferSet(state, coachItems, skill) : [];
   else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
     coachQueue(state, localDate()).focus, state.coachOpened, state.study?.minutes === 10 ? 6 : 8);
   else if (kind === 'coach-check') items = coachCheck(skill, coachQueue(state, localDate()).focus);
@@ -1671,7 +1813,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     write({ ...state, walkthrough: { ...state.walkthrough,
       openedRetests: [...state.walkthrough.openedRetests, items[0].id] } });
   }
-  const seconds = coachCheckRun || transfer ? items.reduce((seconds, item) =>
+  const seconds = coachCheckRun || transfer || mixedFollowup || accuracy ? items.reduce((seconds, item) =>
     seconds + (skills[item.skill].section === 'Math' ? 95 : 72), 0) :
     kind === 'retest' ? items.length * (skills[skill].section === 'Math' ? 95 : 72) :
     kind === 'calc-mix' || comparisons ? items.length * 100 : plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
@@ -1685,6 +1827,17 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   if (exposed.length) {
     try { write({ ...state, pilotOpened: [...(state.pilotOpened ?? []), ...exposed] }); }
     catch (error) { return flash(error.message); }
+  }
+  if (accuracy) {
+    try {
+      write({ ...state, accuracyOrder, labOpened: [...(state.labOpened ?? []), ...items.map(item => item.id)] });
+    } catch (error) { return flash(error.message); }
+  }
+  if (mixedFollowup) {
+    try {
+      write({ ...state, labOpened: [...(state.labOpened ?? []), ...items.filter(item => item.skill === skill).map(item => item.id)],
+        coachOpened: [...(state.coachOpened ?? []), ...items.filter(item => item.skill !== skill).map(item => item.id)] });
+    } catch (error) { return flash(error.message); }
   }
   if (coachCheckRun) {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
@@ -1704,7 +1857,9 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
     startSeconds: seconds,
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
-    ...(coach ? { coach: true } : {}),
+    ...(coach || accuracy?.form === 'flagged' ? { coach: true } : {}),
+    ...(accuracy ? { accuracy: { form: accuracy.form, section: accuracy.section } } : {}),
+    ...(kind === 'retest' || mixedFollowup ? { targetSkill: skill } : {}),
     ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen ? { repeated } : {}),
     ...(guidedClinic ? { work: {}, ...(proof ? { proof } : {}), ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {}, mockForm, repeated } : {}),
@@ -1830,6 +1985,9 @@ function finish() {
   const pool = mocks.length ? mocks.flatMap(module =>
     module.items.map(item => ({ id: item.id, trial: isTrial(module.key, item.id, completed.mockForm), key: module.key }))) :
     completed.items.map(id => ({ id, trial: false, key: 'session' }));
+  const review = completed.kind === 'retest' ? getReviews(state.attempts.filter(row => row.date <= completed.date), state.retestDates)
+    .find(row => row.skill === completed.targetSkill && row.due <= completed.date) : undefined;
+  const seen = new Set(state.attempts.map(row => row.ref.trim().toLowerCase()));
   const items = pool.map(({ id, trial, key }) => {
     const item = quizById[id];
     const first = completed.firstAttempts[id];
@@ -1848,11 +2006,14 @@ function finish() {
       ...(completed.strategies?.[id] ? { strategy: completed.strategies[id] } : {}),
       ...(timed && completed.elapsed?.[id] !== undefined ? { seconds: Math.floor(completed.elapsed[id] / 1000) } : {}),
       ...(pace ? { pace } : {}),
+      ...(review && item.skill === review.skill && outcome === 'correct' && !seen.has(id) ? { reviewPass: review.stage } : {}),
+      ...(completed.kind === 'mixed-transfer' && item.skill === completed.targetSkill ? { transferCheck: true } : {}),
       response: answer,
       ...(mocks.length ? { trial } : {}),
     };
   });
   const scored = items.filter(item => !item.trial);
+  const accuracyMetrics = completed.accuracy ? summarizeReplay(items) : undefined;
   const summary = {
     id: completed.id, date: completed.date, title: specs[completed.kind].title +
       (completed.readingForm || completed.mockForm ? ' · Form ' + (completed.readingForm ?? completed.mockForm).toUpperCase() : ''), kind: completed.kind, total: scored.length,
@@ -1867,6 +2028,10 @@ function finish() {
       return completed.flagged[entry.question] && grade(item, entry.answer) &&
         !grade(item, completed.flagsAt[entry.question] ?? completed.firstPass[entry.question]);
     }).length,
+    ...(accuracyMetrics ? { accuracy: {
+      ...completed.accuracy, blank: accuracyMetrics.blank, recovered: accuracyMetrics.recovered,
+      reversed: accuracyMetrics.reversed, reviewed: Boolean(completed.passes?.session),
+    } } : {}),
     ...(mocks.length ? { mock: { ...completed.routes }, mockForm: completed.mockForm ?? 'a', repeated: Boolean(completed.repeated) } : {}),
     ...(completed.adaptive ? { adaptive: completed.adaptive } : {}),
     ...(completed.walkStage ? { walkStage: completed.walkStage } : {}),
@@ -2086,6 +2251,17 @@ root.addEventListener('change', async event => {
   if (field.name === 'cause' && field.form?.id === 'repair-plan') {
     root.querySelector('#repair-suggestion').textContent = repairCues[field.value] ?? '';
   }
+  if (field.name === 'check-issue' && result) {
+    const entry = result.items.find(row => row.id === field.dataset.entry);
+    if (!entry) return;
+    const reason = Object.hasOwn(checkIssues, field.value) ? field.value : undefined;
+    try {
+      write({ ...state, attempts: state.attempts.map(row => row.id === entry.id ? { ...row, checkIssue: reason } : row) });
+      entry.checkIssue = reason;
+      flash('Accuracy note saved.');
+    } catch (error) { flash(error.message); }
+    return;
+  }
   if (field.name === 'pace-note' && result) {
     const entry = result.items.find(item => item.id === field.dataset.entry);
     if (!entry) return;
@@ -2192,6 +2368,29 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
+  if (type === 'start-first-step') {
+    if (run) return flash('Finish or resume the current practice first.');
+    if (diagnosis?.phase !== 'done' && diagnosis && quizById[diagnosis.item].skill === skill) return navigate('lab');
+    const [item] = labAvailable(diagnosisItems, state, skill);
+    if (!item) return flash('The fresh checks for this skill have been opened.');
+    const prior = state.attempts.some(row => row.skill === skill && row.diagnosis);
+    try {
+      write({ ...state, labOpened: [...(state.labOpened ?? []), item.id] });
+      setDiagnosis({ item: item.id, id: uid(), phase: 'move', alternate: prior });
+      navigate('lab');
+    } catch (error) { flash(error.message); }
+    return;
+  }
+  if (type === 'close-first-step') {
+    try { setDiagnosis(undefined); render(); } catch (error) { flash(error.message); }
+    return;
+  }
+  if (type === 'first-step-rescue' && diagnosis?.phase === 'rescue' && !diagnosis.setupShown) {
+    try { setDiagnosis({ ...diagnosis, setupShown: true }); render(); } catch (error) { flash(error.message); }
+    return;
+  }
+  if (type === 'finish-first-step' && diagnosis?.phase === 'rescue') return finishDiagnosis();
+
   if (type.startsWith('cloud-')) return syncAction(type);
   if (type === 'fill-score-summary') {
     const values = parseScoreSummary(root.querySelector('#score-summary').value);
@@ -2492,6 +2691,25 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'diagnosis-move' && diagnosis?.phase === 'move') {
+    event.preventDefault();
+    const move = String(new FormData(form).get('move') ?? '').trim();
+    if (!move) return flash('Write your first move before seeing the answer choices.');
+    try { setDiagnosis({ ...diagnosis, move, phase: 'answer' }); render(); } catch (error) { flash(error.message); }
+    return;
+  }
+  if (form.id === 'diagnosis-answer' && ['answer', 'rescue'].includes(diagnosis?.phase)) {
+    event.preventDefault();
+    const response = String(new FormData(form).get('response') ?? '').trim();
+    if (diagnosis.setupShown) return finishDiagnosis(response);
+    try {
+      const independent = grade(quizById[diagnosis.item], response);
+      setDiagnosis({ ...diagnosis, first: response, phase: 'rescue' });
+      if (independent) return finishDiagnosis();
+      render();
+    } catch (error) { flash(error.message); }
+    return;
+  }
   if (form.id === 'quality-independent') {
     event.preventDefault();
     const item = quizById[qualityItem];

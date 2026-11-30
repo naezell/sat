@@ -132,6 +132,12 @@ export function validateState(data) {
       level: levels.includes(record.level) ? record.level : 'Unknown',
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
       ...(record.guided === true ? { guided: true } : {}),
+      ...(['independent', 'setup-helped', 'needs-followup', 'unresolved'].includes(record.diagnosis) ?
+        { diagnosis: record.diagnosis, setupShown: record.setupShown === true, alternate: record.alternate === true } : {}),
+      ...(inRange(record.reviewPass, 1, 2) ? { reviewPass: record.reviewPass } : {}),
+      ...(['target', 'sign', 'entry', 'boundary', 'scope', 'relationship', 'none'].includes(record.checkIssue) ?
+        { checkIssue: record.checkIssue } : {}),
+      ...(record.transferCheck === true ? { transferCheck: true } : {}),
       ...(record.trial === true ? { trial: true } : {}),
       ...(inRange(record.hintsUsed, 1, 2) ? { hintsUsed: record.hintsUsed } : {}),
       ...(validDate(record.repairedOn) && record.repairedOn >= record.date ? { repairedOn: record.repairedOn } : {}),
@@ -179,10 +185,16 @@ export function validateState(data) {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'mixed-transfer', 'accuracy-trial'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
       ...(['hard-math', 'reading-diagnostic'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
+      ...(record.accuracy && ['routine', 'usual', 'flagged'].includes(record.accuracy.form) &&
+        ['math', 'reading'].includes(record.accuracy.section) && ['blank', 'recovered', 'reversed'].every(k =>
+          inRange(record.accuracy[k], 0, record.total)) ? { accuracy: {
+        form: record.accuracy.form, section: record.accuracy.section, blank: record.accuracy.blank,
+        recovered: record.accuracy.recovered, reversed: record.accuracy.reversed, reviewed: record.accuracy.reviewed === true,
+      } } : {}),
       ...(record.reviewLeft && typeof record.reviewLeft === 'object' ? {
         reviewLeft: Object.fromEntries(Object.entries(record.reviewLeft).filter(([key, seconds]) =>
           ['session', 'reading1', 'reading2Lower', 'reading2Upper', 'math1', 'math2Lower', 'math2Upper'].includes(key) &&
@@ -252,6 +264,10 @@ export function validateState(data) {
       overrides.some(row => !row || !enumHas(skills, row.skill) || ![1, 2].includes(row.stage) ||
         !validDate(row.original) || !validDate(row.date)))) throw new Error('The backup contains invalid retest dates.');
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(Array.isArray(data.labOpened) ? { labOpened: [...new Set(data.labOpened.filter(id =>
+      typeof id === 'string' && /^(?:lab-(?:diagnose|transfer)-[a-z]+|accuracy-(?:routine|usual|flagged)-(?:math|reading))-[0-9]+$/.test(id)))].slice(0, 500) } : {}),
+    ...(data.accuracyOrder && typeof data.accuracyOrder === 'object' ? { accuracyOrder: Object.fromEntries(
+      Object.entries(data.accuracyOrder).filter(([key, val]) => ['math', 'reading'].includes(key) && [0, 1].includes(val))) } : {}),
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
       typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer|proof-guided|proof-retest)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
     ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
@@ -292,7 +308,7 @@ export function getReviews(attempts, dates = []) {
     attempt.repairedOn ? [attempt, { skill: attempt.skill, date: attempt.repairedOn, repairEvent: true }] : [attempt]);
   timeline.sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(a.repairEvent)) - Number(Boolean(b.repairEvent)));
   for (const attempt of timeline) {
-    if (attempt.outcome === 'skipped') continue;
+    if (attempt.outcome === 'skipped' && !attempt.transferCheck) continue;
     const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
     if (attempt.repairEvent) {
       previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
@@ -306,7 +322,7 @@ export function getReviews(attempts, dates = []) {
     if (!independent) {
       previous.evidence = previous.evidence.filter(day => day >= addDays(attempt.date, -21));
       previous.evidence.push(attempt.date);
-      if (previous.evidence.length >= 2 || previous.review) {
+      if (previous.evidence.length >= 2 || previous.review || attempt.transferCheck) {
         previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
       }
     } else if (!attempt.guided && previous.review && attempt.date >= previous.review.due) {

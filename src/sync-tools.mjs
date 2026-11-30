@@ -7,9 +7,10 @@ export function mergeBackups(device, cloud, preferred = 'device') {
     const records = [...(older[field] ?? []), ...(newer[field] ?? [])];
     if (records.length || field !== 'questionFeedback') merged[field] = [...new Map(records.map(row => [row.id, row])).values()];
   }
-  for (const field of ['coachOpened', 'pilotOpened', 'calculatorSeen', 'readingModuleOpened', 'mockOpened']) {
+  for (const field of ['coachOpened', 'labOpened', 'pilotOpened', 'calculatorSeen', 'readingModuleOpened', 'mockOpened']) {
     if (older[field] || newer[field]) merged[field] = [...new Set([...(older[field] ?? []), ...(newer[field] ?? [])])];
   }
+  if (older.accuracyOrder || newer.accuracyOrder) merged.accuracyOrder = { ...older.accuracyOrder, ...newer.accuracyOrder };
   if (older.retestDates || newer.retestDates) {
     const records = [...(older.retestDates ?? []), ...(newer.retestDates ?? [])];
     merged.retestDates = [...new Map(records.map(row => [[row.skill, row.stage, row.original].join('/'), row])).values()];

@@ -58,12 +58,20 @@ export function selectCoachCheck(bank, section, attempts, focus, opened = []) {
   return [...selected.filter((_, index) => index % 2 === 1), ...selected.filter((_, index) => index % 2 === 0)];
 }
 
-export function nextCoachAction(state, today, { active, canRetest, freshCount, canCompare = () => false, canPracticeProof = () => false }) {
+export function nextCoachAction(state, today, { active, canRetest, freshCount, canCompare = () => false, canPracticeProof = () => false, diagnosis, transfer }) {
   if (active) return { kind: 'resume' };
   const queue = coachQueue(state, today);
   if (queue.due.length) {
     const review = queue.due.find(item => canRetest(item.skill));
     return { kind: 'retest', skill: (review ?? queue.due[0]).skill, inApp: Boolean(review) };
+  }
+  if (typeof transfer === 'function') {
+    const skill = transfer();
+    if (skill) return { kind: 'mixed-transfer', skill };
+  }
+  if (typeof diagnosis === 'function') {
+    const skill = diagnosis(queue.focus[0]);
+    if (skill) return { kind: 'first-step', skill };
   }
   const patterns = pointLossPatterns(state.attempts, today);
   const method = nextMethodRepair(patterns, canCompare);

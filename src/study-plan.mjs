@@ -40,6 +40,19 @@ export function sessionInsights(attempts) {
   return { domains: [...domains.values()], focus: skillEvidence(attempts.filter(entry => !entry.trial)), slow };
 }
 
+export function sectionPriority(attempts, fallback) {
+  const rows = attemptFreshness(attempts).filter(row => row.fresh && row.timed && !row.guided && !row.trial);
+  const section = name => {
+    const sample = rows.filter(row => skills[row.skill].section === name);
+    return { count: sample.length, misses: sample.filter(row => !strong(row)).length };
+  };
+  const math = section('Math');
+  const reading = section('Reading and Writing');
+  if (math.count < 6 || reading.count < 6) return fallback;
+  const difference = reading.misses / reading.count - math.misses / math.count;
+  return difference >= 0.2 ? 'Reading and Writing' : difference <= -0.2 ? 'Math' : fallback;
+}
+
 export function weekPlan(state, today, lessonSkills) {
   const options = state.study ?? defaults;
   const start = options.deferredUntil && options.deferredUntil > today ? options.deferredUntil : today;
@@ -47,13 +60,14 @@ export function weekPlan(state, today, lessonSkills) {
     .map(daysAway => addDays(start, daysAway)).filter(day => day <= addDays(today, 6))
     .filter(date => !options.testDate || options.testDate < today || date < options.testDate);
   const recent = state.attempts.filter(item => item.date >= addDays(today, -21) && item.date <= today);
+  const priority = sectionPriority(recent, reportFocus(state.scores, today).section);
   const reviews = getReviews(state.attempts.filter(item => item.date <= today), state.retestDates);
   const reviewSkills = new Set(reviews.map(item => item.skill));
   const report = reportFocus(state.scores, today);
   const domainOrder = new Map(report.priorities.map(([domain], index) => [domain, index]));
   const focus = skillEvidence(recent).filter(item => !reviewSkills.has(item.skill)).sort((a, b) =>
     b.events - a.events || (domainOrder.get(skills[a.skill].domain) ?? 9) - (domainOrder.get(skills[b.skill].domain) ?? 9) ||
-    Number(skills[b.skill].section === report.section) - Number(skills[a.skill].section === report.section));
+    Number(skills[b.skill].section === priority) - Number(skills[a.skill].section === priority));
   const entries = [];
   const usedSkills = new Set();
   const baseline = state.runs.some(item => item.title === 'Math diagnostic') ||
@@ -62,24 +76,22 @@ export function weekPlan(state, today, lessonSkills) {
     item.outcome !== 'skipped' && skills[item.skill].section === 'Math' &&
     ((item.timed && item.seconds >= 120) || isDebriefPacing(item))).length;
   let mathDone = baseline;
-  let readingDone = false;
+  let readingCount = 0;
+  const readingTarget = priority === 'Reading and Writing' ? Math.min(2, Math.max(1, days.length - 1)) : 1;
   for (const [index, date] of days.entries()) {
     const due = reviews.find(item => item.due <= date && !usedSkills.has(item.skill));
-    if (index === days.length - 1 && !readingDone && entries.length > 0 &&
-        (!due || skills[due.skill].section === 'Math')) {
-      entries.push({ date, kind: 'reading', minutes: 15 });
-      continue;
-    }
     if (due) {
       usedSkills.add(due.skill);
-      if (skills[due.skill].section === 'Reading and Writing') readingDone = true;
+      if (skills[due.skill].section === 'Reading and Writing') readingCount++;
       entries.push({ date, kind: 'review', skill: due.skill, minutes: 10 });
       continue;
     }
-    if (report.section === 'Reading and Writing' && !readingDone && !recent.some(item =>
-      skills[item.skill].section === 'Reading and Writing' && item.timed && !item.guided)) {
-      entries.push({ date, kind: 'reading-module', minutes: 40 });
-      readingDone = true;
+    if (readingCount < readingTarget && (days.length - index <= readingTarget - readingCount ||
+      (priority === 'Reading and Writing' && index === 0))) {
+      const needsBaseline = !recent.some(item => skills[item.skill].section === 'Reading and Writing' && item.timed && !item.guided);
+      entries.push(needsBaseline && readingCount === 0 && priority === 'Reading and Writing' ?
+        { date, kind: 'reading-module', minutes: 40 } : { date, kind: 'reading', minutes: 15 });
+      readingCount++;
       continue;
     }
     if (!mathDone) {
@@ -90,20 +102,21 @@ export function weekPlan(state, today, lessonSkills) {
     const weak = focus.find(item => !usedSkills.has(item.skill));
     if (weak) {
       usedSkills.add(weak.skill);
-      if (skills[weak.skill].section === 'Reading and Writing') readingDone = true;
+      if (skills[weak.skill].section === 'Reading and Writing') readingCount++;
       entries.push({ date, kind: lessonSkills.has(weak.skill) ? 'lesson' : 'official', skill: weak.skill, minutes: 20 });
     } else if (!entries.some(entry => entry.kind === 'module' || entry.kind === 'pacing')) {
       entries.push(mathTimeSinks >= 2 ? { date, kind: 'pacing', minutes: 25 } : { date, kind: 'module', minutes: 45 });
-    } else if (!readingDone) {
+    } else if (readingCount < readingTarget) {
       entries.push({ date, kind: 'reading', minutes: 15 });
-      readingDone = true;
+      readingCount++;
     } else {
       entries.push({ date, kind: 'official', minutes: 20 });
     }
   }
   return options.minutes ? entries.map(entry => {
     if (entry.kind === 'review') return entry;
-    const reading = entry.kind.startsWith('reading') || (entry.skill && skills[entry.skill].section === 'Reading and Writing');
+    const reading = entry.kind.startsWith('reading') || (entry.skill && skills[entry.skill].section === 'Reading and Writing') ||
+      (entry.kind === 'official' && !entry.skill && priority === 'Reading and Writing');
     if (options.minutes === 10 || (entry.minutes > options.minutes && entry.kind === 'lesson')) {
       return { ...entry, kind: 'short-check', section: reading ? 'reading' : 'math', minutes: 10 };
     }
