@@ -1,6 +1,6 @@
 import {
   resources, domains, skills, causes, confidence, outcomes, levels, scoreSources,
-  emptyState, uid, localDate, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
+  feedbackCategories, emptyState, uid, localDate, validateState, attemptFreshness, getReviews, bluebookTrend, grade, selectItems,
 } from './model.mjs';
 import { questions } from './questions.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
@@ -23,8 +23,9 @@ import {
 import { createCalculatorDock } from './calculator-dock.mjs';
 import { marchTest, domainSignals, marchFocus, hadPacingIssue } from './march-plan.mjs';
 import { readingModules } from './reading-modules.mjs';
-import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachCheck } from './coach.mjs';
+import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachCheck, nextCoachAction } from './coach.mjs';
 import { coachItems } from './coach-items.mjs';
+import { usesLessonHints, lessonHints, revealLessonHint } from './guided-hints.mjs';
 
 const dataKey = 'sat-practice-coach-v1';
 const runKey = 'sat-practice-coach-active-v1';
@@ -52,6 +53,8 @@ const specs = {
 };
 const root = document.querySelector('#app');
 const notice = document.querySelector('#notice');
+const feedbackDialog = document.querySelector('#question-feedback');
+const feedbackForm = document.querySelector('#question-feedback-form');
 const calculatorDock = createCalculatorDock(document.querySelector('#calculator-dock'), document.querySelector('#workspace'), () => {
   if (!run?.tools) return;
   run.tools.calculator = false;
@@ -134,6 +137,8 @@ const action = (name, label, style = '', data = '') => `<button type="button" cl
 const externalArrow = '<span aria-hidden="true" class="external-arrow"></span>';
 const officialLink = (name, label) => `<a href="${resources[name]}" target="_blank" rel="noopener noreferrer">${label} ${externalArrow}</a>`;
 const officialButton = (name, label) => `<a class="btn" href="${resources[name]}" target="_blank" rel="noopener noreferrer">${label} ${externalArrow}</a>`;
+const reportButton = (id, context) => action('question-feedback', 'Report a question issue', 'quiet',
+  `data-id="${esc(id)}" data-context="${esc(context)}"`);
 const options = (values, value) => Object.entries(values).map(([id, label]) =>
   `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p class="lead">${subtitle}</p></div>`;
@@ -175,44 +180,47 @@ function queueList(reviews) {
   }).join('')}</ul>`;
 }
 
-function recommendation(reviews) {
-  const due = reviews.find(review => review.due <= localDate());
-  if (run) return {
+function recommendation(style) {
+  const next = nextCoachAction(state, localDate(), {
+    active: run,
+    canRetest: skill => reviewSet(skill).length > 0,
+    freshCount: (section, focus) => coachCheck(section, focus).length,
+  });
+  if (next.kind === 'resume') return {
     title: run.kind === 'mock' ? 'Resume your full-length mock' : 'Resume your practice',
     detail: 'Your practice is open in this tab.',
-    button: '<a class="btn accent" href="#practice">Resume practice</a>',
+    button: `<a class="btn ${style}" href="#practice">Resume practice</a>`,
   };
-  if (due) {
-    const lastCue = descending(state.attempts).find(item => item.skill === due.skill && item.cue)?.cue;
-    const canDrill = reviewSet(due.skill).length > 0;
+  if (next.kind === 'retest') {
+    const cue = descending(state.attempts).find(item => item.skill === next.skill && item.cue)?.cue;
     return {
-      title: skills[due.skill].label,
-      detail: lastCue ? 'Use your prevention cue on a fresh question. ' + lastCue :
-        'Try an unfamiliar question on this skill without hints.',
-      button: canDrill ? action('retest', 'Start timed retest', 'accent', `data-skill="${due.skill}"`) :
-        `<a class="btn accent" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Open official question bank ${externalArrow}</a>`,
+      title: 'Retest ' + skills[next.skill].label.toLowerCase(),
+      detail: next.inApp ? (cue ? 'Try a fresh question using your prevention cue. ' + cue :
+        'Try unfamiliar questions on this skill under a timer.') :
+        'Filter for this skill in the official question bank. Log the fresh attempt in Mistake Log afterward.',
+      button: next.inApp ? action('retest', 'Start timed retest', style, `data-skill="${next.skill}"`) :
+        `<a class="btn ${style}" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Find a fresh official question ${externalArrow}</a>`,
     };
   }
-  const note = descending(state.attempts).find(item => (item.outcome === 'miss' || item.outcome === 'guess') && !item.cue);
-  if (note) return {
-    title: 'Review a recent mistake',
-    detail: skills[note.skill].label + '. Identify the first wrong step and write one thing to check next time.',
-    button: action('edit', 'Add review note', 'accent', `data-id="${esc(note.id)}"`),
+  if (next.kind === 'repair') return {
+    title: 'Review a recent question',
+    detail: skills[next.entry.skill].label + '. Try it again, then write one thing to do differently next time.',
+    button: action('repair-question', 'Review this question', style, `data-id="${esc(next.entry.id)}"`),
   };
-  if (state.runs.some(item => item.title === specs.module.title)) return {
-    title: 'Practice with official questions',
-    detail: 'Pick a skill from your mistake log and try unfamiliar questions from the official bank.',
-    button: `<a class="btn accent" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Open official question bank ${externalArrow}</a>`,
-  };
-  if (state.runs.some(item => item.title === specs.diagnostic.title)) return {
-    title: 'Rehearse a Math module',
-    detail: 'Try 22 original questions in 35 minutes. Flag difficult questions and return to them before time runs out.',
-    button: action('module', 'Start module', 'accent'),
-  };
+  if (next.kind === 'fresh') {
+    const firstUse = !(state.attempts.length || state.runs.length || state.coachOpened?.length || state.walkthrough);
+    const section = coachSections[next.section];
+    return {
+      title: firstUse ? 'Start your SAT prep' : 'Try a fresh ' + section + ' check',
+      detail: (firstUse ? 'You can start without SAT scores. ' : '') +
+        `Answer ${next.count} ${section} questions, then review the answers to see what to practice next.`,
+      button: action('coach-check', 'Start ' + next.count + '-question check', style, `data-skill="${next.section}"`),
+    };
+  }
   return {
-    title: 'Start with a Math diagnostic',
-    detail: 'Try 12 original questions in 19 minutes. Review guesses and missed questions afterward.',
-    button: action('diagnostic', 'Start diagnostic', 'accent'),
+    title: 'Try fresh official questions',
+    detail: 'Use the official bank to find unfamiliar ' + coachSections[next.section] + ' questions.',
+    button: `<a class="btn ${style}" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Open official question bank ${externalArrow}</a>`,
   };
 }
 
@@ -256,30 +264,12 @@ function studyPlanView() {
     </section>`;
 }
 
-function walkthroughBanner() {
-  const phase = walkthroughPhase(state, localDate());
-  if (phase === 'complete') return '';
-  const title = phase === 'intro' ? 'Start here' : phase === 'retest' ? 'Your first retest is ready' : 'Continue your first session';
-  const detail = phase === 'intro' ? 'Add a baseline, take the Math diagnostic, and work on one skill.' :
-    phase === 'waiting' ? 'Your fresh retest opens ' + dateLabel(state.walkthrough.due) + '.' :
-    phase === 'retest' ? 'Try one new question on the skill you practiced.' : 'Pick up where you left off.';
-  return `<section class="card walk-banner row wrap">
-    <div><h2>${esc(title)}</h2><p class="muted small">${esc(detail)}</p></div>
-    <a class="btn primary" href="#start">${phase === 'intro' ? 'Start first session' : 'Open walkthrough'}</a>
-    </section>`;
-}
-
 function todayView() {
   const reviews = getReviews(state.attempts);
-  const next = recommendation(reviews);
+  const next = recommendation('accent');
   const last = descending(state.scores)[0];
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
   return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
-    <section class="card walk-banner row wrap"><div><h2>March SAT plan</h2>
-    <p class="muted small">Turn score results and recent mistakes into your next practice session.</p></div>
-    <div class="actions"><a class="btn primary" href="#coach">Open practice coach</a>
-    <a class="btn" href="#plan">Open March plan</a></div></section>
-    ${walkthroughBanner()}
     <div class="hero">
       <section class="hero-main"><p class="eyebrow">Next up</p><h2>${esc(next.title)}</h2><p class="muted">${esc(next.detail)}</p><div class="actions">${next.button}</div></section>
       <section class="card score-tile"><p class="eyebrow">Target score</p><div class="score">${state.goal}</div>
@@ -288,13 +278,16 @@ function todayView() {
        <div class="actions"><a class="btn quiet" href="#progress">Record a score</a></div>
       </section>
     </div>
+    <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">March SAT plan</a>
+      <a href="#start">First-session walkthrough</a></div>
+    <details class="card today-details"><summary>Review queue and weekly schedule</summary>
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
     <section class="card"><h2>${lastMistake?.cue ? 'Latest prevention cue' : 'Mistake log'}</h2>
     ${lastMistake?.cue ? `<p>${esc(lastMistake.cue)}</p><p class="muted small">${esc(skills[lastMistake.skill].label)}</p>` : '<p class="muted">Record where you got stuck or guessed, then write one thing to do differently on the next problem.</p>'}
     <div class="actions"><a class="btn" href="#log">Log practice</a>
     ${action('show-adaptive', 'Adaptive Math drill')} <a class="btn" href="#desmos">Desmos speed course</a>
     <a class="btn" href="#speed">Speed Coach</a></div></section></div>
-    ${studyPlanView()}`;
+    ${studyPlanView()}</details>`;
 }
 
 const walkthroughStepLabels = ['Baseline', 'Math diagnostic', 'Targeted drill', 'Fresh retest'];
@@ -676,6 +669,16 @@ function progressView() {
       ${tagged(`${entry.correct}/${entry.total} correct`)}</div>
       ${entry.mock || entry.kind ? `<div class="actions">${action('open-report',
         entry.mock ? 'Open mock report' : 'Open practice report', 'quiet', `data-id="${esc(entry.id)}"`)}</div>` : ''}</li>`).join('')}</ul></section>` : ''}
+    <h2 class="section-heading">Question feedback</h2><section class="card">
+      ${state.questionFeedback?.length ? `<p class="muted">${state.questionFeedback.length} saved in this browser. Export these reports to share them.</p>
+        <div class="actions">${action('export-feedback', 'Export question feedback')}</div>
+        <details class="plan-settings"><summary>View recent reports</summary>
+          <ul class="line-list">${descending(state.questionFeedback).slice(0, 10).map(report => `<li class="feedback-report">
+            <strong>${esc(feedbackCategories[report.category])}</strong>
+            <p class="muted small">${dateLabel(report.date)} · ${esc(report.question)} · ${esc(report.context)}</p>
+            ${report.note ? `<p>${esc(report.note)}</p>` : ''}</li>`).join('')}</ul>
+        </details>` : '<p class="muted">Use Report a question issue during practice or answer review. Saved reports appear here.</p>'}
+    </section>
     <h2 class="section-heading">Your records</h2><section class="card">
       <p class="muted">Scores and practice are saved in this browser. Export a backup before clearing browser data or moving to a different device.</p>
       <div class="actions">${action('export', 'Export backup')} ${action('import', 'Restore backup')} ${action('clear', 'Delete local records', 'quiet danger')}
@@ -758,19 +761,13 @@ function coachView() {
   const entry = state.attempts.find(attempt => attempt.id === activeRepair?.id);
   if (entry && !entry.repairedOn) return repairView(entry);
   const queue = coachQueue(state, localDate());
+  const next = recommendation('primary');
   const completed = state.attempts.filter(attempt => attempt.repairedOn).length;
   const upcoming = getReviews(state.attempts).filter(review => review.due > localDate());
   return `${heading('Practice coach', 'Review a mistake, make a change, and check that it holds on a fresh question.')}
     <div class="actions course-nav"><a class="btn quiet" href="#plan">March SAT plan</a></div>
-    <section class="card course-highlight"><h2>Next session</h2>
-      ${run ? '<p>You have a practice session open.</p><div class="actions"><a class="btn primary" href="#practice">Resume practice</a></div>' :
-        queue.due.length ? queueList(queue.due.slice(0, 2)) :
-          queue.repairs.length ? `<p>Start with ${esc(skills[queue.repairs[0].skill].label)}.</p><div class="actions">
-            ${action('repair-question', 'Review this question', 'primary', `data-id="${esc(queue.repairs[0].id)}"`)}</div>` :
-          `<p>Try fresh ${esc(queue.section)} questions and review anything that slows you down.</p>
-            <div class="actions">${coachCheck(queue.section === 'Math' ? 'math' : 'reading', queue.focus).length ?
-              action('coach-check', 'Start a mixed check', 'primary', `data-skill="${queue.section === 'Math' ? 'math' : 'reading'}"`) :
-              officialButton('questionBank', 'Open official question bank')}</div>`}
+    <section class="card course-highlight"><h2>${esc(next.title)}</h2>
+      <p>${esc(next.detail)}</p><div class="actions">${next.button}</div>
     </section>
     <div class="grid speed-panel"><section class="card"><h2>Questions to review</h2>
       ${queue.repairs.length ? `<ul class="line-list">${queue.repairs.slice(0, 6).map(row => `<li class="row wrap">
@@ -806,6 +803,7 @@ function repairView(entry) {
             <p>Correct answer · ${esc(item.choices?.[item.answer] ?? item.answer)}</p><p>${esc(item.explanation)}</p></div>`}` :
         `<p>${esc(entry.ref)}. Reopen the question and work it again before reading its explanation.</p>
          ${officialButton('myPractice', 'Open My Practice')}`}
+      ${item ? `<div class="actions">${reportButton(item.id, 'Question review')}</div>` : ''}
       ${!item || hasRetry ? `<form id="repair-plan"><h2>What will you change?</h2><div class="fields">
         <label class="field wide">What got in the way?<select name="cause" required><option value="">Choose a reason</option>${options(causes, cause)}</select></label>
         <label class="field wide">First step that went off track<textarea name="step" maxlength="250">${esc(entry.step)}</textarea></label>
@@ -929,6 +927,10 @@ function quizView() {
   const first = run.firstAttempts[item.id];
   const phase = run.feedback[item.id];
   const locked = phase === 'solution';
+  const availableHints = review ? lessonHints(run, item) : [];
+  const shown = availableHints.length ? run.hintCounts?.[item.id] ?? 0 : 0;
+  const progressive = phase === 'retry' && availableHints.length;
+  const tip = phase === 'hint' ? item.hint : shown ? availableHints[shown - 1] : '';
   return `${heading(title, subtitle)}
   <div class="practice-layout"><section class="card test-question" style="--question-text-size:${tools.textSize ?? 100}%">
     <div class="row wrap"><b>Question ${run.index + 1} of ${run.items.length}</b>
@@ -958,16 +960,20 @@ function quizView() {
     ${review && !first ? `<fieldset class="confidence"><legend>How confident are you?</legend>
       ${Object.entries(confidence).filter(([key]) => key !== 'unknown').map(([key, label]) =>
         `<label class="choice"><input type="radio" name="certainty" value="${key}" ${run.certainty[item.id] === key ? 'checked' : ''}> ${label}</label>`).join('')}</fieldset>` : ''}
-    ${phase ? `<div class="feedback" role="status"><b>${locked ? 'Worked solution' : 'Try this hint'}</b>
-    <p>${esc(locked ? item.explanation : item.hint)}</p>
+    ${review && phase ? `<div class="feedback" role="status" tabindex="-1"><b>${locked ? 'Worked solution' :
+      shown ? `Hint ${shown} of ${availableHints.length}` : phase === 'hint' ? 'Try this hint' : 'Try again'}</b>
+    <p>${esc(locked ? item.explanation : tip || 'Your first answer is saved. Retry on your own or reveal a hint.')}</p>
     ${locked && item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}</div>` : ''}
     <div class="actions">
       ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
-        action('check', run.walkStage === 'retest' ? 'Submit retest' : phase === 'hint' ? 'Check retry' : 'Check answer', 'primary')) :
+        action('check', run.walkStage === 'retest' ? 'Submit retest' : first ? 'Check retry' : 'Check answer', 'primary')) :
         `${action('previous', 'Previous', '', run.index === 0 ? 'disabled' : '')}
         ${action('next', 'Next question', 'primary', run.index + 1 === run.items.length ? 'disabled' : '')}
         ${action('flag', run.flagged[item.id] ? 'Remove flag' : 'Flag for review', '', `aria-pressed="${Boolean(run.flagged[item.id])}"`)}
         ${action('guess', 'Mark as a guess', 'quiet', `aria-pressed="${run.certainty[item.id] === 'low'}"`)}`}
+      ${progressive && shown < availableHints.length ? action('next-lesson-hint', shown ? 'Show next hint' : 'Show a hint') : ''}
+      ${progressive ? action('show-lesson-solution', 'Show solution', 'quiet') : ''}
+      ${reportButton(item.id, spec.title)}
     </div>
     </section><aside class="card"><h2>${review ? 'Review session' : 'Question navigator'}</h2>
     ${review ? `<p class="muted small">Try the problem independently before checking the answer.</p>
@@ -1133,11 +1139,12 @@ function resultsView() {
       return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}${entry.trial ? ' · Trial item' : ''}${entry.seconds > 0 ? ' · ' + timeOnQuestion(entry.seconds) : ''}</summary>
       ${passageView(item)}
       <p class="prompt">${esc(item.prompt)}</p><p class="small muted">${guided ? 'Your first answer' : 'Your answer'}: ${esc(entry.answer === '' ? 'Unanswered' : item.choices?.[entry.answer] ?? entry.answer)}</p>
+      ${entry.hintsUsed ? `<p class="muted small">Hints opened after the first answer · ${entry.hintsUsed}</p>` : ''}
       ${entry.work ? `<p><strong>Your setup:</strong> ${esc(entry.work)}</p>` : ''}
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
       ${item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}
-      <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)}</div></details></li>`;
+      <div class="actions">${action('edit', 'Add review note', 'quiet', `data-id="${esc(entry.id)}"`)} ${reportButton(item.id, metrics.title)}</div></details></li>`;
     }).join('')}</ul></section>`;
 }
 
@@ -1271,6 +1278,7 @@ function jump(index) {
 }
 
 function check() {
+  if (!run || runIsTimed(run)) return;
   const item = quizById[run.items[run.index]];
   const answer = run.answers[item.id]?.trim();
   if (!answer) return flash('Enter your answer before checking.');
@@ -1283,7 +1291,11 @@ function check() {
       finish();
       return;
     }
-    run.feedback[item.id] = grade(item, answer) ? 'solution' : 'hint';
+    if (grade(item, answer)) run.feedback[item.id] = 'solution';
+    else if (usesLessonHints(run, item)) {
+      run.feedback[item.id] = 'retry';
+      delete run.answers[item.id];
+    } else run.feedback[item.id] = 'hint';
   } else if (run.walkStage === 'retest') {
     finish();
     return;
@@ -1292,6 +1304,7 @@ function check() {
   }
   storeRun();
   render();
+  root.querySelector('.test-question .feedback')?.focus();
 }
 
 function advanceMock(at) {
@@ -1372,6 +1385,7 @@ function finish() {
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
       ...(completed.kind === 'lesson' || completed.kind === 'calc-lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
         (completed.walkStage === 'repair' && item.skill === state.walkthrough?.skill) ? { guided: true } : {}),
+      ...(completed.hintCounts?.[id] ? { hintsUsed: completed.hintCounts[id] } : {}),
       ...(completed.work?.[id]?.trim() ? { work: completed.work[id] } : {}),
       ...(completed.strategies?.[id] ? { strategy: completed.strategies[id] } : {}),
       ...(timed && completed.elapsed?.[id] !== undefined ? { seconds: Math.floor(completed.elapsed[id] / 1000) } : {}),
@@ -1647,6 +1661,35 @@ function handleWalkAction(type) {
   } catch (error) { flash(error.message); }
 }
 
+feedbackForm.elements.category.innerHTML = '<option value="">Choose an issue</option>' + options(feedbackCategories);
+document.querySelector('#cancel-feedback').addEventListener('click', () => feedbackDialog.close());
+feedbackForm.addEventListener('submit', event => {
+  event.preventDefault();
+  const errorOutput = feedbackForm.querySelector('.form-error');
+  const { id: question, context } = feedbackDialog.dataset;
+  const data = new FormData(feedbackForm);
+  const category = data.get('category');
+  if (!Object.hasOwn(quizById, question) || !Object.hasOwn(feedbackCategories, category)) return;
+  try {
+    const report = { id: uid(), date: localDate(), question, category, context, note: data.get('note') };
+    write({ ...state, questionFeedback: [...(state.questionFeedback ?? []), report] });
+    feedbackDialog.close();
+    flash('Feedback saved. Export it from Progress.');
+  } catch (error) {
+    errorOutput.textContent = error.message;
+    errorOutput.hidden = false;
+  }
+});
+
+function downloadJson(data, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name + '-' + localDate() + '.json';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 root.addEventListener('click', event => {
   const reviewLink = event.target.closest('[data-review]');
   if (reviewLink) {
@@ -1660,9 +1703,17 @@ root.addEventListener('click', event => {
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
   if (testActions.has(type)) return useTestTool(type, id, Number(index));
+  if (type === 'question-feedback' && Object.hasOwn(quizById, id)) {
+    feedbackForm.reset();
+    feedbackForm.querySelector('.form-error').hidden = true;
+    feedbackDialog.dataset.id = id;
+    feedbackDialog.dataset.context = button.dataset.context;
+    feedbackDialog.showModal();
+    return;
+  }
   if (type === 'repair-question') {
     if (!repairCandidates(state.attempts, localDate()).some(item => item.id === id)) return;
-    activeRepair = { id };
+    if (activeRepair?.id !== id) activeRepair = { id };
     navigate('coach');
     window.scrollTo(0, 0);
     return;
@@ -1819,7 +1870,19 @@ root.addEventListener('click', event => {
     storeRun();
     button.setAttribute('aria-pressed', String(run.certainty[current] === 'low'));
   } else if (type === 'check') check();
-  else if (type === 'advance-review') {
+  else if (type === 'next-lesson-hint' || type === 'show-lesson-solution') {
+    if (!run || runIsTimed(run)) return;
+    const item = quizById[run.items[run.index]];
+    if (type === 'next-lesson-hint') {
+      if (!revealLessonHint(run, item)) return;
+    } else {
+      if (run.feedback[item.id] !== 'retry' || !lessonHints(run, item).length) return;
+      run.feedback[item.id] = 'solution';
+    }
+    storeRun();
+    render();
+    root.querySelector('.test-question .feedback')?.focus();
+  } else if (type === 'advance-review') {
     if (run.index + 1 < run.items.length) jump(run.index + 1);
     else finish();
   } else if (type === 'finish') {
@@ -1832,13 +1895,10 @@ root.addEventListener('click', event => {
   } else if (type === 'close-results') {
     result = undefined;
     render();
-  } else if (type === 'export') {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'sat-coach-backup-' + localDate() + '.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } else if (type === 'export') downloadJson(state, 'sat-coach-backup');
+  else if (type === 'export-feedback') {
+    downloadJson(state.questionFeedback.map(report => ({ ...report, issue: feedbackCategories[report.category] })),
+      'sat-question-feedback');
   } else if (type === 'import') root.querySelector('#backup').click();
   else if (type === 'clear') {
     if (!window.confirm('Permanently delete this browser’s SAT practice records and scores?')) return;
@@ -1935,6 +1995,7 @@ root.addEventListener('submit', event => {
       };
       const previous = state.attempts.find(item => item.id === editing);
       if (previous?.guided) record.guided = true;
+      if (previous?.hintsUsed) record.hintsUsed = previous.hintsUsed;
       if (previous?.response !== undefined) record.response = previous.response;
       if (previous?.seconds !== undefined) record.seconds = previous.seconds;
       if (previous?.work) record.work = previous.work;

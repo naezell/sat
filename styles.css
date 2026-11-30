@@ -285,3 +285,10 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 @media (max-width: 580px) {
   .reading-forms { grid-template-columns: minmax(0, 1fr); }
 }
+
+.today-details { margin-top: 1.15rem; }
+.today-details > .grid { margin-top: 1rem; }
+#question-feedback { width: min(28rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); }
+#question-feedback::backdrop { background: #10241ccc; }
+#question-feedback .field + .field { margin-top: .75rem; }
+.feedback-report { overflow-wrap: anywhere; }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState, getReviews, grade, skills, validateState } from '../src/model.mjs';
-import { coachQueue, repairCandidates, selectCoachCheck } from '../src/coach.mjs';
+import { coachQueue, nextCoachAction, repairCandidates, selectCoachCheck } from '../src/coach.mjs';
 import { coachItems } from '../src/coach-items.mjs';
 import { lessons, lessonItems } from '../src/lessons.mjs';
 import { mockItems } from '../src/mock.mjs';
@@ -66,4 +66,25 @@ test('Coach Math questions match independent calculations and both sections keep
   math.forEach((item,index) => assert(grade(item, String(expected[index])), item.id));
   const saved = validateState({ ...emptyState(), coachOpened: [coachItems[0].id, coachItems.at(-1).id] });
   assert.deepEqual(saved.coachOpened, [coachItems[0].id, coachItems.at(-1).id]);
+});
+
+test('Today resumes practice, then chooses a playable due retest before repair or drills', () => {
+  const state = { ...emptyState(), attempts: [
+    attempt('reviewed', { repairedOn: '2026-12-11' }),
+    attempt('other-reviewed', { skill: 'systems', repairedOn: '2026-12-11' }),
+    attempt('unreviewed', { skill: 'trig' }),
+  ] };
+  const actions = { canRetest: skill => skill === 'systems', freshCount: () => 6 };
+  assert.deepEqual(nextCoachAction(state, on, { ...actions, active: true }), { kind: 'resume' });
+  assert.deepEqual(nextCoachAction(state, on, actions), { kind: 'retest', skill: 'systems', inApp: true });
+  assert.equal(nextCoachAction(state, on, { ...actions, canRetest: () => false }).inApp, false);
+  const tomorrow = { ...state, attempts: [attempt('due-later', { repairedOn: on }), state.attempts[2]] };
+  assert.equal(nextCoachAction(tomorrow, on, actions).entry.id, 'unreviewed');
+});
+
+test('Today starts without scores and finds fresh questions in either section', () => {
+  const state = emptyState();
+  const actions = { canRetest: () => false, freshCount: section => section === 'math' ? 0 : 4 };
+  assert.deepEqual(nextCoachAction(state, on, actions), { kind: 'fresh', section: 'reading', count: 4 });
+  assert.deepEqual(nextCoachAction(state, on, { ...actions, freshCount: () => 0 }), { kind: 'official', section: 'math' });
 });

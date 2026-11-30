@@ -73,6 +73,12 @@ export const outcomes = { correct: 'Correct', miss: 'Missed', guess: 'Correct bu
 export const levels = ['Easy', 'Medium', 'Hard', 'Unknown'];
 export const scoreSources = { bluebook: 'Bluebook', official: 'Official SAT', other: 'Other practice' };
 
+export const feedbackCategories = {
+  explanation: 'Unclear explanation',
+  answer: 'Possible answer key error',
+  app: 'App issue',
+};
+
 export const emptyState = () => ({ version: 1, goal: 1510, attempts: [], scores: [], runs: [] });
 export const uid = () => globalThis.crypto?.randomUUID?.() ??
   Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join('-');
@@ -127,6 +133,7 @@ export function validateState(data) {
       timed: bool(record.timed), slow: bool(record.slow), fresh: bool(record.fresh, true),
       ...(record.guided === true ? { guided: true } : {}),
       ...(record.trial === true ? { trial: true } : {}),
+      ...(inRange(record.hintsUsed, 1, 2) ? { hintsUsed: record.hintsUsed } : {}),
       ...(validDate(record.repairedOn) && record.repairedOn >= record.date ? { repairedOn: record.repairedOn } : {}),
       ...(cleanText(record.work, 250) ? { work: cleanText(record.work, 250) } : {}),
       ...(['algebra', 'desmos', 'both'].includes(record.strategy) ? { strategy: record.strategy } : {}),
@@ -186,7 +193,21 @@ export function validateState(data) {
       ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
   });
-  for (const records of [attempts, scores, runs]) {
+  const reports = data.questionFeedback;
+  if (reports !== undefined && (!Array.isArray(reports) || reports.length > 2000)) {
+    throw new Error('The backup contains invalid question feedback.');
+  }
+  const questionFeedback = reports?.map(record => {
+    if (!record || !validDate(record.date) || !enumHas(feedbackCategories, record.category) ||
+        !cleanText(record.id, 80) || !cleanText(record.question, 120)) {
+      throw new Error('The backup contains invalid question feedback.');
+    }
+    return {
+      id: cleanText(record.id, 80), date: record.date, question: cleanText(record.question, 120),
+      category: record.category, context: cleanText(record.context, 80), note: cleanText(record.note, 500),
+    };
+  });
+  for (const records of [attempts, scores, runs, questionFeedback ?? []]) {
     if (new Set(records.map(record => record.id)).size !== records.length) {
       throw new Error('The backup contains duplicate records.');
     }
@@ -224,6 +245,7 @@ export function validateState(data) {
   }
   const opened = data.readingModuleOpened;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(questionFeedback ? { questionFeedback } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
       typeof id === 'string' && /^coach-(math|reading)-[0-9]{1,2}$/.test(id)))] } : {}),
     ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),

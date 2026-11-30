@@ -54,3 +54,20 @@ export function selectCoachCheck(bank, section, attempts, focus, opened = []) {
   // Separate the two focus items so the set still requires a choice of method.
   return [...selected.filter((_, index) => index % 2 === 1), ...selected.filter((_, index) => index % 2 === 0)];
 }
+
+export function nextCoachAction(state, today, { active, canRetest, freshCount }) {
+  if (active) return { kind: 'resume' };
+  const queue = coachQueue(state, today);
+  if (queue.due.length) {
+    const review = queue.due.find(item => canRetest(item.skill));
+    return { kind: 'retest', skill: (review ?? queue.due[0]).skill, inApp: Boolean(review) };
+  }
+  if (queue.repairs.length) return { kind: 'repair', entry: queue.repairs[0] };
+
+  const preferred = queue.section === 'Math' ? 'math' : 'reading';
+  for (const section of [preferred, preferred === 'math' ? 'reading' : 'math']) {
+    const count = freshCount(section, queue.focus);
+    if (count) return { kind: 'fresh', section, count };
+  }
+  return { kind: 'official', section: preferred };
+}

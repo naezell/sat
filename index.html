@@ -28,6 +28,21 @@
     </main>
     <aside id="calculator-dock" class="card" aria-labelledby="calculator-title" hidden></aside>
   </div>
+  <dialog id="question-feedback" class="card" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Report a question issue</h2>
+    <p class="muted small">Your report stays in this browser. Export it from Progress to share it.</p>
+    <form id="question-feedback-form">
+      <label class="field">What happened?
+        <select name="category" required autofocus></select>
+      </label>
+      <label class="field">Details (optional)
+        <textarea name="note" maxlength="500" rows="3"></textarea>
+      </label>
+      <div class="actions"><button class="btn primary" type="submit">Save feedback</button>
+        <button class="btn quiet" type="button" id="cancel-feedback">Cancel</button></div>
+      <p class="form-error" role="alert" hidden></p>
+    </form>
+  </dialog>
   <div id="notice" class="notice" role="status" hidden></div>
 </body>
 </html>
