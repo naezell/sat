@@ -1,5 +1,7 @@
+import { patternLabels, pointLossPatterns, markMethodPractice } from './march-coaching.mjs';
+import { methodRepairItems } from './math-method-repair.mjs';
 import { mergeBackups, parseScoreSummary, syncRequest } from './sync-tools.mjs';
-import { auditBank, itemStats } from './content-quality.mjs';
+import { auditBank, itemStats, reservedOverlap } from './content-quality.mjs';
 import { practiceProgress } from './practice-progress.mjs';
 import {
   resources, domains, skills, causes, confidence, outcomes, levels, scoreSources,
@@ -41,7 +43,7 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems].map(item => [item.id, item]));
+  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   'reading-diagnostic': { title: 'Reading and Writing diagnostic', seconds: 15 * 60 },
@@ -95,6 +97,19 @@ let syncBusy = false;
 let qualityOpen = false;
 let qualitySearch = '';
 let qualityItem = '';
+const pilotKey = 'sat-device-pilot-v1';
+const pilotSteps = {
+  phone: 'Open the private preview on the phone and confirm access with the intended account.',
+  practice: 'Complete the activity recommended on Today. Reload and confirm the completed activity is in Progress.',
+  save: 'In Progress, check the cloud copy and save or merge the completed practice.',
+  laptop: 'Open the private preview on the laptop with the same account. Check the cloud copy and merge it.',
+  today: 'Confirm the completed activity appears in Progress, then return to Today and check the next action.',
+};
+let pilotChecks = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(pilotKey));
+  if (Array.isArray(saved)) pilotChecks = saved.filter(id => Object.hasOwn(pilotSteps, id));
+} catch { /* Start with an empty checklist. */ }
 const qualityKey = 'sat-quality-work-v1';
 let qualityWork = { versions: {}, feedback: {} };
 try { qualityWork = JSON.parse(localStorage.getItem(qualityKey)) ?? qualityWork; } catch { /* Use a new local review log. */ }
@@ -145,7 +160,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -168,8 +183,14 @@ const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p cla
 function reviewSet(skill) {
   const reserved = nextLessonChecks(lessonItems.filter(item => !item.guided), state.attempts, skill);
   const extraReserved = adaptiveRetests(state.attempts, skill);
-  const targets = reserved.length ? reserved : extraReserved.length ? extraReserved :
-    selectItems(reviewItems, 'review', state.attempts, skill);
+  const exposed = new Set([...(state.calculatorSeen ?? []), ...state.attempts.map(entry => entry.ref.trim().toLowerCase())]);
+  const methodReserve = methodRepairItems.filter(item => item.topic === 'repair-retest' &&
+    item.skill === skill && !exposed.has(item.id));
+  const hasMethodPractice = state.attempts.some(entry => entry.skill === skill && entry.strategy &&
+    methodRepairItems.some(item => item.id === entry.ref && item.topic === 'repair'));
+  const targets = hasMethodPractice && methodReserve.length ? methodReserve :
+    reserved.length ? reserved : extraReserved.length ? extraReserved :
+      selectItems(reviewItems, 'review', state.attempts, skill);
   if (!targets.length) return [];
   // One new target per visit preserves a different target for the second delayed check.
   const otherSkills = new Set();
@@ -211,10 +232,15 @@ function queueList(reviews) {
   }).join('')}</ul>`;
 }
 
+function comparisonChoices(skill) {
+  return availableComparisons(state.attempts, state.calculatorSeen ?? [], skill);
+}
+
 function recommendation(style) {
   const next = nextCoachAction(state, localDate(), {
     active: run,
     canRetest: skill => reviewSet(skill).length > 0,
+    canCompare: skill => comparisonChoices(skill).length > 0,
     freshCount: (section, focus) => coachCheck(section, focus).length,
   });
   if (next.kind === 'resume') return {
@@ -233,6 +259,11 @@ function recommendation(style) {
         `<a class="btn ${style}" href="${resources.questionBank}" target="_blank" rel="noopener noreferrer">Find a fresh official question ${externalArrow}</a>`,
     };
   }
+  if (next.kind === 'method-repair') return {
+    title: 'Compare two ways to solve ' + skills[next.skill].label.toLowerCase(),
+    detail: next.count + ' Bluebook notes flagged the method on this skill. Try one problem with algebra and a matched problem with Desmos.',
+    button: action('calc-compare', 'Start matched Math practice', style, `data-skill="${next.skill}"`),
+  };
   if (next.kind === 'debrief-lesson') return {
     title: 'Work on a skill from Bluebook',
     detail: next.count + ' missed or guessed questions on ' + skills[next.skill].label.toLowerCase() +
@@ -313,6 +344,27 @@ function studyPlanView() {
     </section>`;
 }
 
+function bluebookEvidence(reviews) {
+  const patterns = pointLossPatterns(state.attempts, localDate()).slice(0, 2);
+  const future = reviews.find(review => review.due > localDate());
+  if (!patterns.length && !future) return '';
+  return `<section class="card speed-panel"><h2>Practice evidence</h2>
+    ${patterns.length ? '<p class="muted small">Patterns from your Bluebook notes over the last 21 days.</p>' : ''}
+    ${patterns.length ? `<ul class="line-list">${patterns.map(row => {
+      const counts = [[row.misses, 'missed'], [row.guesses, 'guessed'], [row.slow, 'correct but slow']]
+        .filter(([count]) => count).map(([count, label]) => count + ' ' + label).join(' · ');
+      const date = row.entries.at(-1).date;
+      return `<li><strong>${esc(skills[row.skill].label)} · ${esc(patternLabels[row.category])}</strong>
+        <p class="muted small">${counts} · Latest ${dateLabel(date)}</p>
+        <details><summary>Bluebook questions</summary><ul>${row.entries.map(entry =>
+          `<li>${esc(entry.ref)}${entry.repairedOn ? ' · Reviewed' : ''}</li>`).join('')}</ul></details></li>`;
+    }).join('')}</ul>` : ''}
+    ${future ? `<p><strong>Next delayed check</strong> · ${esc(skills[future.skill].label)} · ${dateLabel(future.due)}</p>
+      <p class="muted small">${future.stage === 1 ? 'Try a fresh question independently after the delay.' :
+        'The first delayed check passed. A second fresh question will check that the skill held.'}</p>` : ''}
+    </section>`;
+}
+
 function todayView() {
   const reviews = getReviews(state.attempts, state.retestDates);
   const next = recommendation('accent');
@@ -329,6 +381,7 @@ function todayView() {
     </div>
     <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">March SAT plan</a>
       <a href="#debrief">Bluebook debrief</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
+    ${bluebookEvidence(reviews)}
     <details class="card today-details"><summary>Review queue and weekly schedule</summary>
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}</section>
     <section class="card"><h2>${lastMistake?.cue ? 'Latest prevention cue' : 'Mistake log'}</h2>
@@ -516,6 +569,10 @@ function calculatorView() {
       ${!mixed.length ? '<p class="muted small">Both fresh in-app sets have been opened. Use official practice for another fresh comparison.</p>' : ''}</section>
     <section class="card speed-panel"><h2>Calculator fluency</h2><p>Practice three operations in SAT Desmos or compare it with algebra on matched skills.</p>
       <div class="actions">${action('speed-exercise', 'Start calculator lab', '', 'data-id="calculator"')}${comparisonButton()}</div></section>
+    <section class="card speed-panel"><h2>Hard Math method practice</h2>
+      <p>Try one question with each method. Review accuracy and time side by side. Different variants are held for delayed retests.</p>
+      <ul class="line-list">${['nonlinearEq', 'equivalent', 'systems'].map(skill =>
+        `<li><strong>${esc(skills[skill].label)}</strong><div class="actions">${comparisonButton(skill)}</div></li>`).join('')}</ul></section>
     <h2 class="section-heading">Calculator lessons</h2><div class="grid">${Object.entries(desmosCourse).map(([id, item]) => {
       const done = state.runs.some(run => run.kind === 'calc-lesson' && run.calculatorTopic === id);
       return `<section class="card"><h3>${esc(item.title)}</h3><p class="muted">${esc(item.goal)}</p>
@@ -524,9 +581,9 @@ function calculatorView() {
     }).join('')}</div>`;
 }
 
-function comparisonButton() {
-  const count = availableComparisons(state.attempts, state.calculatorSeen ?? []).length;
-  return count ? action('calc-compare', 'Compare algebra and Desmos') +
+function comparisonButton(skill) {
+  const count = comparisonChoices(skill).length;
+  return count ? action('calc-compare', 'Compare algebra and Desmos', '', skill ? `data-skill="${skill}"` : '') +
     `<span class="muted small">${count} fresh ${count === 1 ? 'pair' : 'pairs'} available</span>` :
     '<span class="muted small">You’ve opened all of these comparison pairs.</span>';
 }
@@ -811,9 +868,21 @@ function practiceProgressView() {
     </section>`;
 }
 
+function pilotView() {
+  return `${heading('Device pilot', 'Run the first practice session on the phone, then check that the laptop sees the same progress.')}
+    <div class="actions"><a class="btn primary" href="#today">Open Today</a><a class="btn" href="#progress">Open Progress and sync</a></div>
+    <section class="card speed-panel"><h2>Device checklist</h2>
+      <p class="muted small">This checklist is saved in the browser where you mark it. The preview requires access on both devices.</p>
+      <p aria-live="polite">${pilotChecks.length} of ${Object.keys(pilotSteps).length} steps checked on this browser.</p>
+      <ol class="line-list">${Object.entries(pilotSteps).map(([id, label]) =>
+        `<li><label class="field"><input type="checkbox" data-pilot="${id}"${pilotChecks.includes(id) ? ' checked' : ''}> ${label}</label></li>`).join('')}</ol>
+    </section>`;
+}
+
 function syncPanel() {
   return `<section class="card speed-panel"><h2>Private cross-device sync</h2>
     <p>Save this browser’s practice records to your signed-in account. On another device, check the cloud copy and choose how to combine the records.</p>
+    <p><a href="#pilot">Phone and laptop pilot checklist</a></p>
     <div class="actions">${action('cloud-check', 'Check cloud copy', 'primary', syncBusy ? 'disabled' : '')}
       ${cloud && !syncBusy ? cloud.state ?
         action('cloud-device', 'Merge and keep device edits') + action('cloud-prefer', 'Merge and keep cloud edits') +
@@ -829,13 +898,21 @@ function syncPanel() {
     </section>`;
 }
 
-const qualityBanks = [...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems,
+const qualityBanks = [...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems, ...methodRepairItems,
   ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems];
+
+const qualityOverlap = () => reservedOverlap({
+  'Mock A': Object.values(mockBank('a')).flat(),
+  'Mock B': Object.values(mockBank('b')).flat(),
+  'Standalone practice': qualityBanks.filter(item => !mockItems.includes(item) && item.topic !== 'repair-retest'),
+  'Method retests': methodRepairItems.filter(item => item.topic === 'repair-retest'),
+});
 
 function qualityView() {
   if (!qualityOpen) return `${heading('Content review', 'This workspace shows answer keys. Open it when you’re reviewing content.')}
     <div class="actions">${action('open-quality', 'Open content review', 'primary')} <a href="#progress">Back to Progress</a></div>`;
   const rows = auditBank(qualityBanks);
+  const overlap = qualityOverlap();
   const selected = quizById[qualityItem];
   const listed = qualitySearch ? rows.filter(({ item }) =>
     (item.id + ' ' + skills[item.skill].label + ' ' + item.prompt).toLowerCase().includes(qualitySearch.toLowerCase())).slice(0, 25) :
@@ -854,15 +931,39 @@ function qualityView() {
         ${issues.length ? '<p>' + esc(issues.join(' · ')) + '</p>' : ''}${action('quality-item', 'Review question', 'quiet', `data-id="${esc(item.id)}"`)}</li>`).join('')}</ul>
       ${!listed.length ? '<p class="muted">No matching findings. Search to inspect a specific question.</p>' : ''}
     </section>
+    <section class="card speed-panel"><h2>Reserved form overlap</h2>
+      <p>${overlap.length} candidate matches across banks. Review the two items side by side before deciding whether one should be replaced.</p>
+      ${overlap.length ? `<ul class="line-list">${overlap.slice(0, 15).map(row =>
+        `<li><strong>${esc(row.groups.join(' and '))} · ${esc(row.kind)}</strong>
+          <div class="actions">${action('quality-item', esc(row.left), 'quiet', `data-id="${esc(row.left)}"`)}
+          ${action('quality-item', esc(row.right), 'quiet', `data-id="${esc(row.right)}"`)}</div>
+          <details><summary>Compare question text</summary><div class="grid">
+            ${[row.left, row.right].map(id => `<section><h3>${esc(id)}</h3>
+              ${passageView(quizById[id])}<p>${esc(quizById[id].prompt)}</p></section>`).join('')}
+          </div></details></li>`).join('')}</ul>
+          ${overlap.length > 15 ? '<p class="muted small">Export the audit for all candidates.</p>' : ''}` : ''}
+    </section>
     ${selected ? `<section class="card speed-panel"><h2>${esc(selected.id)}</h2><p>Source · Original app bank</p>
       ${passageView(selected)}<p>${esc(selected.prompt)}</p>
-      <p>Published key · ${esc(selected.choices?.[selected.answer] ?? selected.answer)}</p>
+      ${selected.choices ? `<ol type="A" class="line-list">${selected.choices.map(choice => `<li>${esc(choice)}</li>`).join('')}</ol>` : ''}
+      <form id="quality-independent">
+        <label class="field">Your independently solved answer ${selected.choices ? '(A, B, C, or D)' : '(number or fraction)'}
+          <input required name="answer" maxlength="24"></label>
+        <div class="actions"><button class="btn" type="submit">Compare with published key</button></div>
+        <p class="form-error" role="alert" hidden></p>
+      </form>
+      ${qualityWork.checks?.[qualityItem] ? `<p><strong>${qualityWork.checks[qualityItem].matches ? 'Reviewer answer matches' : 'Reviewer answer differs'}</strong>
+        · Published key ${esc(selected.choices?.[selected.answer] ?? selected.answer)}</p><p>${esc(selected.explanation)}</p>
+        <div class="actions">${action('quality-explanation', 'Explanation checked')}
+        ${action('quality-explanation-issue', 'Explanation needs revision')}</div>
+        ${qualityWork.checks[qualityItem].explanation ? `<p class="muted small">${qualityWork.checks[qualityItem].explanation === 'checked' ?
+          'Explanation marked checked on this browser.' : 'Explanation marked for revision on this browser.'}</p>` : ''}` : ''}
       <p>${stats.correct}/${stats.count} fresh independent responses correct in this browser.</p>
-      <form id="quality-draft"><label class="field">Draft question text<textarea name="prompt" required maxlength="2500">${esc(version?.prompt ?? selected.prompt)}</textarea></label>
+      <details><summary>Edit a draft version</summary><form id="quality-draft"><label class="field">Draft question text<textarea name="prompt" required maxlength="2500">${esc(version?.prompt ?? selected.prompt)}</textarea></label>
       <label class="field">Draft answer ${selected.choices ? '(A, B, C, or D)' : '(numeric)'}<input name="key" required maxlength="20"
         value="${esc(version?.key ?? (selected.choices ? 'ABCD'[selected.answer] : selected.answer))}"></label>
       <label class="field">Draft explanation<textarea name="explanation" required maxlength="2500">${esc(version?.explanation ?? selected.explanation)}</textarea></label>
-      <div class="actions"><button class="btn primary" type="submit">Save draft version</button></div><p class="form-error" role="alert" hidden></p></form>
+      <div class="actions"><button class="btn primary" type="submit">Save draft version</button></div><p class="form-error" role="alert" hidden></p></form></details>
       <p class="muted small">Drafts are local. Published questions use the reviewed repository version.</p>
       ${versions.length ? `<details><summary>Draft history · ${versions.length}</summary><ul class="line-list">${[...versions].reverse().map(record =>
         `<li>${esc(record.date)} · ${esc(record.key)}<p>${esc(record.prompt)}</p><p>${esc(record.explanation)}</p></li>`).join('')}</ul></details>` : ''}
@@ -1479,7 +1580,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
@@ -1504,7 +1605,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
   }
   const plan = kind === 'adaptive' ? adaptivePlan(state.attempts, localDate(), skill ?? adaptiveFocus) : null;
   const calculator = kind === 'calc-lesson' || kind === 'calc-mix';
-  const comparisons = kind === 'calc-compare' ? availableComparisons(state.attempts, state.calculatorSeen ?? []) : null;
+  const comparisons = kind === 'calc-compare' ? comparisonChoices(skill) : null;
   const readingForm = kind === 'reading-module' && Object.hasOwn(readingModules, skill) ? skill : null;
   const hardMath = kind === 'hard-math';
   const mockForm = kind === 'mock' ? (skill === 'b' ? 'b' : 'a') : undefined;
@@ -1517,6 +1618,8 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
   const topic = kind === 'calc-mix' ? 'mixed' : skill;
   let items;
+  const swapMethods = Boolean(comparisons && skill && state.attempts.filter(entry =>
+    entry.strategy === 'desmos' && entry.ref.startsWith('calc-repair-')).length % 2);
   if (comparisons) items = comparisons.flatMap((pair, index) =>
     (index % 2 ? [...pair].reverse() : pair).map(id => quizById[id]));
   else if (calculator) items = remainingCalculatorQuestions(topic);
@@ -1569,10 +1672,10 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
-  if (kind === 'calc-mix' || comparisons) {
+  const openedCalculator = items.filter(item => ['mixed', 'repair', 'repair-retest'].includes(item.topic)).map(item => item.id);
+  if (openedCalculator.length) {
     try {
-      const openedMixed = items.filter(item => item.topic === 'mixed').map(item => item.id);
-      write({ ...state, calculatorSeen: [...(state.calculatorSeen ?? []), ...openedMixed] });
+      write({ ...state, calculatorSeen: [...(state.calculatorSeen ?? []), ...openedCalculator] });
     } catch (error) {
       flash(error.message);
       return;
@@ -1590,7 +1693,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '') {
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
     ...(comparisons ? { strategies: Object.fromEntries(comparisons.flatMap(([first, second]) =>
-      [[first, 'algebra'], [second, 'desmos']])) } : {}),
+      [[first, swapMethods ? 'desmos' : 'algebra'], [second, swapMethods ? 'algebra' : 'desmos']])) } : {}),
     ...(plan ? { adaptive: { skill: plan.skill, mode: plan.mode }, work: {}, strategies: {} } : {}),
   };
   storeRun();
@@ -1757,7 +1860,10 @@ function finish() {
     const alreadySaved = state.runs.some(entry => entry.id === completed.id);
     if (!alreadySaved) {
       const walkthrough = advanceWalkthrough(state, completed.walkStage, completed.id, items, localDate(), supportedWalkSkills);
-      write({ ...state, attempts: [...state.attempts, ...items], runs: [...state.runs, summary], ...(walkthrough ? { walkthrough } : {}) });
+      const prior = completed.kind === 'calc-compare' ? markMethodPractice(state.attempts,
+        items.map(entry => ({ ...entry, topic: quizById[entry.ref].topic, pair: quizById[entry.ref].pair })),
+        completed.date) : state.attempts;
+      write({ ...state, attempts: [...prior, ...items], runs: [...state.runs, summary], ...(walkthrough ? { walkthrough } : {}) });
     }
   } catch (error) {
     completed.endsAt = null;
@@ -1931,6 +2037,20 @@ root.addEventListener('input', event => {
 });
 
 root.addEventListener('change', async event => {
+  const step = event.target.dataset.pilot;
+  if (Object.hasOwn(pilotSteps, step)) {
+    const next = event.target.checked ? [...new Set([...pilotChecks, step])] : pilotChecks.filter(id => id !== step);
+    try {
+      localStorage.setItem(pilotKey, JSON.stringify(next));
+      pilotChecks = next;
+      root.querySelector('[aria-live="polite"]').textContent =
+        next.length + ' of ' + Object.keys(pilotSteps).length + ' steps checked on this browser.';
+    } catch {
+      event.target.checked = pilotChecks.includes(step);
+      flash('The checklist could not be saved on this browser.');
+    }
+    return;
+  }
   const field = event.target;
   if (field.name === 'cause' && field.form?.id === 'repair-plan') {
     root.querySelector('#repair-suggestion').textContent = repairCues[field.value] ?? '';
@@ -2068,9 +2188,18 @@ root.addEventListener('click', event => {
     render();
     return;
   }
+  if (type.startsWith('quality-explanation') && qualityWork.checks?.[qualityItem]) {
+    try {
+      saveQuality({ ...qualityWork, checks: { ...qualityWork.checks, [qualityItem]: {
+        ...qualityWork.checks[qualityItem], explanation: type === 'quality-explanation' ? 'checked' : 'revise',
+      } } });
+      render();
+    } catch { flash('Could not save the explanation review on this browser.'); }
+    return;
+  }
   if (type === 'export-quality') {
     downloadJson({ findings: auditBank(qualityBanks).filter(row => row.issues.length)
-      .map(row => ({ id: row.item.id, issues: row.issues })), ...qualityWork }, 'sat-content-review');
+      .map(row => ({ id: row.item.id, issues: row.issues })), overlap: qualityOverlap(), ...qualityWork }, 'sat-content-review');
     return;
   }
   if (type === 'triage-feedback' && state.questionFeedback?.some(report => report.id === id)) {
@@ -2332,6 +2461,26 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'quality-independent') {
+    event.preventDefault();
+    const item = quizById[qualityItem];
+    if (!item) return;
+    const answer = new FormData(form).get('answer').trim();
+    const response = item.choices ? ['A', 'B', 'C', 'D'].indexOf(answer.toUpperCase()) : answer;
+    const error = form.querySelector('.form-error');
+    if (item.choices ? response === -1 : !/^[−+\-]?(?:\d+(?:\.\d*)?|\.\d+)(?:\/\d+)?$/.test(answer)) {
+      error.textContent = item.choices ? 'Enter A, B, C, or D.' : 'Enter a number or fraction.';
+      error.hidden = false;
+      return;
+    }
+    try {
+      saveQuality({ ...qualityWork, checks: { ...qualityWork.checks, [qualityItem]: {
+        answer, matches: grade(item, response), date: localDate(),
+      } } });
+      render();
+    } catch { flash('Could not save the answer check on this browser.'); }
+    return;
+  }
   if (form.id === 'repair-retry' && activeRepair) {
     event.preventDefault();
     const answer = new FormData(form).get('retry')?.trim();

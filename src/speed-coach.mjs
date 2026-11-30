@@ -1,3 +1,4 @@
+import { methodPairs, methodRepairItems } from './math-method-repair.mjs';
 import { grade } from './model.mjs';
 import { endVisit } from './study-plan.mjs';
 
@@ -78,9 +79,10 @@ const comparisonPairs = [
   ['calc-mixed-9', 'calc-mixed-3'],
 ];
 
-export function availableComparisons(attempts, seen) {
+export function availableComparisons(attempts, seen, skill) {
   const exposed = new Set([...attempts.map(entry => entry.ref.trim().toLowerCase()), ...seen]);
-  return comparisonPairs.filter(pair => pair.every(id => !exposed.has(id)));
+  const pairs = skill ? methodPairs.filter(pair => methodRepairItems.find(item => item.id === pair[0]).skill === skill) : comparisonPairs;
+  return pairs.filter(pair => pair.every(id => !exposed.has(id)));
 }
 
 function median(values) {
@@ -91,7 +93,11 @@ function median(values) {
 
 export function comparisonResults(items) {
   const byId = new Map(items.map(entry => [entry.question ?? entry.ref, entry]));
-  const pairs = comparisonPairs.map(pair => pair.map(id => byId.get(id))).filter(pair => pair.every(Boolean));
+  const pairs = [...comparisonPairs, ...methodPairs].flatMap(ids => {
+    const pair = ids.map(id => byId.get(id));
+    if (!pair.every(Boolean)) return [];
+    return [pair[0].strategy === 'desmos' ? pair.reverse() : pair];
+  });
   const valid = pairs.filter(pair => pair.every(entry => entry.outcome === 'correct' && Number.isFinite(entry.seconds)));
   return {
     completed: pairs.length,

@@ -1,5 +1,6 @@
 import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
 import { hadPacingIssue, marchFocus } from './march-plan.mjs';
+import { nextMethodRepair, pointLossPatterns } from './march-coaching.mjs';
 import { debriefRecommendation } from './bluebook-debrief.mjs';
 
 export const coachSections = { math: 'Math', reading: 'Reading and Writing' };
@@ -57,13 +58,15 @@ export function selectCoachCheck(bank, section, attempts, focus, opened = []) {
   return [...selected.filter((_, index) => index % 2 === 1), ...selected.filter((_, index) => index % 2 === 0)];
 }
 
-export function nextCoachAction(state, today, { active, canRetest, freshCount }) {
+export function nextCoachAction(state, today, { active, canRetest, freshCount, canCompare = () => false }) {
   if (active) return { kind: 'resume' };
   const queue = coachQueue(state, today);
   if (queue.due.length) {
     const review = queue.due.find(item => canRetest(item.skill));
     return { kind: 'retest', skill: (review ?? queue.due[0]).skill, inApp: Boolean(review) };
   }
+  const method = nextMethodRepair(pointLossPatterns(state.attempts, today), canCompare);
+  if (method) return { kind: 'method-repair', skill: method.skill, count: method.entries.length };
   const preferred = queue.section === 'Math' ? 'math' : 'reading';
   const debrief = debriefRecommendation(state, today, preferred);
   if (debrief) return debrief;

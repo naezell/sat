@@ -28,3 +28,34 @@ export function itemStats(attempts, item) {
   const rows = attempts.filter(row => row.ref === item.id && row.fresh && !row.trial && !row.guided && row.response);
   return { count: rows.length, correct: rows.filter(row => grade(item, row.response)).length };
 }
+
+function templateTokens(item) {
+  const source = ((item.passage ?? '') + ' ' + item.prompt).normalize('NFKC').toLowerCase();
+  return source.replace(/\d+(?:[.,]\d+)*/g, ' # ').match(/\p{L}+|#|[=+−^]/gu) ?? [];
+}
+
+export function reservedOverlap(groups) {
+  const rows = Object.entries(groups).flatMap(([group, items]) => items.map(item => ({
+    group, item, tokens: templateTokens(item),
+  })));
+  const findings = [];
+  const bigrams = tokens => new Set(tokens.slice(1).map((token, i) => tokens[i] + ' ' + token));
+  for (const row of rows) {
+    row.template = row.tokens.join(' ');
+    row.bigrams = bigrams(row.tokens);
+  }
+  for (const [index, left] of rows.entries()) {
+    for (const right of rows.slice(index + 1)) {
+      if (left.group === right.group || left.item.skill !== right.item.skill ||
+          Math.min(left.tokens.length, right.tokens.length) < 8) continue;
+      const shared = [...left.bigrams].filter(token => right.bigrams.has(token)).length;
+      const similarity = shared / (left.bigrams.size + right.bigrams.size - shared);
+      if (left.template === right.template || similarity >= 0.8) {
+        findings.push({ left: left.item.id, right: right.item.id, groups: [left.group, right.group],
+          kind: left.template === right.template ? 'Same normalized template' : 'Similar wording',
+          similarity: Math.round(similarity * 100) });
+      }
+    }
+  }
+  return findings.sort((a, b) => b.similarity - a.similarity);
+}

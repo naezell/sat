@@ -243,7 +243,7 @@ export function validateState(data) {
   }
   const calculatorSeen = data.calculatorSeen;
   if (calculatorSeen !== undefined && (!Array.isArray(calculatorSeen) || calculatorSeen.length > 100 ||
-      calculatorSeen.some(ref => typeof ref !== 'string' || !/^calc-mixed-[1-9][0-9]*$/.test(ref)))) {
+      calculatorSeen.some(ref => typeof ref !== 'string' || !/^calc-(?:mixed-[1-9][0-9]*|repair-(?:equivalent|nonlineareq|systems)-[1-4])$/.test(ref)))) {
     throw new Error('The backup contains invalid calculator practice history.');
   }
   const opened = data.readingModuleOpened;
