@@ -48,3 +48,13 @@ The app chooses a lower- or higher-difficulty second module independently for ea
 The two second-module paths and their thresholds are app-authored practice rules without psychometric calibration. Use Bluebook for official scaled scores and test readiness. See [SAT structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [College Board scoring](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
 
 Form B uses a separate original question bank. Retakes are labeled as rehearsal. Progress compares two 14-day periods for fresh independent accuracy and timed pace, with question counts. The Desmos course includes regression and equivalent-expression drills. Timed question lists and answer reviews can be filtered by guesses and other answer statuses.
+
+## Private sync and content review
+
+Progress offers opt-in sync on the hosted, signed-in preview. Each account owns one cloud copy. A revision check prevents another device’s update from being overwritten while you merge. Use the device or cloud preference for conflicting edits. Parent and tutor summaries are downloads you choose to share. Score sharing is optional.
+
+Bluebook debrief can fill labeled score fields from a pasted summary. Review the scores before saving. The pasted text stays in the current browser form.
+
+Content review checks item structure, exact duplicate text, and answer formatting. It shows basic local item statistics, saves draft revisions separately from published items, and tracks which feedback reports have been reviewed. Export drafts for repository review.
+
+The hosted Worker is built with `node scripts/build-worker.mjs`. The private-sync table is declared in `drizzle/0000_private_sync.sql`. The local static server still supports device-local practice without a backend.

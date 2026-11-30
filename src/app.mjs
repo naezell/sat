@@ -1,3 +1,5 @@
+import { mergeBackups, parseScoreSummary, syncRequest } from './sync-tools.mjs';
+import { auditBank, itemStats } from './content-quality.mjs';
 import { practiceProgress } from './practice-progress.mjs';
 import {
   resources, domains, skills, causes, confidence, outcomes, levels, scoreSources,
@@ -88,6 +90,14 @@ let noticeTimer;
 let scoreEditing;
 let activeRepair;
 let resultsFilter = 'all';
+let cloud;
+let syncBusy = false;
+let qualityOpen = false;
+let qualitySearch = '';
+let qualityItem = '';
+const qualityKey = 'sat-quality-work-v1';
+let qualityWork = { versions: {}, feedback: {} };
+try { qualityWork = JSON.parse(localStorage.getItem(qualityKey)) ?? qualityWork; } catch { /* Use a new local review log. */ }
 let lastDebrief;
 try {
   const saved = localStorage.getItem(dataKey);
@@ -135,7 +145,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -754,6 +764,10 @@ function debriefView() {
   return `${heading('Bluebook debrief', 'Use your score and the questions that slowed you down or tripped you up to pick your next practice.')}
     <div class="actions course-nav">${officialButton('myPractice', 'Open My Practice')} <a href="#today">Back to Today</a></div>
     <section class="card form-card">
+      <details class="plan-settings"><summary>Fill scores from a pasted summary</summary>
+        <p class="muted small">Paste labeled lines such as Total 1380, Math 690, Reading and Writing 690, and Test 7. Review the fields before saving.</p>
+        <label class="field">Score summary<textarea id="score-summary" maxlength="4000" rows="4"></textarea></label>
+        <div class="actions">${action('fill-score-summary', 'Fill score fields')}</div></details>
       <form id="bluebook-debrief">
         <div class="fields"><label class="field">Bluebook test number<input name="form" maxlength="70" placeholder="Example: 7" value="${esc(lastDebrief?.form)}"></label>
           <label class="field">Practice date<input name="date" type="date" required max="${today}" value="${lastDebrief?.date ?? today}"></label></div>
@@ -795,6 +809,107 @@ function practiceProgressView() {
       `<li>${esc(skills[row.skill].label)} · ${row.count} questions${row.cause ? ' · ' + esc(causes[row.cause]) : ''}
         ${lessons[row.skill] ? action('show-lesson', 'Open lesson', 'quiet', `data-skill="${row.skill}"`) : ''}</li>`).join('')}</ul>` : ''}
     </section>`;
+}
+
+function syncPanel() {
+  return `<section class="card speed-panel"><h2>Private cross-device sync</h2>
+    <p>Save this browser’s practice records to your signed-in account. On another device, check the cloud copy and choose how to combine the records.</p>
+    <div class="actions">${action('cloud-check', 'Check cloud copy', 'primary', syncBusy ? 'disabled' : '')}
+      ${cloud && !syncBusy ? cloud.state ?
+        action('cloud-device', 'Merge and keep device edits') + action('cloud-prefer', 'Merge and keep cloud edits') +
+          action('cloud-load', 'Load cloud copy on this device', 'quiet') +
+          action('cloud-delete', 'Delete cloud copy', 'quiet danger') : action('cloud-save', 'Save first cloud copy') : ''}
+    </div>
+    ${cloud ? `<p class="muted small">${cloud.state ? 'Cloud copy · ' + cloud.state.attempts.length +
+      ' practice records · ' + cloud.state.scores.length + ' scores' : 'This account has no cloud copy yet.'}</p>` : ''}
+    </section><section class="card speed-panel">
+      <h2>Share a practice summary</h2><p>Download an overview to share with a parent or tutor. The export includes practice counts and recurring skills.</p>
+      <label class="field"><input type="checkbox" id="family-scores"> Include scores in this export</label>
+      <div class="actions">${action('family-summary', 'Download shareable summary')}</div>
+    </section>`;
+}
+
+const qualityBanks = [...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems,
+  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...teachingItems];
+
+function qualityView() {
+  if (!qualityOpen) return `${heading('Content review', 'This workspace shows answer keys. Open it when you’re reviewing content.')}
+    <div class="actions">${action('open-quality', 'Open content review', 'primary')} <a href="#progress">Back to Progress</a></div>`;
+  const rows = auditBank(qualityBanks);
+  const selected = quizById[qualityItem];
+  const listed = qualitySearch ? rows.filter(({ item }) =>
+    (item.id + ' ' + skills[item.skill].label + ' ' + item.prompt).toLowerCase().includes(qualitySearch.toLowerCase())).slice(0, 25) :
+    rows.filter(row => row.issues.length).slice(0, 25);
+  const versions = qualityWork.versions[qualityItem] ?? [];
+  const version = versions.at(-1);
+  const stats = selected ? itemStats(state.attempts, selected) : null;
+  return `${heading('Content review', 'Check original questions, keep draft revisions, and triage reports from this browser.')}
+    <div class="actions"><a href="#progress">Back to Progress</a>
+      ${action('export-quality', 'Export audit and drafts')}</div>
+    <section class="card speed-panel"><h2>Question audit</h2>
+      <p>${rows.length} original items checked · ${rows.filter(row => row.issues.length).length} with structural findings</p>
+      <form id="quality-search"><label class="field">Search by ID, skill, or question text<input name="query" maxlength="180" value="${esc(qualitySearch)}"></label>
+      <div class="actions"><button class="btn primary" type="submit">Search questions</button></div></form>
+      <ul class="line-list">${listed.map(({ item, issues }) => `<li><strong>${esc(item.id)}</strong> · ${esc(skills[item.skill].label)}
+        ${issues.length ? '<p>' + esc(issues.join(' · ')) + '</p>' : ''}${action('quality-item', 'Review question', 'quiet', `data-id="${esc(item.id)}"`)}</li>`).join('')}</ul>
+      ${!listed.length ? '<p class="muted">No matching findings. Search to inspect a specific question.</p>' : ''}
+    </section>
+    ${selected ? `<section class="card speed-panel"><h2>${esc(selected.id)}</h2><p>Source · Original app bank</p>
+      ${passageView(selected)}<p>${esc(selected.prompt)}</p>
+      <p>Published key · ${esc(selected.choices?.[selected.answer] ?? selected.answer)}</p>
+      <p>${stats.correct}/${stats.count} fresh independent responses correct in this browser.</p>
+      <form id="quality-draft"><label class="field">Draft question text<textarea name="prompt" required maxlength="2500">${esc(version?.prompt ?? selected.prompt)}</textarea></label>
+      <label class="field">Draft answer ${selected.choices ? '(A, B, C, or D)' : '(numeric)'}<input name="key" required maxlength="20"
+        value="${esc(version?.key ?? (selected.choices ? 'ABCD'[selected.answer] : selected.answer))}"></label>
+      <label class="field">Draft explanation<textarea name="explanation" required maxlength="2500">${esc(version?.explanation ?? selected.explanation)}</textarea></label>
+      <div class="actions"><button class="btn primary" type="submit">Save draft version</button></div><p class="form-error" role="alert" hidden></p></form>
+      <p class="muted small">Drafts are local. Published questions use the reviewed repository version.</p>
+      ${versions.length ? `<details><summary>Draft history · ${versions.length}</summary><ul class="line-list">${[...versions].reverse().map(record =>
+        `<li>${esc(record.date)} · ${esc(record.key)}<p>${esc(record.prompt)}</p><p>${esc(record.explanation)}</p></li>`).join('')}</ul></details>` : ''}
+      </section>` : ''}
+    <section class="card speed-panel"><h2>Question feedback</h2><ul class="line-list">${(state.questionFeedback ?? []).map(report =>
+      `<li><strong>${esc(report.question)} · ${esc(feedbackCategories[report.category])}</strong><p>${esc(report.note)}</p>
+      ${action('triage-feedback', qualityWork.feedback[report.id] ? 'Reopen report' : 'Mark reviewed', 'quiet', `data-id="${esc(report.id)}"`)}
+      ${qualityWork.feedback[report.id] ? '<span class="muted">Reviewed</span>' : ''}</li>`).join('')}</ul></section>`;
+}
+
+function saveQuality(next) {
+  localStorage.setItem(qualityKey, JSON.stringify(next));
+  qualityWork = next;
+}
+
+async function syncAction(type) {
+  if (syncBusy || run) return flash('Finish the open practice session before syncing.');
+  const localAtStart = state;
+  syncBusy = true;
+  render();
+  try {
+    if (type === 'cloud-check') {
+      cloud = undefined;
+      const copy = await syncRequest('GET');
+      cloud = { revision: copy.revision, state: copy.state ? validateState(copy.state) : null };
+    } else if (cloud && type === 'cloud-load' && cloud.state) {
+      if (window.confirm('Replace this browser’s records with the last checked cloud copy?')) {
+        write(cloud.state);
+        result = undefined;
+        lastDebrief = undefined;
+        flash('Cloud copy loaded.');
+      }
+    } else if (cloud) {
+      if (type === 'cloud-delete' && !window.confirm('Delete the cloud copy? Records on this browser will stay here.')) return;
+      const snapshot = type === 'cloud-delete' ? null : cloud.state ? mergeBackups(localAtStart, cloud.state, type === 'cloud-prefer' ? 'cloud' : 'device') : localAtStart;
+      try {
+        const next = await syncRequest('PUT', { revision: cloud.revision, state: snapshot });
+        cloud = { revision: next.revision, state: snapshot };
+        if (snapshot && state === localAtStart) write(snapshot);
+        flash(snapshot ? 'Cloud copy saved.' : 'Cloud copy deleted.');
+      } catch (error) {
+        cloud = undefined;
+        throw error;
+      }
+    }
+  } catch (error) { flash(error.message); }
+  finally { syncBusy = false; if (page() === 'progress') render(); }
 }
 
 function progressView() {
@@ -846,9 +961,10 @@ function progressView() {
         </details>` : '<p class="muted">Use Report a question issue during practice or answer review. Saved reports appear here.</p>'}
     </section>
     <h2 class="section-heading">Your records</h2><section class="card">
-      <p class="muted">Scores and practice are saved in this browser. Export a backup before clearing browser data or moving to a different device.</p>
+      <p class="muted">Practice stays on this device until you save a cloud copy or export a backup.</p>
       <div class="actions">${action('export', 'Export backup')} ${action('import', 'Restore backup')} ${action('clear', 'Delete local records', 'quiet danger')}
-       <input type="file" id="backup" accept=".json,application/json" hidden></div></section>`;
+       <input type="file" id="backup" accept=".json,application/json" hidden></div></section>
+      ${syncPanel()}<div class="actions speed-panel"><a href="#quality">Content review</a></div>`;
 }
 
 function marchView() {
@@ -1363,7 +1479,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
@@ -1925,6 +2041,43 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
+  if (type.startsWith('cloud-')) return syncAction(type);
+  if (type === 'fill-score-summary') {
+    const values = parseScoreSummary(root.querySelector('#score-summary').value);
+    if (!Object.keys(values).length) return flash('No labeled scores found. Enter known values in the form below.');
+    const form = root.querySelector('#bluebook-debrief');
+    for (const [name, value] of Object.entries(values)) form.elements[name].value = value;
+    flash('Review the filled fields before saving.');
+    return;
+  }
+  if (type === 'family-summary') {
+    const { sections, patterns } = practiceProgress(state.attempts, localDate());
+    const includeScores = root.querySelector('#family-scores').checked;
+    const scores = includeScores ? Object.fromEntries(['official', 'bluebook'].map(source => {
+      const score = descending(state.scores).find(row => row.source === source);
+      return [source, score ? { total: score.total, math: score.math, reading: score.reading } : null];
+    })) : null;
+    downloadJson({ date: localDate(), recentPractice: sections.map(({ section, current }) => ({ section, ...current })),
+      recurringSkills: patterns.slice(0, 3).map(row => ({ skill: skills[row.skill].label, count: row.count })),
+      ...(scores ? { scores } : {}) }, 'sat-practice-summary');
+    return;
+  }
+  if (type === 'open-quality' || type === 'quality-item') {
+    qualityOpen = true;
+    qualityItem = Object.hasOwn(quizById, id) ? id : '';
+    render();
+    return;
+  }
+  if (type === 'export-quality') {
+    downloadJson({ findings: auditBank(qualityBanks).filter(row => row.issues.length)
+      .map(row => ({ id: row.item.id, issues: row.issues })), ...qualityWork }, 'sat-content-review');
+    return;
+  }
+  if (type === 'triage-feedback' && state.questionFeedback?.some(report => report.id === id)) {
+    try { saveQuality({ ...qualityWork, feedback: { ...qualityWork.feedback, [id]: !qualityWork.feedback[id] } }); render(); }
+    catch { flash('Could not save the review status on this device.'); }
+    return;
+  }
   if (type === 'filter-results' && result && ['all', 'miss', 'guess', 'skipped', 'flagged'].includes(id)) {
     resultsFilter = id;
     render();
@@ -2212,6 +2365,30 @@ root.addEventListener('submit', event => {
         'Set the slider to ' + position + ' to solve the equation in this question.') :
       grade(demo, answer) ? 'Correct. ' + demo.solution : 'Try again. Read the requested coordinate or parameter and verify using the equations.';
     feedback.hidden = false;
+    return;
+  }
+  if (form.id === 'quality-search' || form.id === 'quality-draft') {
+    event.preventDefault();
+    const data = new FormData(form);
+    if (form.id === 'quality-search') {
+      qualitySearch = data.get('query').trim();
+      render();
+      return;
+    }
+    const selected = quizById[qualityItem];
+    if (!selected) return;
+    const key = data.get('key').trim().toUpperCase();
+    const prompt = data.get('prompt').trim();
+    const explanation = data.get('explanation').trim();
+    const error = form.querySelector('.form-error');
+    try {
+      if (!prompt || !explanation || !(selected.choices ? /^[A-D]$/.test(key) :
+          /^-?\d+(?:\.\d+)?$/.test(key) && Number.isFinite(Number(key)))) throw new Error('Enter a prompt, a valid key, and an explanation.');
+      const versions = [...(qualityWork.versions[qualityItem] ?? []), { date: new Date().toISOString(), key, prompt, explanation }];
+      saveQuality({ ...qualityWork, versions: { ...qualityWork.versions, [qualityItem]: versions } });
+      render();
+      flash('Draft version saved.');
+    } catch (issue) { error.textContent = issue.message; error.hidden = false; }
     return;
   }
   if (form.id === 'reading-error-practice') {
