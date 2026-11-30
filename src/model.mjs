@@ -173,6 +173,14 @@ export function validateState(data) {
       } : {}),
     };
   });
+  const validStep = step => step?.kind === 'mixed' ||
+    (['retest', 'focus'].includes(step?.kind) && typeof step.skill === 'string' && enumHas(skills, step.skill));
+  const plan = data.dailyPlan;
+  const dailyPlan = validDate(plan?.date) && Array.isArray(plan.steps) && plan.steps.length > 0 &&
+    plan.steps.length <= 6 && plan.steps.every(validStep) && plan.steps.at(-1).kind === 'mixed' &&
+    plan.steps.slice(0, -1).every(step => step.kind !== 'mixed') &&
+    new Set(plan.steps.map(step => step.kind + ':' + step.skill)).size === plan.steps.length ?
+    { date: plan.date, steps: plan.steps.map(({ kind, skill }) => kind === 'mixed' ? { kind } : { kind, skill }) } : undefined;
   const runs = data.runs.map(record => {
     const adaptive = ['systems', 'nonlinearEq', 'equivalent', 'nonlinearFn'].includes(record?.adaptive?.skill) &&
       ['setup', 'concept', 'execution', 'pacing', 'variation'].includes(record.adaptive.mode);
@@ -186,14 +194,20 @@ export function validateState(data) {
         !inRange(record.recovered, 0, record.flaggedCorrect)) {
       throw new Error('The backup contains an invalid drill result.');
     }
+    const [dailyKind, dailySkill, extra] = typeof record.dailyStep === 'string' ? record.dailyStep.split(':') : [];
+    const dailyStep = (record.dailyStep === 'mixed' && record.kind === 'daily-mix') ||
+      (!extra && ((record.kind === 'lesson' && dailyKind === 'focus') || (record.kind === 'retest' && dailyKind === 'retest')) &&
+        validStep({ kind: dailyKind, skill: dailySkill }));
     return {
       id: cleanText(record.id, 80), date: record.date, title: cleanText(record.title, 80),
       total: record.total, correct: record.correct, flagged: record.flagged,
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'mixed-transfer', 'accuracy-trial'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
+      ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
-      ...(['hard-math', 'reading-diagnostic'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
+      ...(['hard-math', 'reading-diagnostic', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
       ...(record.accuracy && ['routine', 'usual', 'flagged'].includes(record.accuracy.form) &&
         ['math', 'reading'].includes(record.accuracy.section) && ['blank', 'recovered', 'reversed'].every(k =>
           inRange(record.accuracy[k], 0, record.total)) ? { accuracy: {
@@ -277,6 +291,10 @@ export function validateState(data) {
     .slice(-300).map(row => ({ id: cleanText(row.id, 80), skill: row.skill, level: row.level, date: row.date,
       ...(validDate(row.completed) && row.completed >= row.date ? { completed: row.completed } : {}) })) : undefined;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(dailyPlan ? { dailyPlan } : {}),
+    ...(Array.isArray(data.retestOpened) ? { retestOpened: [...new Set(data.retestOpened.filter(id =>
+      typeof id === 'string' && /^[a-z][a-z0-9-]{1,79}$/.test(id)))].slice(0, 1500) } : {}),
+    ...(inRange(data.weeklyGoal, 30, 1200) ? { weeklyGoal: data.weeklyGoal } : {}),
     ...(officialForms ? { officialForms } : {}),
     ...(officialAssignments ? { officialAssignments } : {}),
     ...(Array.isArray(data.labOpened) ? { labOpened: [...new Set(data.labOpened.filter(id =>

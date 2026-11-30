@@ -3,11 +3,12 @@ import { validateState } from './model.mjs';
 export function mergeBackups(device, cloud, preferred = 'device') {
   const [older, newer] = preferred === 'cloud' ? [device, cloud] : [cloud, device];
   const merged = { ...older, ...newer };
+  if (older.dailyPlan && older.dailyPlan.date > (newer.dailyPlan?.date ?? '')) merged.dailyPlan = older.dailyPlan;
   for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments']) {
     const records = [...(older[field] ?? []), ...(newer[field] ?? [])];
     if (records.length || older[field] || newer[field]) merged[field] = [...new Map(records.map(row => [row.id, row])).values()];
   }
-  for (const field of ['coachOpened', 'labOpened', 'pilotOpened', 'calculatorSeen', 'readingModuleOpened', 'mockOpened']) {
+  for (const field of ['retestOpened', 'coachOpened', 'labOpened', 'pilotOpened', 'calculatorSeen', 'readingModuleOpened', 'mockOpened']) {
     if (older[field] || newer[field]) merged[field] = [...new Set([...(older[field] ?? []), ...(newer[field] ?? [])])];
   }
   if (older.officialForms || newer.officialForms) {

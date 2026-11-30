@@ -321,3 +321,20 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   .debrief-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .debrief-note { grid-column: 1 / -1; }
 }
+
+.daily-gap h3 { margin-top: 1rem; }
+.daily-gap ol { padding-inline-start: 1.25rem; }
+.daily-scores { list-style: none; padding: 0; margin: .75rem 0; }
+.daily-scores li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .5rem; padding: .45rem 0; border-bottom: 1px solid var(--line); }
+.daily-scores li .muted { grid-column: 1 / -1; }
+.daily-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.daily-progress > div { display: grid; align-content: start; gap: .2rem; }
+.daily-progress strong { font-size: 1.3rem; }
+.daily-progress small { color: var(--muted); }
+.daily-progress progress { width: 100%; accent-color: var(--dark); }
+.today-details > .course-nav, .practice-tools, .practice-tools > .actions, .daily-settings { margin-top: 1rem; }
+.daily-settings { max-width: 26rem; }
+.daily-settings .field { margin-bottom: .65rem; }
+@media (max-width: 550px) {
+  .daily-progress { grid-template-columns: 1fr; }
+}
