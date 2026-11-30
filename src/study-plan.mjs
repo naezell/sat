@@ -1,5 +1,6 @@
 import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
 import { reportFocus } from './march-plan.mjs';
+import { isDebriefPacing } from './bluebook-debrief.mjs';
 
 export const defaults = { testDate: '', sessions: 4 };
 const cadence = { 3: [0, 2, 5], 4: [0, 1, 3, 5], 5: [0, 1, 2, 4, 6] };
@@ -56,12 +57,18 @@ export function weekPlan(state, today, lessonSkills) {
   const usedSkills = new Set();
   const baseline = state.runs.some(item => item.title === 'Math diagnostic') ||
     recent.some(item => skills[item.skill].section === 'Math' && !item.guided);
-  const mathTimeSinks = attemptFreshness(recent).filter(item => item.fresh && item.timed && item.seconds >= 120 &&
-    item.outcome !== 'skipped' && skills[item.skill].section === 'Math').length;
+  const mathTimeSinks = attemptFreshness(recent).filter(item => item.fresh && !item.guided && !item.trial &&
+    item.outcome !== 'skipped' && skills[item.skill].section === 'Math' &&
+    ((item.timed && item.seconds >= 120) || isDebriefPacing(item))).length;
   let mathDone = baseline;
   let readingDone = false;
   for (const [index, date] of days.entries()) {
     const due = reviews.find(item => item.due <= date && !usedSkills.has(item.skill));
+    if (index === days.length - 1 && !readingDone && entries.length > 0 &&
+        (!due || skills[due.skill].section === 'Math')) {
+      entries.push({ date, kind: 'reading', minutes: 15 });
+      continue;
+    }
     if (due) {
       usedSkills.add(due.skill);
       if (skills[due.skill].section === 'Reading and Writing') readingDone = true;
@@ -77,10 +84,6 @@ export function weekPlan(state, today, lessonSkills) {
     if (!mathDone) {
       entries.push({ date, kind: 'diagnostic', minutes: 30 });
       mathDone = true;
-      continue;
-    }
-    if (index === days.length - 1 && !readingDone && entries.length > 0) {
-      entries.push({ date, kind: 'reading', minutes: 15 });
       continue;
     }
     const weak = focus.find(item => !usedSkills.has(item.skill));

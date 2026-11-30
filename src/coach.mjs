@@ -1,5 +1,6 @@
 import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
 import { hadPacingIssue, marchFocus } from './march-plan.mjs';
+import { debriefRecommendation } from './bluebook-debrief.mjs';
 
 export const coachSections = { math: 'Math', reading: 'Reading and Writing' };
 export const repairCues = {
@@ -62,9 +63,11 @@ export function nextCoachAction(state, today, { active, canRetest, freshCount })
     const review = queue.due.find(item => canRetest(item.skill));
     return { kind: 'retest', skill: (review ?? queue.due[0]).skill, inApp: Boolean(review) };
   }
+  const preferred = queue.section === 'Math' ? 'math' : 'reading';
+  const debrief = debriefRecommendation(state, today, preferred);
+  if (debrief) return debrief;
   if (queue.repairs.length) return { kind: 'repair', entry: queue.repairs[0] };
 
-  const preferred = queue.section === 'Math' ? 'math' : 'reading';
   for (const section of [preferred, preferred === 'math' ? 'reading' : 'math']) {
     const count = freshCount(section, queue.focus);
     if (count) return { kind: 'fresh', section, count };

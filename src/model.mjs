@@ -145,11 +145,11 @@ export function validateState(data) {
   });
   const scores = data.scores.map(record => {
     if (!record || !validDate(record.date) || !enumHas(scoreSources, record.source) ||
-        !cleanText(record.id, 80) || !scaled(record.total, 400, 1600) ||
+        !cleanText(record.id, 80) || !(record.total === null || scaled(record.total, 400, 1600)) ||
         !nullableSection(record.math) || !nullableSection(record.reading) ||
-        (record.math !== null && record.reading !== null && record.math + record.reading !== record.total) ||
-        (record.math !== null && !scaled(record.total - record.math, 200, 800)) ||
-        (record.reading !== null && !scaled(record.total - record.reading, 200, 800))) {
+        (record.total === null ? (record.math === null) === (record.reading === null) :
+          (record.math !== null && record.reading !== null && record.math + record.reading !== record.total) ||
+          [record.math, record.reading].some(value => value !== null && !scaled(record.total - value, 200, 800)))) {
       throw new Error('The backup contains an invalid score.');
     }
     return {
@@ -315,7 +315,7 @@ export function bluebookTrend(scores) {
     const form = record.form.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
     const match = form.match(/(?:practice|test|form)*(\d+)$/);
     const key = match ? String(Number(match[1])) : form;
-    const include = record.comparable && key && !seenForms.has(key);
+    const include = record.total !== null && record.comparable && key && !seenForms.has(key);
     if (key) seenForms.add(key);
     return include;
   });

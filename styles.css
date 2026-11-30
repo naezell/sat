@@ -292,3 +292,12 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 #question-feedback::backdrop { background: #10241ccc; }
 #question-feedback .field + .field { margin-top: .75rem; }
 .feedback-report { overflow-wrap: anywhere; }
+
+#bluebook-debrief .plan-settings > p { margin: .35rem 0 .65rem; }
+#bluebook-debrief .plan-settings > legend, .debrief-question > legend { font-weight: 700; }
+.debrief-question { margin: .85rem 0; padding: .8rem; border: 1px solid var(--line); border-radius: 9px; }
+.debrief-question > legend { padding: 0 .3rem; }
+#debrief-questions:has(.debrief-question:only-child) [data-action="remove-debrief-question"] { display: none; }
+@media (max-width: 520px) {
+  #bluebook-debrief .fields { grid-template-columns: 1fr; }
+}

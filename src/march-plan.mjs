@@ -10,8 +10,9 @@ export function reportFocus(scores, today) {
     .sort((a, b) => b.date.localeCompare(a.date) || Number(b.source === 'official') - Number(a.source === 'official'));
   const baseline = chronological[0];
   const report = chronological.find(score => Object.keys(score.domainSignals ?? {}).length);
-  const math = baseline?.math ?? (baseline?.reading ? baseline.total - baseline.reading : null);
-  const reading = baseline?.reading ?? (baseline?.math ? baseline.total - baseline.math : null);
+  const total = baseline?.total ?? null;
+  const math = baseline?.math ?? (total !== null && baseline?.reading ? total - baseline.reading : null);
+  const reading = baseline?.reading ?? (total !== null && baseline?.math ? total - baseline.math : null);
   const section = math !== null && reading !== null && reading < math ? 'Reading and Writing' : 'Math';
   const priorities = Object.entries(report?.domainSignals ?? {}).filter(([, signal]) => signal !== 'strength')
     .sort(([left, a], [right, b]) => ranks[a] - ranks[b] ||
