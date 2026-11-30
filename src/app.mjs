@@ -23,6 +23,7 @@ import {
 import { createCalculatorDock } from './calculator-dock.mjs';
 import { marchTest, domainSignals, marchFocus, hadPacingIssue } from './march-plan.mjs';
 import { readingModules } from './reading-modules.mjs';
+import { hardMathItems } from './hard-math-module.mjs';
 import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachCheck, nextCoachAction } from './coach.mjs';
 import { coachItems } from './coach-items.mjs';
 import { usesLessonHints, lessonHints, revealLessonHint } from './guided-hints.mjs';
@@ -34,10 +35,11 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...Object.values(readingModules).flat(), ...coachItems].map(item => [item.id, item]));
+  ...calculatorItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
+  'hard-math': { title: 'Harder Math Module 2', seconds: 35 * 60 },
   review: { title: 'Skill review', seconds: 0 },
   lesson: { title: 'Guided practice', seconds: 0 },
   reading: { title: 'Reading and Writing maintenance', seconds: 11 * 60 },
@@ -405,6 +407,9 @@ function practiceView() {
     <div class="actions">${action('diagnostic', 'Start diagnostic', 'primary')}</div></section>
     <section class="card"><h2>Math module rehearsal</h2><p class="muted">22 original questions in 35 minutes. Flag problems, return to them, and review your raw results afterward.</p>
     <div class="actions">${action('module', 'Start module', 'primary')} ${officialButton('desmos', 'Open Desmos Test Mode')}</div></section>
+    <section class="card"><h2>Harder Math Module 2</h2><p class="muted">22 original questions in 35 minutes. Practice the harder second module without taking a full mock. After submitting, see which skills cost you time or points.</p>
+    ${state.hardMathOpened ? '<p class="muted small">You’ve opened this form before. Use it for rehearsal.</p>' : ''}
+    <div class="actions">${action('hard-math', 'Start harder Math module', 'primary')}</div></section>
     <section class="card"><h2>Math pacing sprint</h2><p class="muted">10 original problems in 16 minutes. Make a first pass, flag problems that need more time, then return.</p>
     <div class="actions">${action('pacing', 'Start pacing sprint', 'primary')}</div></section>
     <section class="card"><h2>Reading and Writing maintenance</h2><p class="muted">9 original questions in 11 minutes, covering grammar, evidence, and transitions.</p>
@@ -1119,6 +1124,7 @@ function resultsView() {
     (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
   return `${heading(metrics.title + ' results', metrics.mock ?
     'Raw practice accuracy. The 98 questions include 8 trial items excluded from totals. Use fresh Bluebook scores to measure readiness.' :
+    result.kind === 'hard-math' ? 'Raw accuracy on 22 original practice questions. Use Bluebook to track your official practice scores.' :
     'Use the worked solutions to identify a specific change for your next attempt.')}
     <section class="card"><h2>Session summary</h2>
     <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${guided ? 'First answers correct' : 'Final answers correct'}</span></div>
@@ -1128,7 +1134,8 @@ function resultsView() {
     ${nextRepair ? action('repair-question', 'Review a question now', 'primary', `data-id="${esc(nextRepair.id)}"`) : ''}
     ${action('close-results', 'Back to practice')}<a class="btn" href="#coach">Practice coach</a><a class="btn" href="#log">Mistake log</a></div></section>
     ${mockReport(metrics, result.items)}
-    ${metrics.readingForm ? readingSkillReport(result.items, metrics.repeated) : ''}
+    ${metrics.readingForm ? sectionSkillReport('Reading and Writing', result.items, metrics.repeated) : ''}
+    ${metrics.kind === 'hard-math' ? sectionSkillReport('Math', result.items, metrics.repeated) : ''}
     ${adaptiveReport(metrics, result.items)}
     ${calculatorReport(metrics, result.items)}
     ${pacingReplay(metrics, result.items)}
@@ -1148,9 +1155,9 @@ function resultsView() {
     }).join('')}</ul></section>`;
 }
 
-function readingSkillReport(items, repeated) {
+function sectionSkillReport(section, items, repeated) {
   const rows = Object.groupBy(items, entry => entry.skill);
-  return `<h2 class="section-heading">Reading and Writing by skill</h2><section class="card">
+  return `<h2 class="section-heading">${section} by skill</h2><section class="card">
     ${repeated ? '<p class="muted small">Previously opened form. This result is useful for rehearsal.</p>' : ''}
     <ul class="line-list">${Object.entries(rows).map(([skill, entries]) => {
       const correct = entries.filter(item => item.outcome === 'correct' || item.outcome === 'guess').length;
@@ -1194,7 +1201,8 @@ function start(kind, skill, walkStage, coach = false) {
   const calculator = kind === 'calc-lesson' || kind === 'calc-mix';
   const comparisons = kind === 'calc-compare' ? availableComparisons(state.attempts, state.calculatorSeen ?? []) : null;
   const readingForm = kind === 'reading-module' && Object.hasOwn(readingModules, skill) ? skill : null;
-  const repeated = Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
+  const hardMath = kind === 'hard-math';
+  const repeated = hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
   const topic = kind === 'calc-mix' ? 'mixed' : skill;
   let items;
   if (comparisons) items = comparisons.flatMap((pair, index) =>
@@ -1203,6 +1211,7 @@ function start(kind, skill, walkStage, coach = false) {
   else if (kind === 'adaptive') items = plan?.items ?? [];
   else if (kind === 'mock') items = mockForms.reading1;
   else if (kind === 'reading') items = readingPractice;
+  else if (hardMath) items = hardMathItems;
   else if (kind === 'reading-module') items = readingModules[readingForm] ?? [];
   else if (kind === 'coach-check') items = coachCheck(skill, coachQueue(state, localDate()).focus);
   else if (kind === 'pacing') items = pacingItems;
@@ -1225,8 +1234,9 @@ function start(kind, skill, walkStage, coach = false) {
   const seconds = kind === 'coach-check' ? items.length * (skill === 'math' ? 95 : 72) :
     kind === 'retest' ? items.length * (skills[skill].section === 'Math' ? 95 : 72) :
     kind === 'calc-mix' || comparisons ? items.length * 100 : plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
-  if (readingForm && !repeated) {
-    try { write({ ...state, readingModuleOpened: [...(state.readingModuleOpened ?? []), readingForm] }); }
+  if (!repeated && (readingForm || hardMath)) {
+    const opened = hardMath ? { hardMathOpened: true } : { readingModuleOpened: [...(state.readingModuleOpened ?? []), readingForm] };
+    try { write({ ...state, ...opened }); }
     catch (error) { return flash(error.message); }
   }
   if (kind === 'coach-check') {
@@ -1248,7 +1258,7 @@ function start(kind, skill, walkStage, coach = false) {
     startSeconds: seconds,
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
     ...(coach ? { coach: true } : {}),
-    ...(readingForm ? { readingForm, repeated } : {}),
+    ...(readingForm ? { readingForm, repeated } : hardMath ? { repeated } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {} } : {}),
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
@@ -1398,7 +1408,8 @@ function finish() {
   const summary = {
     id: completed.id, date: completed.date, title: specs[completed.kind].title +
       (completed.readingForm ? ' · Form ' + completed.readingForm.toUpperCase() : ''), kind: completed.kind, total: scored.length,
-    ...(completed.readingForm ? { readingForm: completed.readingForm, repeated: completed.repeated } : {}),
+    ...(completed.readingForm ? { readingForm: completed.readingForm, repeated: completed.repeated } :
+      completed.kind === 'hard-math' ? { repeated: completed.repeated } : {}),
     correct: scored.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
     flagged: scored.filter(entry => completed.flagged[entry.question]).length,
     flaggedCorrect: scored.filter(entry => completed.flagged[entry.question] &&
