@@ -58,3 +58,9 @@ Bluebook debrief can fill labeled score fields from a pasted summary. Review the
 Content review checks item structure, exact duplicate text, and answer formatting. It shows basic local item statistics, saves draft revisions separately from published items, and tracks which feedback reports have been reviewed. Export drafts for repository review.
 
 The hosted Worker is built with `node scripts/build-worker.mjs`. The private-sync table is declared in `drizzle/0000_private_sync.sql`. The local static server still supports device-local practice without a backend.
+
+## Coaching upgrades
+
+Today offers first-step diagnosis and a timed mixed follow-up when recent evidence qualifies. The first-step bank covers linear systems, nonlinear equations, command of evidence, and inferences. It records reasoning and the independent answer before showing a setup. Recurring independent errors can trigger an alternate worked approach. A supported skill that clears its second timed delayed retest can enter a separately reserved three-question transfer set. Missing, guessing, or leaving the focus question blank schedules another check.
+
+**Accuracy and pacing** offers four-question Module 1-style routines and matched strategy comparisons for both sections. The comparison uses raw outcomes and first-visit answer changes. **Precision drills** cover calculator setup, written versus submitted Math answers, and Reading distractors. **Official practice** tracks exposure and logs results with item IDs. **Weekly review** shows confidence patterns, recent transfer, scores, and a local tutor handoff when repeated errors follow different approaches. **Content review** shows unseen counts by skill, difficulty, and bank purpose.

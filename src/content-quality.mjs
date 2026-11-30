@@ -59,3 +59,18 @@ export function reservedOverlap(groups) {
   }
   return findings.sort((a, b) => b.similarity - a.similarity);
 }
+
+export function bankCoverage(groups, seenItems) {
+  const counts = new Map();
+  for (const [purpose, items] of Object.entries(groups)) {
+    for (const item of items) {
+      const key = [item.skill, item.level, purpose].join('/');
+      const row = counts.get(key) ?? { skill: item.skill, level: item.level, purpose, total: 0, fresh: 0 };
+      row.total++;
+      row.fresh += Number(!seenItems.has(item.id));
+      counts.set(key, row);
+    }
+  }
+  return [...counts.values()].sort((a, b) => a.purpose.localeCompare(b.purpose) ||
+    skills[a.skill].label.localeCompare(skills[b.skill].label) || a.level.localeCompare(b.level));
+}

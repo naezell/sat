@@ -40,9 +40,9 @@ export function startReviewPass(run, key, at) {
   return true;
 }
 
-export function replayForItem(run, item, key) {
+export function replayForItem(run, item, key, firstVisitOnly = false) {
   const id = item.id;
-  const pass = run.passes?.[key];
+  const pass = firstVisitOnly ? undefined : run.passes?.[key];
   const elapsed = run.elapsed?.[id];
   if (elapsed === undefined) return { visited: false, first: 0, last: 0, before: 'blank' };
   if (!pass && run.firstTimes?.[id] === undefined) return undefined; // A session started before pacing replay.

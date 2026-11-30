@@ -72,7 +72,7 @@ export const mixedTransferItems = [
   check('systems-2', 'systems', 'At a theater, 2 balcony seats and 3 floor seats cost $102. Three balcony seats and 2 floor seats cost $98. What is the price, in dollars, of one floor seat?', 22, 'Adding yields 5b + 5f = 200, so b + f = 40. Then 2(b + f) + f = 102, giving f = 22.'),
   check('nonlinear-1', 'nonlinearEq', 'The graph of y = x² − 2x meets the horizontal line y = 15 twice. What is the distance between the two intersection points?', 8, 'x² − 2x − 15 factors as (x − 5)(x + 3). The x-values are 5 and −3 at the same height, so the distance is 8.'),
   check('nonlinear-2', 'nonlinearEq', 'A ball modeled by h(t) = −t² + 9t is 14 meters high at two times. How many seconds pass between those times?', 5, 'Set −t² + 9t = 14. Then (t − 2)(t − 7) = 0, and 7 − 2 = 5.'),
-  check('evidence-1', 'evidence', 'Which observation would most directly support the conservator’s explanation?', 2, 'This comparison changes only the seal and measures the predicted outcome.',
+  check('evidence-1', 'evidence', 'Which observation would most directly support the conservator’s explanation?', 2, 'This comparison holds lighting constant, changes moisture, and measures fading.',
     'A conservator thinks the dye on a set of old posters faded primarily because its display cases admitted moist air, rather than because their lamps were too bright.',
     ['Posters near the case entrances had the brightest lamps.', 'Posters in dim galleries were frequently sealed.', 'Under identical lighting, a fresh dye sample faded much faster in a moist case than in an otherwise identical dry case.', 'Dry cases were placed farther from the entrance.']),
   check('evidence-2', 'evidence', 'Which finding most directly supports the historian’s claim?', 0, 'The original minutes link the feature to the stated goal.',
@@ -125,8 +125,12 @@ export function transferSet(state, distractors, skill) {
 
 export function pendingTransfer(state, today, canStart) {
   const timeline = attemptFreshness(state.attempts.filter(row => row.date <= today));
-  return [...timeline].reverse().find(row => row.fresh && !row.guided && !row.trial && row.reviewPass === 2 &&
-    row.timed && row.outcome === 'correct' && row.confidence !== 'low' && row.date >= addDays(today, -21) &&
-    canStart(row.skill) && !timeline.some(other => other.skill === row.skill && other.date >= row.date &&
-      ((other.transferCheck && other.date > row.date) || (other.transferCheck && timeline.indexOf(other) > timeline.indexOf(row)))))?.skill;
+  const lastTransfer = new Set();
+  for (const row of [...timeline].reverse()) {
+    if (!row.fresh || row.guided || row.trial) continue;
+    if (row.transferCheck) lastTransfer.add(row.skill);
+    if (row.reviewPass === 2 && row.timed && row.outcome === 'correct' && row.confidence !== 'low' &&
+        row.date >= addDays(today, -21) && !lastTransfer.has(row.skill) && canStart(row.skill)) return row.skill;
+  }
+  return undefined;
 }

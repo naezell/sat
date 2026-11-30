@@ -137,6 +137,8 @@ export function validateState(data) {
       ...(inRange(record.reviewPass, 1, 2) ? { reviewPass: record.reviewPass } : {}),
       ...(['target', 'sign', 'entry', 'boundary', 'scope', 'relationship', 'none'].includes(record.checkIssue) ?
         { checkIssue: record.checkIssue } : {}),
+      ...(['desmos', 'entry', 'distractor'].includes(record.precision) ? { precision: record.precision } : {}),
+      ...(cleanText(record.assignmentId, 80) ? { assignmentId: cleanText(record.assignmentId, 80) } : {}),
       ...(record.transferCheck === true ? { transferCheck: true } : {}),
       ...(record.trial === true ? { trial: true } : {}),
       ...(inRange(record.hintsUsed, 1, 2) ? { hintsUsed: record.hintsUsed } : {}),
@@ -263,7 +265,16 @@ export function validateState(data) {
   if (overrides !== undefined && (!Array.isArray(overrides) || overrides.length > 300 ||
       overrides.some(row => !row || !enumHas(skills, row.skill) || ![1, 2].includes(row.stage) ||
         !validDate(row.original) || !validDate(row.date)))) throw new Error('The backup contains invalid retest dates.');
+  const officialForms = Array.isArray(data.officialForms) ? data.officialForms.filter(row => row &&
+    cleanText(row.form, 70) && ['fresh', 'opened', 'completed'].includes(row.status) && validDate(row.date))
+    .slice(-300).map(row => ({ form: cleanText(row.form, 70), status: row.status, date: row.date })) : undefined;
+  const officialAssignments = Array.isArray(data.officialAssignments) ? data.officialAssignments.filter(row => row &&
+    cleanText(row.id, 80) && enumHas(skills, row.skill) && ['Easy', 'Medium', 'Hard'].includes(row.level) && validDate(row.date))
+    .slice(-300).map(row => ({ id: cleanText(row.id, 80), skill: row.skill, level: row.level, date: row.date,
+      ...(validDate(row.completed) && row.completed >= row.date ? { completed: row.completed } : {}) })) : undefined;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(officialForms ? { officialForms } : {}),
+    ...(officialAssignments ? { officialAssignments } : {}),
     ...(Array.isArray(data.labOpened) ? { labOpened: [...new Set(data.labOpened.filter(id =>
       typeof id === 'string' && /^(?:lab-(?:diagnose|transfer)-[a-z]+|accuracy-(?:routine|usual|flagged)-(?:math|reading))-[0-9]+$/.test(id)))].slice(0, 500) } : {}),
     ...(data.accuracyOrder && typeof data.accuracyOrder === 'object' ? { accuracyOrder: Object.fromEntries(

@@ -3,12 +3,22 @@ import { validateState } from './model.mjs';
 export function mergeBackups(device, cloud, preferred = 'device') {
   const [older, newer] = preferred === 'cloud' ? [device, cloud] : [cloud, device];
   const merged = { ...older, ...newer };
-  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback']) {
+  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments']) {
     const records = [...(older[field] ?? []), ...(newer[field] ?? [])];
-    if (records.length || field !== 'questionFeedback') merged[field] = [...new Map(records.map(row => [row.id, row])).values()];
+    if (records.length || older[field] || newer[field]) merged[field] = [...new Map(records.map(row => [row.id, row])).values()];
   }
   for (const field of ['coachOpened', 'labOpened', 'pilotOpened', 'calculatorSeen', 'readingModuleOpened', 'mockOpened']) {
     if (older[field] || newer[field]) merged[field] = [...new Set([...(older[field] ?? []), ...(newer[field] ?? [])])];
+  }
+  if (older.officialForms || newer.officialForms) {
+    const all = [...(older.officialForms ?? []), ...(newer.officialForms ?? [])];
+    merged.officialForms = [...new Map(all.map(row => [JSON.stringify(row), row])).values()];
+  }
+  if (older.officialAssignments || newer.officialAssignments) {
+    const finished = new Map([...(older.officialAssignments ?? []), ...(newer.officialAssignments ?? [])]
+      .filter(row => row.completed).map(row => [row.id, row.completed]));
+    merged.officialAssignments = merged.officialAssignments.map(row =>
+      finished.has(row.id) ? { ...row, completed: finished.get(row.id) } : row);
   }
   if (older.accuracyOrder || newer.accuracyOrder) merged.accuracyOrder = { ...older.accuracyOrder, ...newer.accuracyOrder };
   if (older.retestDates || newer.retestDates) {
@@ -20,7 +30,7 @@ export function mergeBackups(device, cloud, preferred = 'device') {
 
 export function syncDifferences(device, cloud) {
   const differences = { deviceOnly: 0, cloudOnly: 0, different: 0 };
-  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback']) {
+  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments']) {
     const deviceRows = new Map((device[field] ?? []).map(row => [row.id, row]));
     const cloudRows = new Map((cloud[field] ?? []).map(row => [row.id, row]));
     for (const [id, record] of deviceRows) {
