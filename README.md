@@ -21,7 +21,7 @@ Reminders use synced practice records and send at most one scheduled alert per d
 
 ## Study workflow
 
-- **Today’s timed mixed set** pulls from open practice in both sections, including new Hard questions. It uses unseen questions first, shortens the set if fresh supply is low, and labels repeat sets as rehearsal. Mocks and dedicated retest questions have their own banks.
+- **Today’s timed mixed set** pulls from open practice in both sections, including new Hard questions. It uses unseen questions first, shortens the set if fresh supply is low, and labels repeat sets as rehearsal. Today shows the remaining fresh count for each section. Mocks and dedicated retest questions have their own banks.
 
 - **First-session walkthrough** on Today offers an optional baseline, the 19-minute Math diagnostic, one recommended drill, and a delayed independent retest. The retest unlocks two local calendar days after the drill. A miss or a low-confidence answer schedules another fresh check. Walkthrough progress stays with the browser's records and is included in backups.
 

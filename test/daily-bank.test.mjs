@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dailyPractice } from '../src/daily-bank.mjs';
-import { dailyMix } from '../src/daily-session.mjs';
+import { dailyFreshCounts, dailyMix } from '../src/daily-session.mjs';
+import { rotationQuestions } from '../src/rotation-questions.mjs';
 import { dailyVariants } from '../src/daily-variants.mjs';
 import { auditBank, reservedOverlap } from '../src/content-quality.mjs';
-import { emptyState, grade, skills } from '../src/model.mjs';
+import { emptyState, grade, skills, validateState } from '../src/model.mjs';
 import { mockItems } from '../src/mock.mjs';
 import { lessonItems } from '../src/lessons.mjs';
 import { adaptiveItems } from '../src/adaptive.mjs';
@@ -13,19 +14,27 @@ import { proofRetests } from '../src/reading-proof.mjs';
 import { mixedTransferItems } from '../src/skill-lab.mjs';
 import { readingModules } from '../src/reading-modules.mjs';
 import { hardMathItems } from '../src/hard-math-module.mjs';
+import { accuracyItems } from '../src/accuracy-practice.mjs';
+import { readingDiagnostic, readingTransfer } from '../src/reading-clinic.mjs';
+import { diagnosisItems } from '../src/skill-lab.mjs';
+import { teachingItems } from '../src/teaching.mjs';
+import { calculatorItems } from '../src/desmos-course.mjs';
+import { readingClinicItems } from '../src/reading-clinic.mjs';
 
 test('open daily banks contain unique prompts and do not draw from reserved forms and checks', () => {
-  const protectedItems = [...mockItems, ...lessonItems, ...adaptiveItems.filter(item => item.mode === 'reserve'),
+  const protectedItems = [...mockItems, ...lessonItems, ...adaptiveItems.filter(item => ['reserve', 'setup', 'concept'].includes(item.mode)),
     ...methodRepairItems.filter(item => item.topic === 'repair-retest'), ...proofRetests, ...mixedTransferItems,
-    ...Object.values(readingModules).flat(), ...hardMathItems];
+    ...Object.values(readingModules).flat(), ...hardMathItems, ...accuracyItems, ...readingDiagnostic,
+    ...readingTransfer, ...diagnosisItems, ...teachingItems, ...readingClinicItems,
+    ...calculatorItems.filter(item => item.topic !== 'mixed')];
   const protectedIds = new Set(protectedItems.map(item => item.id));
   assert.equal(dailyPractice.some(item => protectedIds.has(item.id)), false);
   assert.deepEqual(auditBank(dailyPractice).flatMap(row => row.issues), []);
-  assert.deepEqual(reservedOverlap({ newItems: dailyVariants, protectedItems }), []);
+  assert.deepEqual(reservedOverlap({ newItems: [...dailyVariants, ...rotationQuestions], protectedItems }), []);
 });
 
 test('fresh daily runs stay balanced and shorten before repeating', () => {
-  const state = emptyState();
+  let state = emptyState();
   state.coachOpened = [];
   const seen = new Set();
   let full = 0;
@@ -41,9 +50,10 @@ test('fresh daily runs stay balanced and shorten before repeating', () => {
       seen.add(item.id);
       state.coachOpened.push(item.id);
     }
+    state = validateState(JSON.parse(JSON.stringify(state)));
   }
-  assert.ok(full >= 17);
-  assert.ok(seen.size >= 138);
+  assert.ok(full >= 95, '95 fresh eight-question sets with four questions per section');
+  assert.ok(seen.size >= 95 * 8);
 });
 
 test('known exposures are excluded even if they have no scored attempt', () => {
@@ -55,6 +65,10 @@ test('known exposures are excluded even if they have no scored attempt', () => {
   const bank = [ ...dailyPractice.slice(0, 7), dailyPractice.find(item => skills[item.skill].section === 'Reading and Writing'),
     { id: 'extra', skill: 'systems' } ];
   assert.deepEqual(dailyMix(bank, state, []).items.map(item => item.id), ['extra', bank.at(-2).id]);
+  assert.deepEqual(dailyFreshCounts(bank, state), { Math: 1, 'Reading and Writing': 1 });
+  state.coachOpened.push('extra', bank.at(-2).id);
+  assert.deepEqual(dailyFreshCounts(bank, state), { Math: 0, 'Reading and Writing': 0 });
+  assert.equal(dailyMix(bank, state, []).repeated, true);
 });
 
 test('original Math keys match independent numerical solutions', () => {
@@ -86,4 +100,39 @@ test('Reading and Writing keys match independently reviewed choices', () => {
   const reading = dailyVariants.filter(item => item.choices);
   assert.equal(reading.length, keys.length);
   reading.forEach((item, index) => assert.ok(item.choices[item.answer].startsWith(keys[index]), item.id));
+});
+
+
+test('every added Math item grades the solution derived independently from its stated inputs', () => {
+  const solutions = {
+    linear: ([fee, rate, total]) => (total - fee) / rate,
+    linearFunctions: ([first, start, second, middle, end]) => first + (end - start) * (second - first) / (middle - start),
+    systems: ([count, fast, slow, total]) => (total - count * fast) / (slow - fast),
+    nonlinearEq: ([difference, area]) => (Math.sqrt(difference ** 2 + 4 * area) - difference) / 2,
+    distributions: ([average, count, correction]) => (average * count + correction) / count,
+    models: ([initial, base, period, late, early]) => initial * (base ** (late / period) - base ** (early / period)),
+    area: ([width, length, volume]) => volume / (width * length),
+    circles: ([radius, offset]) => 2 * Math.sqrt(radius ** 2 - offset ** 2),
+    inequalities: ([budget, fixed, unit]) => Math.floor((budget - fixed) / unit),
+  };
+  for (const item of rotationQuestions.filter(item => !item.choices)) {
+    const inputs = item.prompt.match(/\d+/g).map(Number);
+    assert.equal(grade(item, String(solutions[item.skill](inputs))), true, item.id);
+  }
+});
+
+test('every reading form has the intended answer after shuffling the choices', () => {
+  const expected = [
+    /more .* in June/, /whereas the document guide/, /images with/, /Permanent identifiers/,
+    /need not reflect/, /at some point/, /concrete example of the search problem/, null,
+    /^Consequently,$/, /^However,$/, /^in one way:$/, /^is$/,
+  ];
+  const keys = new Set();
+  for (const item of rotationQuestions.filter(item => item.choices)) {
+    const pattern = +item.id.split('-').at(-1) - 1;
+    const answer = item.choices[item.answer];
+    if (expected[pattern]) assert.match(answer, expected[pattern], item.id);
+    else keys.add(answer);
+  }
+  assert.equal(keys.size, 28, 'each context has a distinct tested meaning');
 });

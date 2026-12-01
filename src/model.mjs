@@ -339,7 +339,7 @@ export function validateState(data) {
     ...(questionFeedback ? { questionFeedback } : {}),
     ...(data.hardMathOpened === true ? { hardMathOpened: true } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
-      typeof id === 'string' && /^(?:coach-(?:math|reading)-[0-9]{1,2}|p3-(?:hard-)?[a-zA-Z]+-[1-8])$/.test(id)))] } : {}),
+      typeof id === 'string' && /^[a-z][a-z0-9-]{1,79}$/i.test(id)))].slice(0, 1500) } : {}),
     ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),
     ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
     ...(study ? { study: { testDate: study.testDate, sessions: study.sessions,

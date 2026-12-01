@@ -8,7 +8,7 @@ import { expandedPractice, freshHardPractice, hardSkillItems } from './hard-skil
 import { questionFigure } from './question-figures.mjs';
 import { bankFilters, batchProgress, bluebookCalendar, calendarSummary, calendarTasks, checkpointRecord,
   finishCheckpoint, nextHardBatch, satDates, satTarget } from './official-cadence.mjs';
-import { buildDailyPlan, dailyDue, dailyMix, dailyStepKey, defaultWeeklyGoal, latestBluebookSections,
+import { buildDailyPlan, dailyDue, dailyFreshCounts, dailyMix, dailyStepKey, defaultWeeklyGoal, latestBluebookSections,
   nextDailyStep, pauseStudy, rankDailySkills, studySeconds, studySnapshot } from './daily-session.mjs';
 import { readinessReport } from './readiness.mjs';
 import { readBluebookSummary, readReportFile } from './report-import.mjs';
@@ -64,7 +64,7 @@ const reviewItems = [...questions, ...readingPractice, ...expandedPractice];
 const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
-const quizById = Object.fromEntries([...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
+const quizById = Object.fromEntries([...dailyPractice, ...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
   ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems].map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
@@ -641,6 +641,7 @@ function todayView() {
   const { due, ranked, saved, step, diagnosisOpen } = dailyStatus(today);
   const reviews = getReviews(state.attempts, state.retestDates);
   const progress = studySnapshot(state, today);
+  const fresh = dailyFreshCounts(dailyPractice, state);
   const active = run || diagnosisOpen;
   const complete = saved && !step && !active;
   const nextDescription = active ? 'Resume the practice you left open.' :
@@ -656,6 +657,7 @@ function todayView() {
       <p class="muted">${complete ? 'Come back tomorrow for a new session.' : esc(nextDescription)}</p>
       ${complete ? '' : `<p class="muted small">Plan for about 30–45 minutes, including time to review answers.</p>
       <div class="actions">${action('daily-start', 'Start today’s session', 'accent')}</div>`}
+      <p class="muted small">Fresh questions left for timed mixed practice · ${fresh.Math} Math · ${fresh['Reading and Writing']} Reading and Writing</p>
       ${unavailable ? `<p class="muted small">A fresh in-app retest is unavailable for ${esc(skills[unavailable.skill].label)}.
         See the official practice option under More tools.</p>` : ''}</section>
       ${dailyGap(today, ranked)}
@@ -1612,8 +1614,8 @@ function syncPanel() {
     </section>`;
 }
 
-const qualityBanks = [...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems, ...methodRepairItems,
-  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems];
+const qualityBanks = [...new Set([...dailyPractice, ...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems, ...methodRepairItems,
+  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems])];
 
 const reservedBanks = {
   'Mock A': Object.values(mockBank('a')).flat(),

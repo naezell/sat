@@ -1,8 +1,21 @@
+import { adaptiveItems } from './adaptive.mjs';
 import { coachItems } from './coach-items.mjs';
+import { calculatorItems } from './desmos-course.mjs';
 import { expandedPractice } from './hard-skill-practice.mjs';
+import { methodRepairItems } from './math-method-repair.mjs';
 import { readingPractice } from './mock-reading.mjs';
+import { pacingItems } from './pacing.mjs';
+import { precisionItems } from './precision-drills.mjs';
 import { questions } from './questions.mjs';
+import { rotationQuestions } from './rotation-questions.mjs';
 
-// These banks already serve open practice. Fixed forms, guided lessons, and
-// dedicated retests are intentionally excluded from the daily rotation.
-export const dailyPractice = [...coachItems, ...expandedPractice, ...questions, ...readingPractice];
+// Fixed forms and diagnostics keep their own items. Also exclude dedicated
+// checks, guided items, and clinic prompts that need a special response UI.
+export const dailyPractice = [
+  ...coachItems, ...expandedPractice, ...questions, ...readingPractice,
+  ...adaptiveItems.filter(item => !['setup', 'concept', 'reserve'].includes(item.mode)),
+  ...calculatorItems.filter(item => item.topic === 'mixed'), ...methodRepairItems.filter(item => item.topic === 'repair'),
+  ...pacingItems,
+  ...precisionItems.filter(item => item.mode === 'entry'),
+  ...rotationQuestions,
+].filter(item => !item.guided && !item.reserved);

@@ -44,7 +44,7 @@ export function nextDailyStep(plan, runs, due, canRetest) {
     (step.kind !== 'retest' || (dueSkills.has(step.skill) && canRetest(step.skill))));
 }
 
-export function dailyMix(bank, state, focus) {
+function dailyCandidates(bank, state) {
   const seen = new Set([
     ...state.attempts.map(row => row.ref), ...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
     ...(state.labOpened ?? []), ...(state.pilotOpened ?? []), ...(state.calculatorSeen ?? []),
@@ -52,6 +52,17 @@ export function dailyMix(bank, state, focus) {
   ].map(ref => ref.trim().toLowerCase()));
   const candidates = [...new Map(bank.filter(item => !item.guided && !item.reserved)
     .map(item => [item.id.toLowerCase(), item])).values()];
+  return { candidates, fresh: candidates.filter(item => !seen.has(item.id.toLowerCase())) };
+}
+
+export function dailyFreshCounts(bank, state) {
+  const counts = { Math: 0, 'Reading and Writing': 0 };
+  for (const item of dailyCandidates(bank, state).fresh) counts[skills[item.skill].section]++;
+  return counts;
+}
+
+export function dailyMix(bank, state, focus) {
+  const { candidates, fresh } = dailyCandidates(bank, state);
   const choose = pool => {
     const sections = ['Math', 'Reading and Writing'].map(section => {
       const items = pool.filter(item => skills[item.skill].section === section).sort((a, b) =>
@@ -66,8 +77,8 @@ export function dailyMix(bank, state, focus) {
     const count = Math.min(4, math.length, reading.length);
     return Array.from({ length: count }, (_, index) => [math[index], reading[index]]).flat();
   };
-  const fresh = choose(candidates.filter(item => !seen.has(item.id.toLowerCase())));
-  return fresh.length ? { items: fresh, repeated: false } : { items: choose(candidates), repeated: true };
+  const items = choose(fresh);
+  return items.length ? { items, repeated: false } : { items: choose(candidates), repeated: true };
 }
 
 export function latestBluebookSections(scores, today) {
