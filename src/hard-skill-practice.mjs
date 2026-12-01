@@ -1,3 +1,4 @@
+import { hardReadingExpansion } from './hard-reading-expansion.mjs';
 import { thinSkillItems } from './thin-skill-practice.mjs';
 import { dailyVariants } from './daily-variants.mjs';
 import { figureItems } from './figure-practice.mjs';
@@ -86,6 +87,7 @@ const reading = {
 
 export const hardSkillItems = [
   ...dailyVariants,
+  ...hardReadingExpansion,
   ...Object.entries(math).flatMap(([skill, rows]) => rows.map(([prompt, answer, explanation], index) => ({
     id: 'p3-hard-' + skill + '-' + (index + 1), skill, level: 'Hard', prompt, answer, explanation,
   }))),
