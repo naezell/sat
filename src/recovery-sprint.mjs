@@ -17,11 +17,11 @@ const math = [
   ['linearFunctions', 'A line through (−1, 8) and (5, −4) crosses the y-axis at what y-coordinate?', 6, 'The slope is −2. At x = 0, the value is 8 − 2 = 6.', 'Medium'],
 ].map(([skill, prompt, answer, explanation, level], i) => ({ id: 'recovery-math-' + (i + 1), skill, prompt, answer, explanation, level }));
 
-export const recoveryItems = [...math, ...reading];
 export function recoverySet(state, section) {
-  const items = section === 'math' ? math : section === 'reading' ? reading : [];
+  const forms = section === 'math' ? [math, secondMath] : section === 'reading' ? [reading, secondReading] : [[]];
   const exposed = new Set([...(state.labOpened ?? []), ...state.attempts.map(row => row.ref.toLowerCase())]);
-  return { items, repeated: items.some(item => exposed.has(item.id)) };
+  const fresh = forms.find(items => items.every(item => !exposed.has(item.id)));
+  return { items: fresh ?? forms[0], repeated: !fresh };
 }
 
 const recoveryReasons = [
@@ -35,3 +35,22 @@ for (const [index, item] of reading.entries()) {
   item.choiceReasons = [...recoveryReasons[index]];
   item.choiceReasons.splice(item.answer, 0, item.explanation);
 }
+
+const secondMath = [
+  ['nonlinearEq', 'For c>0, the equation x²−cx+81=0 has exactly one real solution. What is c?', 18, 'Its discriminant is c²−324. The positive value that makes it zero is 18.', 'Hard'],
+  ['percentages', 'A jacket marked $160 is reduced by 25%. What is the sale price?', 120, 'Pay 75% of $160.', 'Easy'],
+  ['systems', 'A booth sells 28 hats and scarves for $164. Hats cost $7 and scarves $5. How many hats were sold?', 12, 'If all 28 were scarves, the total is $140. Replacing one scarf with a hat raises the total by $2, so 24/2=12.', 'Medium'],
+  ['trig', 'A ramp rises 9 units over a horizontal run of 40. What is the sine of the angle the ramp makes with the horizontal?', 9/41, 'The ramp is the hypotenuse, of length 41. Sine is rise over hypotenuse.', 'Medium'],
+  ['linearFunctions', 'A linear cost function gives C(2)=17 and C(6)=37. What is C(0)?', 7, 'Cost increases by 5 per unit. Subtract 10 from C(2).', 'Medium'],
+].map(([skill, prompt, answer, explanation, level], i) => ({
+  id: 'recovery-math-second-' + (i + 1), skill, prompt, answer, explanation, level,
+}));
+const secondReading = makeReading([
+  ['connections','Text 1: Early clay markers in the central district show that the district introduced the city’s boundary system. Text 2: Almost all excavations in outlying districts have stopped above the layer in which the earliest markers would be found.','What qualification would the author of Text 2 add?','Unequal excavation depth could affect which district appears to have the earliest markers.','Excavations reveal that markers were made only downtown.','The boundary system originated outside the city.','Markers were never used to identify boundaries.','Exploration depth can account for the apparent pattern without locating the origin.'],
+  ['boundaries','The divers documented two organisms in the ____ neither was listed in the previous survey.','Which choice completes the text?','cavern;','cavern,','cavern','cavern but,','A semicolon joins two complete clauses.'],
+  ['transitions','The team expected the dark material to warm more slowly. ____ it reached the target temperature first.','Which transition fits?','Instead,','Therefore,','Similarly,','For example,','The outcome contradicts the expectation.'],
+  ['synthesis','Notes: Gear A turns 40 times per minute and has 24 teeth. Gear B turns 30 times per minute and has 32 teeth. Goal: compare rotation rates.','Which choice uses the notes to meet the goal?','Gear A turns 10 more times per minute than Gear B.','Gear A has 24 teeth.','Gear B turns 30 times per minute and has 32 teeth.','Both gears have an even number of teeth.','The goal calls for comparing turns per minute.'],
+  ['inferences','Patients who returned their paper forms had more recorded appointments than patients whose forms were missing. The database cannot show whether the missing forms belonged to patients whose appointments were recorded elsewhere.','What conclusion is supported?','The records alone may overstate the difference in appointments between the groups.','Patients with missing forms did not attend appointments.','The paper forms caused patients to book more appointments.','The database captures every appointment precisely.','Incomplete records can conceal appointments and inflate the apparent gap.'],
+], 'recovery-read-second', 'Medium', 3).map((item, index) => ({ ...item, level: index === 0 ? 'Hard' : 'Medium',
+  choiceReasons: item.choices.map((choice, at) => at === item.answer ? item.explanation : `${item.explanation} This choice does not follow.`) }));
+export const recoveryItems = [...math, ...reading, ...secondMath, ...secondReading];

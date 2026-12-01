@@ -1,3 +1,4 @@
+import { mistakePatterns } from './mistake-patterns.mjs';
 import { readingFollowups } from './reading-followups.mjs';
 import { transferVariants } from './transfer-variants.mjs';
 import { mathExpansion, readingDiagnosticsExpansion, readingTransfersExpansion } from './skill-lab-expansion.mjs';
@@ -79,6 +80,7 @@ export const diagnosisItems = [
   ...readingDiagnosticsExpansion.map(([skill, passage, prompt, choices, answer, setup, explanation, alternate]) =>
     reading(skill + '-3', skill, passage, prompt, choices, answer, setup, explanation, alternate)),
 
+  ...Object.values(mistakePatterns).map(row => row.practice),
 ];
 
 const check = (id, skill, prompt, answer, explanation, passage, choices) =>
