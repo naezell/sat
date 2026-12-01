@@ -1,3 +1,5 @@
+import { practiceReasons } from './practice-choice-reasons.mjs';
+
 // Distractor explanations are listed in displayed order with the answer omitted.
 const data = `
 hard-math-07|A point estimate is not the exact population value.|The interval goes below 51%.|The interval also includes percentages above 50%.
@@ -128,10 +130,52 @@ const parallel = new Map([
   [19, 21], [20, 21], [22, 24], [23, 24], [25, 27], [26, 27],
 ]);
 
+function mockReadingReasonId(id) {
+  const match = id.match(/^mock-b-reading-(core|lower)-(\d+)$/);
+  if (!match) return id;
+  const [, tier, number] = match;
+  const n = +number;
+  const matchCore = n <= 3 ? n : n >= 19 && n <= 21 ? 19 : n >= 25 ? 25 : null;
+  if (matchCore !== null) return `mock-b-reading-core-${String(matchCore).padStart(2, '0')}`;
+  if (tier === 'lower' && n >= 22 && n <= 24) return 'mock-b-reading-lower-22';
+  return `mock-b-reading-upper-${number}`;
+}
+
+function mockMathReasons(item) {
+  const match = item.id.match(/^mock-b-math-(?:core|lower)-(\d+)$/);
+  if (!match) return;
+  const n = +match[1];
+  const nums = [...item.prompt.matchAll(/-?\d+(?:\.\d+)?/g)].map(m => Number(m[0]));
+  const methods = {
+    1: x => `The variable term must equal the right-hand side minus 11. Substituting ${x} does not give that residual.`,
+    2: x => `With this value, the linear coefficient would be ${x - nums[0]}, instead of 3.`,
+    4: x => `The angle expressions sum to 4x − 4, which gives ${4 * x - 4}°, not 180°.`,
+    5: x => `The output at the midpoint must be the average of the given outputs. ${x} is ${x < +item.choices[item.answer] ? 'below' : 'above'} that average.`,
+    7: x => `With ${x} nine-jar boxes, the total would be the four-per-box baseline plus ${5 * x} extra jars. That is not the stated total.`,
+    8: x => `At three meters per gram, ${x} grams corresponds to ${3 * x} meters, not the requested length.`,
+    10: x => `The center has y-coordinate −4. This would put the top ${+(x + 4).toFixed(3)} units above the center, which is not the given radius.`,
+    11: x => `The intercept must make the line's value at x = 3 match the given point. Starting at ${x} and adding three slope increments does not reach that value.`,
+    12: x => `The power rule doubles the exponent in the denominator before subtraction. An exponent of ${x} does not match the resulting difference.`,
+    14: x => x < +item.choices[item.answer] ? `${x} fits, but a larger whole number also stays within budget.` :
+      `${x} kilometers alone cost $${7 * x}; adding the fixed fee would exceed the budget.`,
+    15: x => `The constant must be the square of half the linear coefficient. Using ${x} does not make the expression a perfect square.`,
+    16: x => x === .8 ? '0.8 uses the longer leg instead of the shorter leg.' :
+      `The ratio is three scale units over five, which does not equal ${x}.`,
+    18: x => `A ${x}% monthly increase gives a two-month multiplier of ${((1 + x / 100) ** 2).toFixed(4)}, not 1.44.`,
+    19: x => `For ${x} to be in the spring-only group, adding the overlap would need to give the stated spring total. It does not.`,
+    20: x => `The change from input 5 to 3 is two slope increments. Subtracting them from g(5) does not give ${x}.`,
+    22: x => `The volume multiplies by eight when the length doubles. ${x} is not eight times the original volume.`,
+  };
+  const reason = methods[n];
+  return reason && item.choices.filter((_, i) => i !== item.answer).map(choice => reason(Number(choice)));
+}
+
 export function addHardChoiceReasons(item) {
-  const mockReading = item.id.match(/^mock-b-reading-upper-(\d+)$/);
+  if (!item.choices || item.choiceReasons) return item;
+  const sourceId = mockReadingReasonId(item.id);
+  const mockReading = sourceId.match(/^mock-b-reading-upper-(\d+)$/);
   const counterpart = mockReading && parallel.get(+mockReading[1]);
-  const reasons = reasonsById.get(counterpart ? `mock-b-reading-upper-${String(counterpart).padStart(2, '0')}` : item.id);
+  const reasons = reasonsById.get(counterpart ? `mock-b-reading-upper-${String(counterpart).padStart(2, '0')}` : sourceId) ?? practiceReasons.get(sourceId) ?? mockMathReasons(item);
   if (reasons && !item.choiceReasons) {
     item.choiceReasons = [...reasons];
     item.choiceReasons.splice(item.answer, 0, item.explanation);

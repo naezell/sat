@@ -1,24 +1,10 @@
-import { addHardChoiceReasons } from '../src/hard-choice-reasons.mjs';
+import { questionById, wrongChoiceReason } from '../src/question-bank.mjs';
 import { unpackProgress } from '../src/sync-storage.mjs';
-import { dailyPractice } from '../src/daily-bank.mjs';
 import { emptyState, localDate, addDays, bluebookTrend, grade, skills, validateState } from '../src/model.mjs';
 import { studySnapshot, rankDailySkills } from '../src/daily-session.mjs';
 import { practiceProgress } from '../src/practice-progress.mjs';
 import { calendarSummary, calendarTasks } from '../src/official-cadence.mjs';
-import { questions } from '../src/questions.mjs';
-import { readingPractice } from '../src/mock-reading.mjs';
-import { lessonItems } from '../src/lessons.mjs';
-import { coachItems } from '../src/coach-items.mjs';
-import { expandedPractice } from '../src/hard-skill-practice.mjs';
-import { hardMathItems } from '../src/hard-math-module.mjs';
-import { readingModules } from '../src/reading-modules.mjs';
-import { mockItems } from '../src/mock.mjs';
-import { adaptiveItems } from '../src/adaptive.mjs';
-import { proofRetests } from '../src/reading-proof.mjs';
 import { privateJson } from './family-auth.mjs';
-
-const reviewedItems = new Map([...adaptiveItems, ...proofRetests, ...dailyPractice, ...questions, ...readingPractice, ...lessonItems, ...coachItems, ...expandedPractice,
-  ...hardMathItems, ...Object.values(readingModules).flat(), ...mockItems].map(addHardChoiceReasons).map(item => [item.id, item]));
 
 export const progressOwner = (env, uid) => 'firebase:' + env.FIREBASE_PROJECT_ID + ':' + uid;
 export const isParent = (env, uid) => Boolean(env.SAT_PARENT_UID && uid === env.SAT_PARENT_UID);
@@ -71,7 +57,7 @@ const moves = {
 
 export function tutorAttempt(state, id) {
   const row = state.attempts.find(entry => entry.id === id);
-  const item = reviewedItems.get(row?.ref);
+  const item = row && Object.hasOwn(questionById, row.ref) ? questionById[row.ref] : null;
   const response = row?.initialResponse ?? (row?.guided && !row?.timed ? row.response : '');
   if (!item || item.skill !== row.skill || row.outcome !== 'miss' || row.trial ||
       typeof response !== 'string' || !response || !['low', 'medium', 'high'].includes(row.confidence) ||
@@ -123,7 +109,7 @@ export async function tutorResponse(request, env, account) {
       .bind(owner, day, row.id).first();
     if (!opened) return privateJson({ error: 'Open a hint before revealing the worked answer.' }, 409);
     return privateJson({ answer: item.choices?.[item.answer] ?? item.answer, explanation: item.explanation,
-      reason: item.choiceReasons?.[Number(attempt.response)] });
+      reason: wrongChoiceReason(item, attempt.response) });
   }
 
   const existing = await env.DB.prepare('SELECT move, ai FROM sat_tutor_hints WHERE owner_id = ? AND day = ? AND attempt_id = ?')

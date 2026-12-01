@@ -17,8 +17,9 @@ export function auditBank(items, { requireChoiceReasons = false } = {}) {
     if (stems.get(stem) > 1) issues.push('Duplicate question text');
     if (!Object.hasOwn(skills, item.skill)) issues.push('Missing or invalid skill');
     if (!item.prompt?.trim() || !item.explanation?.trim()) issues.push('Missing prompt or explanation');
-    if (item.choices ? item.choices.length !== 4 || new Set(item.choices.map(choice => choice.trim().toLowerCase())).size !== 4 ||
-      !Number.isInteger(item.answer) || item.answer < 0 || item.answer > 3 : !Number.isFinite(item.answer)) {
+    const choiceCount = item.mode === 'distractor' ? 2 : 4;
+    if (item.choices ? item.choices.length !== choiceCount || new Set(item.choices.map(choice => choice.trim().toLowerCase())).size !== choiceCount ||
+      !Number.isInteger(item.answer) || item.answer < 0 || item.answer >= choiceCount : !Number.isFinite(item.answer)) {
       issues.push('Invalid answer or choices');
     }
     if (requireChoiceReasons && item.choices &&

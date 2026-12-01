@@ -1,4 +1,4 @@
-import { addHardChoiceReasons } from './hard-choice-reasons.mjs';
+import { questionBank as qualityBanks, questionById as quizById, wrongChoiceReason } from './question-bank.mjs';
 import { syncCapacity, syncCapacityWarning } from './sync-storage.mjs';
 import { dailyPractice } from './daily-bank.mjs';
 import { mountPushSettings } from './push-settings.mjs';
@@ -17,9 +17,9 @@ import { readBluebookSummary, readReportFile } from './report-import.mjs';
 import { officialOutcomes, parseOfficialLog, officialAttempts } from './official-log.mjs';
 import { precisionItems, precisionLabels, precisionResult } from './precision-drills.mjs';
 import { confidencePatterns, weeklyReview, plateauReport, formInventory } from './coach-reports.mjs';
-import { accuracyItems, accuracySet, accuracyForms, accuracySections, pacingRounds, checkIssues } from './accuracy-practice.mjs';
+import { accuracySet, accuracyForms, accuracySections, pacingRounds, checkIssues } from './accuracy-practice.mjs';
 import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diagnosisPriority, alternateCandidate, transferSet, pendingTransfer } from './skill-lab.mjs';
-import { proofGuided, proofRetests, unseenProofRetests } from './reading-proof.mjs';
+import { proofRetests, unseenProofRetests } from './reading-proof.mjs';
 import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
 import { methodRepairItems, methodSkills } from './math-method-repair.mjs';
 import { mergeBackups, syncRequest, syncDifferences } from './sync-tools.mjs';
@@ -37,7 +37,7 @@ import { desmosCourse, calculatorItems, freshCalculatorItems, calculatorMethodSt
 import { firstSession, walkthroughPhase, walkthroughReason, advanceWalkthrough, pickWalkRetest } from './walkthrough.mjs';
 import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
 import { defaults as studyDefaults, weekPlan, sessionInsights, endVisit } from './study-plan.mjs';
-import { mockBank, mockItems, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
+import { mockBank, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
 import {
   speedSections, paceCauses, paceCauseKeys, leavePaceQuestion, startReviewPass, replayForItem, summarizeReplay,
   availableComparisons, comparisonResults,
@@ -51,8 +51,8 @@ import { createCalculatorDock } from './calculator-dock.mjs';
 import { marchTest, domainSignals, marchFocus, hadPacingIssue } from './march-plan.mjs';
 import { readingModules } from './reading-modules.mjs';
 import { buildDebrief, debriefModules, debriefResults, scoreValues, bluebookFormKey } from './bluebook-debrief.mjs';
-import { readingDiagnostic, readingClinicItems, readingTransfer, readingMoves, readingFocus } from './reading-clinic.mjs';
-import { teachingItems, teachingMoves, freshTeachingItems, scaffoldFor } from './teaching.mjs';
+import { readingDiagnostic, readingMoves, readingFocus } from './reading-clinic.mjs';
+import { teachingMoves, freshTeachingItems, scaffoldFor } from './teaching.mjs';
 import { hardMathItems } from './hard-math-module.mjs';
 import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachCheck, selectCrossSection, nextCoachAction } from './coach.mjs';
 import { coachItems } from './coach-items.mjs';
@@ -66,8 +66,6 @@ const reviewItems = [...questions, ...readingPractice, ...expandedPractice];
 const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
-const quizById = Object.fromEntries([...dailyPractice, ...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems].map(addHardChoiceReasons).map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   'reading-diagnostic': { title: 'Reading and Writing diagnostic', seconds: 15 * 60 },
@@ -967,6 +965,11 @@ function teachingActions(skill) {
     ${fresh ? action('transfer', 'Try a fresh variant', '', `data-skill="${skill}"`) : ''}`;
 }
 
+function selectedChoiceFeedback(item, response) {
+  const reason = wrongChoiceReason(item, response);
+  return reason ? `<p><strong>Why your choice falls short</strong> · ${esc(reason)}</p>` : '';
+}
+
 function precisionView() {
   const item = precisionItems.find(entry => entry.id === precisionRun?.item);
   if (!item) return `${heading('Precision drills', 'Practice the small steps that can cost an otherwise solvable question.')}
@@ -987,7 +990,7 @@ function precisionView() {
     ${result ? `<div class="feedback" role="status"><strong>${result.correct ? 'Correct.' : 'Review this step.'}</strong>
       ${result.issue === 'entry' ? '<p>Your working value was right. The submitted answer needs a valid form or the correct value.</p>' : ''}
       ${item.mode === 'desmos' ? `<p><strong>Correct entries</strong> · ${esc(item.setups[Number(item.setupKey)])}</p>` : ''}
-      <p>${esc(item.explanation)}</p></div>
+      <p>${esc(item.explanation)}</p>${selectedChoiceFeedback(item, precisionRun.response)}</div>
       <div class="actions">${action('next-precision', 'Next drill', 'primary', `data-id="${item.mode}"`)}
         ${action('close-precision', 'All precision drills')}</div>` : `<form id="precision-drill">
       ${item.mode === 'desmos' ? `<fieldset><legend>${esc(item.setupPrompt)}</legend>${choose(item.setups, 'first')}</fieldset>
@@ -1235,6 +1238,7 @@ function skillLabView() {
         <div class="actions"><button class="btn primary">Save first move</button></div></form>` :
         phase === 'done' ? `<div class="feedback" role="status"><strong>${esc(findings[diagnosis.finding])}</strong>
           <p>${esc(alternate ? item.alternate : item.explanation)}</p>
+          ${selectedChoiceFeedback(item, diagnosis.first)}
           ${alternate ? '<p class="muted small">This explanation uses a different approach because the error has recurred.</p>' : ''}
           </div><div class="actions">${!alternate ? action('review-alternate', 'See another approach', '', `data-skill="${item.skill}"`) : ''}
             ${action('close-first-step', 'More first-step checks')}<a class="btn primary" href="#today">Back to Today</a></div>` :
@@ -1617,9 +1621,6 @@ function syncPanel() {
     </section>`;
 }
 
-const qualityBanks = [...new Set([...dailyPractice, ...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems, ...calculatorItems, ...methodRepairItems,
-  ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems])];
-
 const reservedBanks = {
   'Mock A': Object.values(mockBank('a')).flat(),
   'Mock B': Object.values(mockBank('b')).flat(),
@@ -1671,7 +1672,7 @@ function coverageView() {
 function qualityView() {
   if (!qualityOpen) return `${heading('Content review', 'This workspace shows answer keys. Open it when you’re reviewing content.')}
     <div class="actions">${action('open-quality', 'Open content review', 'primary')} <a href="#progress">Back to Progress</a></div>`;
-  const rows = auditBank(qualityBanks);
+  const rows = auditBank(qualityBanks, { requireChoiceReasons: true });
   const overlap = qualityOverlap();
   const selected = quizById[qualityItem];
   const listed = qualitySearch ? rows.filter(({ item }) =>
@@ -2120,7 +2121,7 @@ function quizView() {
     <p>${esc(locked ? item.explanation : tip || 'Your first answer is saved. Retry on your own or reveal a hint.')}</p>
     ${locked && run.kind === 'clinic' && run.work?.[item.id] ? `<p><strong>Your first step</strong> · ${esc(run.work[item.id])}</p>
       <p>Compare your step with the worked solution and identify where your reasoning differed.</p>` : ''}
-    ${locked && item.choiceReasons && first && !grade(item, first.answer) ? `<p><strong>Why your choice falls short</strong> · ${esc(item.choiceReasons[Number(first.answer)])}</p>` : ''}
+    ${locked && first ? selectedChoiceFeedback(item, first.answer) : ''}
     ${locked && item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}</div>` : ''}
     <div class="actions">
       ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
@@ -2338,8 +2339,7 @@ function resultsView() {
       ${entry.work ? `<p><strong>Your setup:</strong> ${esc(entry.work)}</p>` : ''}
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
-      ${entry.outcome === 'miss' && item.choiceReasons?.[entry.answer] ?
-        `<p><strong>Why your choice falls short</strong> · ${esc(item.choiceReasons[entry.answer])}</p>` : ''}
+      ${entry.outcome === 'miss' ? selectedChoiceFeedback(item, entry.answer) : ''}
       ${item.choiceReasons ? `<details><summary>Why each choice works or fails</summary><ul class="line-list">${item.choices.map((choice, i) =>
         `<li><strong>${'ABCD'[i]}. ${esc(choice)}</strong><p>${esc(item.choiceReasons[i])}</p></li>`).join('')}</ul></details>` : ''}
       ${item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}
@@ -3173,7 +3173,7 @@ root.addEventListener('click', event => {
     return;
   }
   if (type === 'export-quality') {
-    downloadJson({ findings: auditBank(qualityBanks).filter(row => row.issues.length)
+    downloadJson({ findings: auditBank(qualityBanks, { requireChoiceReasons: true }).filter(row => row.issues.length)
       .map(row => ({ id: row.item.id, issues: row.issues })), overlap: qualityOverlap(), ...qualityWork }, 'sat-content-review');
     return;
   }
@@ -3489,6 +3489,7 @@ root.addEventListener('submit', event => {
         ref: item.id, outcome: gradeResult.correct ? 'correct' : 'miss', guided: true,
         precision: item.mode, work: first, response, checkIssue: gradeResult.issue, level: item.level }] });
       precisionRun.result = gradeResult;
+      precisionRun.response = response;
       render();
     } catch (error) { flash(error.message); }
     return;
