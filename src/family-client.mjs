@@ -60,6 +60,8 @@ export async function setupFamilyAccount() {
     logout.onclick = async () => {
       logout.disabled = true;
       try {
+        try { await (await import('./push-settings.mjs')).unsubscribePush(account.uid); }
+        catch { /* Sign-out remains available if reminders are already gone. */ }
         await requestAccount('logout', {});
         refreshAccountPage();
       } catch { logout.disabled = false; status.textContent = 'Could not sign out. Try again when online.'; }
@@ -190,6 +192,6 @@ export async function familyRequest(endpoint, uid, body) {
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'That action is unavailable right now.');
+  if (!response.ok) throw Object.assign(new Error(data.error ?? 'That action is unavailable right now.'), { status: response.status });
   return data;
 }

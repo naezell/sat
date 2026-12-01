@@ -4,7 +4,7 @@ A Math-first study companion for the digital SAT. Study with original drills, mi
 
 ## Run locally
 
-Requires Python 3 for the local server and Node.js 22 or later for the tests. There are no dependencies to install.
+Requires Python 3 for the local server and Node.js 22 or later for the tests.
 
 ```sh
 npm ci
@@ -12,6 +12,12 @@ npm start
 ```
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `npm test` in another terminal. The app uses browser storage. Progress is specific to the browser and URL. Use Export backup and Restore backup under Progress when moving devices.
+
+## iPhone reminders
+
+In Safari, open the family app and use **Share → Add to Home Screen** with **Open as Web App** on. Launch from the new icon and sign in. Under **Progress → iPhone reminders**, choose a time and reminder types, tap **Turn on reminders**, and allow notifications. Use **Send a test alert** to check the setup.
+
+Reminders use synced practice records and send at most one scheduled alert per day, near the chosen time, when a fresh retest or a logged Bluebook debrief is ready. Lock-screen text leaves out scores, answers, and names. Each signed-in device can change or turn off its own reminders. Signing out turns them off for that device.
 
 ## Study workflow
 

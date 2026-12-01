@@ -1,3 +1,4 @@
+import { mountPushSettings } from './push-settings.mjs';
 import { wordQueue } from './word-review.mjs';
 import { backupReminder } from './backup-status.mjs';
 import { createFamilySync, setupFamilyAccount, familyRequest } from './family-client.mjs';
@@ -1570,7 +1571,24 @@ function syncPanel() {
     <p>Completed progress syncs to your account. Check the sync status next to your email.</p>
     <p id="family-last-sync">${backupMeta.lastSync ? 'Last successful sync · ' + dateTimeLabel(backupMeta.lastSync) : 'No successful sync on this device yet.'}</p>
     <p id="family-unsynced" ${backupMeta.unsyncedSince ? '' : 'hidden'}>This device has changes waiting to sync.</p>
-    ${action('family-sync', 'Sync now')}</section>`;
+    ${action('family-sync', 'Sync now')}</section>
+    <section class="card speed-panel" id="push-settings" aria-labelledby="push-title">
+      <h2 id="push-title">iPhone reminders</h2>
+      <p>Get an alert when you have a fresh retest or a Bluebook debrief to review.</p>
+      <p data-install>On your iPhone, open this site in Safari, tap Share, then Add to Home Screen. Open the app from its new icon and return to Progress.</p>
+      <form hidden>
+        <label class="field">Preferred time <input name="time" type="time" value="18:00" step="900" required></label>
+        <p class="muted small">Time zone <span data-zone></span>. Pick a time in 15-minute increments.</p>
+        <label class="field"><input name="retests" type="checkbox" checked> Fresh retests</label>
+        <label class="field"><input name="debriefs" type="checkbox" checked> Bluebook debriefs</label>
+        <div class="actions">
+          <button class="btn primary" type="submit">Turn on reminders</button>
+          <button class="btn" type="button" data-test hidden>Send a test alert</button>
+          <button class="btn quiet" type="button" data-disable hidden>Turn off reminders</button>
+        </div>
+      </form>
+      <p class="muted small" role="status"></p>
+    </section>`;
 
   const differences = cloud?.state ? syncDifferences(state, cloud.state) : null;
   return `<section class="card speed-panel"><h2>Private cross-device sync</h2>
@@ -2349,6 +2367,7 @@ function render() {
   root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
+  if (familyAccount) mountPushSettings(root.querySelector('#push-settings'), familyAccount.uid);
   syncCalculator();
   if (route === 'learn' && activeGraph) updateGraph();
   if (route === 'practice') beginVisit();

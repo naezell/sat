@@ -1,11 +1,12 @@
 import { configuredFamily, familyAuthRoute, familyIdentity, privateJson } from './family-auth.mjs';
 import { isParent, parentResponse, progressOwner, tutorResponse } from './family-features.mjs';
+import { reminderResponse, runReminders } from './reminders.mjs';
 import { handleSync } from './sync.mjs';
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    if (['/api/sat-sync', '/api/family-report', '/api/tutor'].includes(pathname) || pathname.startsWith('/api/account/')) {
+    if (['/api/sat-sync', '/api/family-report', '/api/tutor', '/api/reminders'].includes(pathname) || pathname.startsWith('/api/account/')) {
       if (!configuredFamily(env)) return privateJson({ error: 'Family sign-in setup is incomplete.' }, 503);
       const identity = familyIdentity(env);
       try {
@@ -17,6 +18,7 @@ export default {
         }
         const result = pathname === '/api/family-report' ? await parentResponse(request, env, account) :
           pathname === '/api/tutor' ? await tutorResponse(request, env, account) :
+          pathname === '/api/reminders' ? await reminderResponse(request, env, account) :
           await handleSync(request, env.DB, progressOwner(env, account.uid));
         const headers = new Headers(result.headers);
         for (const cookie of cookies) headers.append('set-cookie', cookie);
@@ -26,5 +28,8 @@ export default {
       }
     }
     return env.ASSETS.fetch(request);
+  },
+  async scheduled(event, env) {
+    await runReminders(env, event.scheduledTime);
   },
 };
