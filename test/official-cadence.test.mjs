@@ -93,7 +93,7 @@ test('Hard batches follow recent weak skills, keep an open assignment, and guide
   assert.equal(nextHardBatch({ ...afterDebrief, officialAssignments: [open] }, today).skill, 'equivalent');
   assert.equal(nextHardBatch({ ...afterDebrief, officialAssignments: [{ ...open, completed: today }] }, today).skill, 'evidence');
   assert.deepEqual(validateState({ ...state, officialAssignments: [open] }).officialAssignments, [open]);
-  assert.equal(nextHardBatch(state, today).skill, 'systems');
+  assert.equal(nextHardBatch(state, today).skill, 'evidence');
 });
 
 test('quick results feed Today and repeated or skipped IDs do not count toward the batch', () => {

@@ -54,7 +54,7 @@ test('week plan starts with a diagnostic, keeps Reading and Writing practice, an
   const start = emptyState();
   const plan = weekPlan(start, on, skills);
   assert.equal(plan.length, 4);
-  assert.equal(plan[0].kind, 'diagnostic');
+  assert.equal(plan[0].kind, 'balanced-diagnostic');
   assert.ok(plan.some(item => item.kind === 'reading'));
   const short = weekPlan({ ...start, study: { sessions: 5, testDate: '2026-12-01' } }, on, skills);
   assert.deepEqual(short.map(item => item.date), ['2026-11-29', '2026-11-30']);

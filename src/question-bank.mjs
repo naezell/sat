@@ -1,3 +1,4 @@
+import { recoveryItems } from './recovery-sprint.mjs';
 import { methodLabItems } from './math-method-lab.mjs';
 import { accuracyItems } from './accuracy-practice.mjs';
 import { adaptiveItems } from './adaptive.mjs';
@@ -15,7 +16,7 @@ import { pacingItems } from './pacing.mjs';
 import { precisionItems } from './precision-drills.mjs';
 import { questions } from './questions.mjs';
 import { readingClinicItems, readingDiagnostic, readingTransfer } from './reading-clinic.mjs';
-import { readingModules } from './reading-modules.mjs';
+import { allReadingModules as readingModules } from './reading-modules.mjs';
 import { proofGuided, proofRetests } from './reading-proof.mjs';
 import { diagnosisItems, mixedTransferItems } from './skill-lab.mjs';
 import { teachingItems } from './teaching.mjs';
@@ -24,7 +25,7 @@ export const questionBank = [...new Set([
   ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,
   ...mockItems, ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems,
   ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems,
-  ...diagnosisItems, ...mixedTransferItems, ...accuracyItems, ...precisionItems, ...methodLabItems,
+  ...diagnosisItems, ...mixedTransferItems, ...accuracyItems, ...precisionItems, ...methodLabItems, ...recoveryItems,
 ])].map(addHardChoiceReasons);
 
 export const questionById = Object.fromEntries(questionBank.map(item => [item.id, item]));

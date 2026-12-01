@@ -79,7 +79,10 @@ export function nextHardBatch(state, today, calibration = []) {
   const focus = reportFocus(state.scores, today);
   const domain = focus.priorities[0]?.[0];
   const drift = calibration.find(row => row.drift);
-  const skill = drift?.skill ?? ranked[0]?.skill ?? Object.keys(skills).find(key => skills[key].domain === domain) ?? 'systems';
+  const completed = (state.officialAssignments ?? []).filter(row => row.completed && row.completed <= today);
+  const reading = completed.filter(row => skills[row.skill]?.section === 'Reading and Writing').length;
+  const skill = drift?.skill ?? ranked[0]?.skill ?? Object.keys(skills).find(key => skills[key].domain === domain) ??
+    (reading <= completed.length - reading ? 'evidence' : 'systems');
   return { skill, level: 'Hard', batchSize: hardBatchSize, evidence: ranked.find(row => row.skill === skill), drift };
 }
 

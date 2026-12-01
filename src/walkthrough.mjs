@@ -37,7 +37,7 @@ export function diagnosticFocus(attempts, supported) {
 
 export function walkthroughReason(attempts, focus) {
   const item = diagnosticFocus(attempts, new Set([focus]));
-  if (!item) return 'Use this as a stretch check on a core Math skill.';
+  if (!item) return 'Use this as a stretch check on a core skill.';
   const reasons = [];
   if (item.misses) reasons.push(item.misses + (item.misses === 1 ? ' miss' : ' misses'));
   if (item.guesses) reasons.push(item.guesses + (item.guesses === 1 ? ' low-confidence answer' : ' low-confidence answers'));
@@ -53,7 +53,7 @@ export function advanceWalkthrough(state, stage, id, attempts, today, supported)
   if (!walk || walkthroughPhase(state, today) !== stage) return walk;
   if (stage === 'diagnostic' && attempts.some(attempt => attempt.outcome !== 'skipped')) {
     const focus = diagnosticFocus(attempts, supported)?.skill ??
-      (supported.has('nonlinearEq') ? 'nonlinearEq' : [...supported][0]);
+      attempts.find(attempt => supported.has(attempt.skill) && attempt.outcome !== 'skipped')?.skill ?? [...supported][0];
     return focus ? { ...walk, diagnosticId: id, skill: focus } : walk;
   }
   if (stage === 'repair' && attempts.some(attempt => attempt.skill === walk.skill && attempt.outcome !== 'skipped')) {

@@ -35,7 +35,7 @@ const advanced = {
     'The blend is 24 percentage points above 20%. That is 24/40 of the gap, so use 60% of the blend volume from the higher concentration.'],
   9: n => [`A circle has diameter endpoints (−${n}, 2) and (${n+6}, 10). The highest point lies on a horizontal tangent. What is the tangent’s y-intercept, rounded to the nearest tenth?`, Math.round((6+Math.hypot(n+3,4))*10)/10,
     'The midpoint has y-coordinate 6. Half of the diameter length is the hypotenuse found from half the horizontal and vertical differences. Add the radius to 6.'],
-  11: n => [`For x > 0, which exponent of x makes (x^k · x^(3/2))² / √x equal x^${2*n+4}.5? Enter k.`, n+1,
+  11: n => [`For x > 0, which exponent of x makes (x^k · x^(3/2))² / √x equal x^${2*n+4}.5?`, n+1,
     'The exponent on the left is 2k + 3 − 1/2 = 2k + 2.5. Equate exponents and solve.'],
   14: n => [`The line y = ${2*n}x + c touches y = 2x² + ${n+10} in one point. What is c?`, n+10-n*n/2,
     'Subtract the line from the parabola. At the vertex x = n/2, the difference must be zero.'],
@@ -45,11 +45,52 @@ const advanced = {
     'The volume factor is the square of the radius factor times the height factor, or 2.25 × 2 = 4.5.'],
 };
 
-export function mathBank(branch, seed) {
+// One scored data slot and one scored geometry slot become Advanced Math.
+const replacements = {
+  core: {
+    7: ['nonlinearFn', 'A camera records 240 frames on its first cycle and 180 on its second. The count follows a geometric sequence. Which expression gives the count on cycle n, where n ≥ 1?', ['240(3/4)^(n−1)', '180(3/4)^(n−1)', '240(3/4)^n', '240 − 60(n−1)'], 'Multiply by 180/240 = 3/4 after each cycle. At n = 1, the exponent is zero.'],
+    9: ['equivalent', 'Which expression equals (6z² − 13z + 6)/(3z − 2) for every z for which the quotient is defined?', ['2z − 3', '2z + 3', '3z − 2', '2z − 2'], 'Factor the numerator as (3z − 2)(2z − 3), then cancel for z ≠ 2/3.'],
+  },
+  lower: {
+    7: ['nonlinearEq', 'For which value of x is √(x + 13) = 5?', ['12', '38', '−8', '25'], 'Square both sides to get x + 13 = 25, then subtract 13 and check.'],
+    9: ['nonlinearFn', 'The model h(t) = 5 + 12(1/2)^t gives the temperature in degrees above a reference point, t hours after a cooling system turns on. What temperature does the model approach?', ['5', '0', '12', '17'], 'The exponential term approaches zero, so the constant 5 remains.'],
+  },
+  upper: {
+    7: ['equivalent', 'For x > 0, which expression is equivalent to (x^(3/4) · x^(−1/2))³ divided by x^(1/4)?', ['x^(1/2)', 'x^(3/4)', 'x', 'x^(1/4)'], 'Inside the parentheses the exponents sum to 1/4. Raising to 3 gives 3/4, then division subtracts 1/4.'],
+    9: ['nonlinearFn', 'A model of the form f(t) = k + ab^t gives f(0) = 19, f(1) = 13, and f(2) = 10. What is f(3)?', ['8.5', '7', '9', '5.5'], 'Consecutive differences are −6 and −3, so their ratio is b = 1/2. The next difference is −1.5.'],
+  },
+};
+
+const distractorReasons = {
+  core: {
+    7: ['This gives 180 at the first cycle.', 'The first cycle would already have been multiplied by 3/4.', 'This subtracts a fixed amount instead of multiplying by a fixed ratio.'],
+    9: ['The positive constant would give the wrong middle term.', 'This is the factor that cancels.', 'Multiplying by the denominator would give a constant of 4 instead of 6.'],
+  },
+  lower: {
+    7: ['After squaring, subtract 13 instead of adding it.', 'This solves x + 13 = 5 without squaring the right side.', 'This is the value of x + 13, before subtracting 13.'],
+    9: ['The exponential part approaches zero, but the constant remains.', 'This is the initial size of the decay term.', 'This is the initial model value at t = 0.'],
+  },
+  upper: {
+    7: ['This omits subtracting the denominator exponent.', 'This is too large because the net exponent is 3/4 − 1/4.', 'This stops at the exponent inside the parentheses.'],
+    9: ['This repeats the last difference of −3 instead of halving it.', 'The next change is −1.5, not −1.', 'This subtracts too much. The differences shrink by half each step.'],
+  },
+};
+export function mathBank(branch, seed, revised = true) {
   return shapes.map(([skill, craft], index) => {
+    const id = `mock-b-math-${branch}-${index+1}`;
+    const level = branch === 'upper' ? 'Hard' : branch === 'lower' ? 'Easy' : 'Medium';
+    const replacement = revised && replacements[branch][index];
+    if (replacement) {
+      const [skill, prompt, authored, explanation] = replacement;
+      const answer = (index + seed) % 4;
+      const choices = authored.slice(1);
+      choices.splice(answer, 0, authored[0]);
+      const choiceReasons = choices.map((choice, at) => at === answer ? explanation : distractorReasons[branch][index][authored.indexOf(choice) - 1]);
+      return { id: id + '-revised', level, skill, prompt, explanation, choices, answer, choiceReasons };
+    }
     const n = seed + index % 3;
     const [prompt, key, explanation] = (branch === 'upper' && advanced[index] ? advanced[index] : craft)(n);
-    const item = { id: `mock-b-math-${branch}-${index+1}`, level: branch === 'upper' ? 'Hard' : branch === 'lower' ? 'Easy' : 'Medium', skill, prompt, explanation };
+    const item = { id, level, skill, prompt, explanation, family: 'mock-b-math-' + (branch === 'upper' && advanced[index] ? 'advanced-' : 'base-') + index };
     if ([2, 5, 8, 12, 16, 20].includes(index)) return { ...item, answer: key };
     const offset = Math.abs(key) > 5 ? 2 : .1;
     const answer = (index + seed) % 4;

@@ -28,7 +28,7 @@ test('one debrief saves a partial score and multiple questions and survives back
   assert.equal(after.scores[0].math, 670);
   assert.deepEqual(after.scores[0].domainSignals, { advanced: 'focus' });
   assert.equal(bluebookTrend(after.scores).length, 0);
-  assert.equal(reportFocus(after.scores, date).section, 'Math');
+  assert.equal(reportFocus(after.scores, date).section, undefined);
   assert.deepEqual(after.attempts.map(x => [x.ref, x.outcome, x.confidence]), [
     ['Bluebook · 7, Math Module 2, Q5', 'miss', 'unknown'],
     ['Bluebook · 7, Math Module 2, Q21', 'guess', 'low'],

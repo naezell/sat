@@ -1,3 +1,4 @@
+import { hardReadingItems } from './hard-reading-module.mjs';
 import { makeReading } from './mock-reading.mjs';
 
 const formA = [
@@ -71,3 +72,6 @@ for (const items of Object.values(readingModules)) {
     for (const item of items.slice(block[1] - 2, block[1])) item.level = 'Hard';
   }
 }
+
+
+export const allReadingModules = { ...readingModules, hard: hardReadingItems };

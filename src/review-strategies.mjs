@@ -1,5 +1,3 @@
-import { readingModules } from './reading-modules.mjs';
-
 export const readingOrders = { linear: 'Linear order', grammar: 'Grammar first' };
 const grammarSkills = new Set(['boundaries', 'form', 'transitions', 'synthesis']);
 
@@ -12,7 +10,7 @@ export function readingSequence(items, order) {
 
 export function nextReadingTrial(state, initial = 'linear') {
   const results = state.runs.filter(row => row.readingOrder && row.readingForm && !row.repeated);
-  const remaining = Object.keys(readingModules).filter(form => !state.readingModuleOpened?.includes(form) &&
+  const remaining = ['a', 'b'].filter(form => !state.readingModuleOpened?.includes(form) &&
     !state.runs.some(row => row.readingForm === form));
   if (results.length >= 2 || remaining.length < 2 - results.length) return undefined;
   // First completion fixes the second condition.

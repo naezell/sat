@@ -1,3 +1,4 @@
+import { qualifies, testDayDetails } from './test-day-details.mjs';
 export const resources = {
   bluebook: 'https://satsuite.collegeboard.org/practice/practice-tests/bluebook',
   myPractice: 'https://mypractice.collegeboard.org/',
@@ -173,7 +174,8 @@ export function validateState(data) {
     return {
       id: cleanText(record.id, 80), date: record.date, source: record.source, total: record.total,
       math: record.math, reading: record.reading, form: cleanText(record.form, 80),
-      comparable: bool(record.comparable),
+      comparable: record.testDay && record.source === 'bluebook' ? qualifies(testDayDetails(record.testDay)) : bool(record.comparable),
+      ...(record.testDay && record.source !== 'other' ? { testDay: testDayDetails(record.testDay) } : {}),
       ...(record.domainSignals && typeof record.domainSignals === 'object' ? {
         domainSignals: Object.fromEntries(Object.entries(record.domainSignals).filter(([key, signal]) =>
           enumHas(domains, key) && ['focus', 'watch', 'strength'].includes(signal))),
@@ -211,13 +213,13 @@ export function validateState(data) {
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && !record.repeated && ['linear', 'grammar'].includes(record.readingOrder) &&
         inRange(record.orderBlank, 0, record.total) ? { readingOrder: record.readingOrder, orderBlank: record.orderBlank } : {}),
-      ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
+      ...(record.kind === 'reading-module' && ['a', 'b', 'hard'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
-      ...(['hard-math', 'reading-diagnostic', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
-      ...(record.accuracy && ['routine', 'usual', 'flagged'].includes(record.accuracy.form) &&
+      ...(['hard-math', 'reading-diagnostic', 'balanced-diagnostic', 'recovery-sprint', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
+      ...(record.accuracy && ['routine', 'usual', 'flagged', 'recovery'].includes(record.accuracy.form) &&
         ['math', 'reading'].includes(record.accuracy.section) && ['blank', 'recovered', 'reversed'].every(k =>
           inRange(record.accuracy[k], 0, record.total)) ? { accuracy: {
         ...(record.accuracy.round === 2 && record.accuracy.form !== 'routine' ? { round: 2 } : {}),
@@ -233,6 +235,7 @@ export function validateState(data) {
       ...(['intersections', 'systems', 'tables', 'choice', 'mixed', 'regression', 'identity'].includes(record.calculatorTopic) ? { calculatorTopic: record.calculatorTopic } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math },
         ...(record.mockForm === 'a' || record.mockForm === 'b' ? { mockForm: record.mockForm } : {}),
+        ...(record.mockRevision === 2 ? { mockRevision: record.mockRevision } : {}),
         ...(record.repeated === true ? { repeated: true } : {}) } : {}),
       ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
@@ -267,7 +270,7 @@ export function validateState(data) {
     const optionalDate = date => date === '' || validDate(date);
     if (!walk || !validDate(walk.started) || !optionalDate(walk.due) || !optionalDate(walk.completed) ||
         typeof walk.diagnosticId !== 'string' || typeof walk.repairId !== 'string' ||
-        typeof walk.lastRetestId !== 'string' || (walk.skill !== '' && skills[walk.skill]?.section !== 'Math') ||
+        typeof walk.lastRetestId !== 'string' || (walk.skill !== '' && !enumHas(skills, walk.skill)) ||
         (walk.diagnosticId && !walk.skill) || (walk.repairId && (!walk.due || !walk.diagnosticId)) ||
         (walk.completed && (!walk.lastRetestId || !walk.repairId)) ||
         (walk.openedRetests !== undefined && (!Array.isArray(walk.openedRetests) || walk.openedRetests.length > 100 ||
@@ -342,12 +345,12 @@ export function validateState(data) {
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
       typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer|proof-guided|proof-retest)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
     ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
-    ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => form === 'a' || form === 'b'))] } : {}),
+    ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => ['a', 'b', 'hard'].includes(form)))] } : {}),
     ...(questionFeedback ? { questionFeedback } : {}),
     ...(data.hardMathOpened === true ? { hardMathOpened: true } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
       typeof id === 'string' && /^[a-z][a-z0-9-]{1,79}$/i.test(id)))].slice(0, 1500) } : {}),
-    ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => form === 'a' || form === 'b'))] } : {}),
+    ...(Array.isArray(opened) ? { readingModuleOpened: [...new Set(opened.filter(form => ['a', 'b', 'hard'].includes(form)))] } : {}),
     ...(calculatorSeen ? { calculatorSeen: [...new Set(calculatorSeen)] } : {}),
     ...(study ? { study: { testDate: study.testDate, sessions: study.sessions,
       ...([10, 20, 40].includes(study.minutes) ? { minutes: study.minutes } : {}),

@@ -3,9 +3,10 @@ const pdf = ['build/pdf.min.mjs', 'build/pdf.worker.min.mjs', 'LICENSE'].map(fil
 const entries = ['index.html', 'styles.css', ...pdf, ...(await readdir('src')).filter(name => name.endsWith('.mjs')).map(name => 'src/' + name)];
 const assets = Object.fromEntries(await Promise.all(entries.map(async file => ['/' + file, await readFile(file, 'utf8')])));
 await mkdir('dist/server', { recursive: true });
-const model = await readFile('src/model.mjs', 'utf8');
-const sync = (await readFile('worker/sync.mjs', 'utf8')).replace(/^import[^\n]+\n/, '');
-await writeFile('dist/server/index.js', model + '\n' + sync + `
+const syncSources = ['src/test-day-details.mjs', 'src/model.mjs', 'src/sync-storage.mjs', 'worker/sync.mjs'];
+const syncCode = (await Promise.all(syncSources.map(file => readFile(file, 'utf8'))))
+  .map(source => source.replace(/^import[^\n]+\n/gm, '')).join('\n');
+await writeFile('dist/server/index.js', syncCode + `\n
 const assets = ${JSON.stringify(assets)};
 export default {
   async fetch(request, env) {

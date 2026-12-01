@@ -86,5 +86,5 @@ test('Today starts without scores and finds fresh questions in either section', 
   const state = emptyState();
   const actions = { canRetest: () => false, freshCount: section => section === 'math' ? 0 : 4 };
   assert.deepEqual(nextCoachAction(state, on, actions), { kind: 'fresh', section: 'reading', count: 4 });
-  assert.deepEqual(nextCoachAction(state, on, { ...actions, freshCount: () => 0 }), { kind: 'official', section: 'math' });
+  assert.deepEqual(nextCoachAction(state, on, { ...actions, freshCount: () => 0 }), { kind: 'official', section: 'reading' });
 });

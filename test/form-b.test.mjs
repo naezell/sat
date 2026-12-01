@@ -33,7 +33,7 @@ test('Form B has isolated banks, both routes in both sections, and 90 scored ite
 
 test('Form B Math keys agree with separate derivations', () => {
   for (const [key, seed] of [['math1', 1], ['math2Lower', 4], ['math2Upper', 7]]) {
-    const questions = mockBank('b')[key];
+    const questions = mockBank('b', 1)[key];
     assert.equal(questions.filter(q => !q.choices).length, 6);
     assert.equal(new Set(questions.map(q => skills[q.skill].domain)).size, 4);
     questions.forEach((item, i) => {
