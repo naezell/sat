@@ -18,7 +18,14 @@ export async function mountPushSettings(panel, uid) {
   if (!panel) return;
   const status = panel.querySelector('[role=status]');
   const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (!standalone || !navigator.serviceWorker || !window.PushManager || !window.Notification) return;
+  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (iOS && !standalone) return;
+  if (!navigator.serviceWorker || !window.PushManager || !window.Notification) {
+    panel.querySelector('[data-install]').hidden = true;
+    status.textContent = 'This browser does not support study reminders.';
+    return;
+  }
   const form = panel.querySelector('form');
   const { time, retests, debriefs } = form.elements;
   const save = form.querySelector('[type=submit]');
@@ -64,7 +71,7 @@ export async function mountPushSettings(panel, uid) {
       try {
         const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
         if (permission !== 'granted') {
-          update('Allow notifications in iPhone Settings to turn on reminders.');
+          update('Allow notifications for this app in your device or browser settings to turn on reminders.');
           return;
         }
         subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: subscriptionKey(config.publicKey) });

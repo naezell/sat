@@ -50,7 +50,7 @@ function post(body, origin = 'https://test.example') {
     headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) });
 }
 
-test('accepts only valid Apple endpoints and complete local reminder settings', () => {
+test('accepts only valid supported provider endpoints and complete local reminder settings', () => {
   assert.deepEqual(validateReminderOptions(options), options);
   for (const change of [{ zone: 'Not/AZone' }, { time: '18:13' }, { time: '24:00' }, { retests: false, debriefs: false }]) {
     assert.equal(validateReminderOptions({ ...options, ...change }), null);
@@ -140,4 +140,21 @@ test('Web Push uses a signed authorization and encrypts the payload before trans
     return new Response(null, { status: 201 });
   });
   assert.equal(status, 201);
+});
+
+test('Chrome and Firefox subscriptions use approved HTTPS hosts and provider-specific paths', () => {
+  for (const url of [
+    'https://fcm.googleapis.com/fcm/send/example:123-xyz',
+    'https://updates.push.services.mozilla.com/wpush/v2/example_123',
+    'https://push.services.mozilla.com/wpush/v1/example_123',
+  ]) {
+    assert.equal(pushEndpoint(url), url);
+    assert.ok(validateSubscription({ ...subscription, endpoint: url }));
+  }
+  for (const url of [
+    'https://fcm.googleapis.com/different/path',
+    'https://fcm.googleapis.com.evil.example/fcm/send/example',
+    'https://updates.push.services.mozilla.com/other-path/example',
+    'https://updates.push.services.mozilla.com/wpush/v2/example?extra=1',
+  ]) assert.equal(pushEndpoint(url), null);
 });

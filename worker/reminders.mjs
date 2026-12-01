@@ -10,12 +10,19 @@ export const appOrigin = 'https://sat-practice-coach-family.vvgdg8b5dc.workers.d
 const interval = 15 * 60 * 1000;
 const maxDevices = 4;
 
+function pushProvider(url) {
+  if (/^[a-z0-9-]+\.push\.apple\.com$/.test(url.hostname)) return true;
+  if (url.hostname === 'fcm.googleapis.com') return url.pathname.startsWith('/fcm/send/');
+  return ['updates.push.services.mozilla.com', 'push.services.mozilla.com'].includes(url.hostname) &&
+    /^\/wpush\/v[12]\//.test(url.pathname);
+}
+
 export function pushEndpoint(raw) {
   if (typeof raw !== 'string' || raw.length > 512) return null;
   try {
     const url = new URL(raw);
     if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || url.search ||
-      !/^[a-z0-9-]+\.push\.apple\.com$/.test(url.hostname) || !/^\/[A-Za-z0-9/_+=.%-]+$/.test(url.pathname)) return null;
+      !pushProvider(url) || !/^\/[A-Za-z0-9/_+=.%:-]+$/.test(url.pathname)) return null;
     return url.href;
   } catch { return null; }
 }
@@ -77,7 +84,7 @@ export async function sendReminder(env, subscription, message, fetcher = fetch) 
     subject: env.VAPID_SUBJECT || appOrigin,
     publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY,
   });
-  // Apple endpoints are validated on enrollment and again here. Redirects cannot forward keys to other hosts.
+  // Push provider endpoints are validated on enrollment and again here. Redirects cannot forward keys to other hosts.
   const response = await fetcher(verified.endpoint, { ...request, redirect: 'error', signal: AbortSignal.timeout(8000) });
   return response.status;
 }
@@ -108,7 +115,7 @@ export async function reminderResponse(request, env, account, send = sendReminde
   if (!pushReady(env)) return privateJson({ error: 'Reminders are unavailable right now.' }, 503);
   const input = await bodyOf(request);
   const endpoint = pushEndpoint(input?.endpoint ?? input?.subscription?.endpoint);
-  if (!endpoint) return privateJson({ error: 'This device needs an Apple Web Push subscription.' }, 400);
+  if (!endpoint) return privateJson({ error: 'This device needs a supported Web Push subscription.' }, 400);
   const owner = progressOwner(env, account.uid);
   if (input.action === 'disable') {
     await remove(env, owner, endpoint);
@@ -130,7 +137,7 @@ export async function reminderResponse(request, env, account, send = sendReminde
       return privateJson({ error: 'This subscription expired. Enable reminders again.' }, 410);
     }
     return status >= 200 && status < 300 ? privateJson({ sent: true }) :
-      privateJson({ error: 'Apple did not accept the test notification. Try again later.' }, 502);
+      privateJson({ error: 'The notification service did not accept the test alert. Try again later.' }, 502);
   }
   const subscription = validateSubscription(input.subscription);
   const options = validateReminderOptions(input);

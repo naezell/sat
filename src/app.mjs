@@ -587,7 +587,7 @@ async function askTutor(id, step) {
   tutorState.set(id, { ...prior, error: undefined, busy: true });
   refreshTutor(id);
   try {
-    const next = await familyRequest('tutor', familyAccount.uid, { id, step });
+    const next = await familyRequest('tutor', familyAccount.uid, { id, step, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     tutorState.set(id, { ...prior, ...next, error: undefined, busy: false });
   } catch (error) { tutorState.set(id, { ...prior, error: error.message, busy: false }); }
   if (page() === 'practice' && result) refreshTutor(id);
@@ -668,7 +668,7 @@ function todayView() {
       <div><strong>${progress.minutes} / ${progress.goal} min</strong><span>Study this week</span>
         <progress value="${Math.min(progress.minutes, progress.goal)}" max="${progress.goal}" aria-label="Weekly study goal"></progress></div>
       <div><strong>${progress.streak} ${progress.streak === 1 ? 'day' : 'days'}</strong><span>Study streak</span></div>
-      <div><strong>${progress.recovered}</strong><span>Points recovered</span><small>Earlier misses matched to fresh retest passes</small></div>
+      <div><strong>${progress.recovered}</strong><span>Questions recovered</span><small>Earlier misses matched to fresh retest passes</small></div>
     </section>
     ${todayOfficialPlan(today)}
     ${backupNotice()}
@@ -1577,7 +1577,7 @@ function syncPanel() {
     <p id="family-unsynced" ${backupMeta.unsyncedSince ? '' : 'hidden'}>This device has changes waiting to sync.</p>
     ${action('family-sync', 'Sync now')}</section>
     <section class="card speed-panel" id="push-settings" aria-labelledby="push-title">
-      <h2 id="push-title">iPhone reminders</h2>
+      <h2 id="push-title">Study reminders</h2>
       <p>Get an alert when you have a fresh retest or a Bluebook debrief to review.</p>
       <p data-install>On your iPhone, open this site in Safari, tap Share, then Add to Home Screen. Open the app from its new icon and return to Progress.</p>
       <form hidden>

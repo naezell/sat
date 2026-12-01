@@ -5,7 +5,7 @@ import { backupReminder } from '../src/backup-status.mjs';
 import { studySnapshot } from '../src/daily-session.mjs';
 import { reconcileProgress } from '../src/family-client.mjs';
 import { emptyState, validateState } from '../src/model.mjs';
-import { parentResponse, parentSummary, tutorAttempt, tutorResponse } from '../worker/family-features.mjs';
+import { parentResponse, parentSummary, tutorAttempt, tutorLocalDay, tutorResponse } from '../worker/family-features.mjs';
 import { questions } from '../src/questions.mjs';
 
 const day = 86_400_000;
@@ -116,4 +116,13 @@ test('AI selects a reviewed Socratic move and the worked answer is released only
   assert.doesNotMatch(JSON.stringify(modelRequest), /student-uid|private@example|first-try/);
   const explanation = await (await get('solution')).json();
   assert.equal(explanation.explanation, item.explanation);
+});
+
+test('tutor day rolls over at local midnight and invalid zones fall back safely', () => {
+  const before = Date.parse('2026-12-01T05:59:59Z');
+  assert.equal(tutorLocalDay(before, 'America/Chicago'), '2026-11-30');
+  assert.equal(tutorLocalDay(before + 1000, 'America/Chicago'), '2026-12-01');
+  assert.equal(tutorLocalDay(before, 'Asia/Tokyo'), '2026-12-01');
+  assert.equal(tutorLocalDay(before, 'not-a-zone', 'America/Chicago'), '2026-11-30');
+  assert.equal(tutorLocalDay(before, 'not-a-zone'), '2026-12-01');
 });

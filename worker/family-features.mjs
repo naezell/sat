@@ -78,6 +78,18 @@ export function tutorAttempt(state, id) {
   return choice ? { row, item, choice, response } : null;
 }
 
+export function tutorLocalDay(timestamp, zone, requestZone) {
+  for (const timeZone of [zone, requestZone]) {
+    if (typeof timeZone !== 'string' || timeZone.length > 64 || !/^[A-Za-z0-9_+\/-]+$/.test(timeZone)) continue;
+    try {
+      const date = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit',
+        day: '2-digit' }).formatToParts(timestamp).map(({ type, value }) => [type, value]));
+      return [date.year, date.month, date.day].join('-');
+    } catch { /* Try the request time zone, then UTC. */ }
+  }
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
 export async function tutorResponse(request, env, account) {
   if (request.method !== 'POST') return privateJson({ error: 'Method unavailable.' }, 405);
   if (request.headers.get('origin') !== new URL(request.url).origin ||
@@ -102,7 +114,7 @@ export async function tutorResponse(request, env, account) {
   if (!attempt) return privateJson({ error: 'Save your answer and confidence, then wait for sync. The tutor supports selected original practice questions.' }, 409);
   const { item, choice, row } = attempt;
   const owner = progressOwner(env, account.uid);
-  const day = localDate();
+  const day = tutorLocalDay(Date.now(), input.zone, request.cf?.timezone);
   if (input.step === 'solution') {
     const opened = await env.DB.prepare('SELECT 1 AS opened FROM sat_tutor_hints WHERE owner_id = ? AND day = ? AND attempt_id = ?')
       .bind(owner, day, row.id).first();
