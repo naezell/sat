@@ -1,3 +1,4 @@
+import { thinSkillItems } from './thin-skill-practice.mjs';
 import { dailyVariants } from './daily-variants.mjs';
 import { figureItems } from './figure-practice.mjs';
 
@@ -94,7 +95,7 @@ export const hardSkillItems = [
     }))),
 ];
 
-export const expandedPractice = [...figureItems, ...hardSkillItems];
+export const expandedPractice = [...figureItems, ...hardSkillItems, ...thinSkillItems];
 
 export function freshHardPractice(state, skill) {
   const seen = new Set([...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
