@@ -33,7 +33,7 @@ export function parentSummary(state, today) {
     study: studySnapshot(state, today), sections: grouped.sections,
     bluebook: bluebookTrend(state.scores).filter(row => row.date <= today).slice(-6)
       .map(({ date, math, reading, total }) => ({ date, math, reading, total })),
-    skills: rankDailySkills(state.attempts, today).slice(0, 3).map(row => skills[row.skill].label),
+    skills: rankDailySkills(state.attempts, today).filter(row => row.errors).slice(0, 3).map(row => skills[row.skill].label),
     sat: summary.target,
     deadlines: calendarTasks(summary.target).filter(task => task.due >= today &&
       !checks[summary.target + '/' + task.id]?.checked).slice(0, 5).map(({ title, due }) => ({ title, due })),

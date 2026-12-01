@@ -174,7 +174,54 @@ function mathRows([place, objects, records], index) {
   }));
 }
 
+// Additional open items give every official skill enough unseen forms for repeated coverage checks.
+function coverageRows([place, objects, records], index) {
+  const n = index + 1;
+  const a = 3 + n;
+  const b = 8 + n % 10;
+  const p = 12 + n;
+  const rows = [
+    ['triangles', `A triangular bracket at the ${place} has interior angles measuring (x + ${b})°, x°, and 2x°. What is the value of 4x?`, 180 - b,
+      `The three interior angles add to 180°. Collecting the x terms gives 4x + ${b} = 180.`],
+    ['trig', `A wheelchair access ramp at the ${place} has horizontal run ${12 * a} inches, rise ${5 * a} inches, and sloped length ${13 * a} inches. What is the sine of the angle the ramp makes with the horizontal?`, 5 / 13,
+      'Divide the rise, the side opposite the angle, by the sloped length, the hypotenuse.'],
+    ['nonlinearFn', `The ${place} tracks daily scans with the model S(t) = ${a}t² + ${b}. What is S(4) − S(2)?`, 12 * a,
+      `The constant cancels from the difference. Subtract the squared inputs to get (16 − 4) × ${a}.`],
+    ['equivalent', `The expression (x + ${a})(x + ${b}) is equivalent to x² + kx + m. What is k + m?`, a + b + a * b,
+      `The coefficient of x is ${a} + ${b} and the constant is ${a} × ${b}. Add them.`],
+    ['linearTwo', `The line ${b}x + 4y = ${b * a + 20} passes through (x, 5). What is the value of x?`, a,
+      `Substitute y = 5, subtract 20, then divide by ${b}.`],
+    ['rates', `At the ${place}, a camera photographs ${3 * a} ${objects} in 3 minutes. At this constant rate, how many will it photograph in ${b} minutes?`, a * b,
+      `The rate is ${a} per minute. Multiply by ${b}.`],
+    ['percentages', `The ${place} completed its scan of ${records} with ${5 * p} pages. A second scan produces 20% more pages. What is the number of pages in the second scan?`, 6 * p,
+      `Twenty percent of ${5 * p} is ${p}. Add this increase to the original page count.`],
+    ['probability', `A collection contains ${a} metal items and ${b} wooden items. Among the metal items, exactly 2 are tagged. An item is selected uniformly at random. Given that it is metal, what is the probability it is tagged?`, 2 / a,
+      `Only the ${a} metal items are in the conditional sample space. The probability is 2/${a}.`],
+    ['inference', `A poll at the ${place} estimates a population proportion of ${60 + n}% with a margin of error of ${n % 7 + 2} percentage points. What is the lower endpoint, as a percent?`, 60 + n - (n % 7 + 2),
+      'Subtract the margin of error in percentage points from the estimate.'],
+  ];
+  const math = rows.map(([skill, prompt, answer, explanation], pattern) => ({
+    id: `coverage-m-${n}-${pattern + 1}`, skill, level: 'Medium', prompt, answer, explanation,
+  }));
+  const study = {
+    id: `coverage-study-${n}`, skill: 'statisticalClaims', level: 'Medium',
+    prompt: `At the ${place}, visitors chose freely whether to see a short guide before viewing ${objects}. Visitors who chose the guide identified more objects afterward. Which conclusion follows from the design?`,
+    choices: [
+      'The association could reflect differences between visitors who chose the guide and those who did not.',
+      'The assessment proves that the guide caused the higher identification scores.',
+      'The assessment proves there is no association between guide use and identification scores.',
+      'Letting visitors choose whether to view the guide is equivalent to randomly assigning them.',
+    ],
+    answer: 0, explanation: 'Visitors selected their own groups. The measured association does not isolate the guide from possible preexisting differences.',
+  };
+  const shift = index % study.choices.length;
+  study.choices = [...study.choices.slice(shift), ...study.choices.slice(0, shift)];
+  study.answer = (study.choices.length - shift) % study.choices.length;
+  return [...math, study];
+}
+
 export const rotationQuestions = projects.flatMap((project, index) => [
   ...mathRows(project, index),
+  ...coverageRows(project, index),
   ...makeReading(readingRows(project, index), `rotate-r-${index + 1}`, 'Medium', index),
 ]);

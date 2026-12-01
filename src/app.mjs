@@ -623,6 +623,7 @@ function startDailySession() {
 }
 
 function dailyGap(today, ranked) {
+  ranked = ranked.filter(row => row.errors);
   const last = latestBluebookSections(state.scores, today);
   const section = (label, score) => `<li><span>${label}</span><strong>${score == null ? 'Not entered' : score + ' / 750'}</strong>
     ${score == null ? '' : `<span class="muted small">${score >= 750 ? 'Target met' : 750 - score + ' points to target'}</span>`}</li>`;

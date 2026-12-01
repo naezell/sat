@@ -27,9 +27,9 @@ test('recent original independent attempts rank by SAT frequency and error rate'
     attempt('skip', 'nonlinearFn', 'skipped'), attempt('official', 'boundaries', 'correct', { confidence: 'low' }),
   ];
   const ranked = rankDailySkills(rows, today);
-  assert.deepEqual(ranked.map(row => row.skill), ['equivalent', 'systems', 'boundaries', 'circles']);
+  assert.deepEqual(ranked.filter(row => row.errors).map(row => row.skill), ['equivalent', 'systems', 'boundaries', 'circles']);
   assert.equal(ranked[1].total, 2);
-  assert.deepEqual(rankDailySkills([], today), []);
+  assert.equal(rankDailySkills([], today).filter(row => row.coverage === 'untested').length, Object.keys(skills).length);
 });
 
 test('daily plan orders fresh due retests, guided focus, then timed mix and resumes unfinished steps', () => {
@@ -194,4 +194,17 @@ test('phase-one progress and exposure round-trip through backups and cloud merge
     ['lesson-reserve-2', 'lesson-reserve-1']);
   assert.equal(validateState({ ...progress, dailyPlan: { ...plan, steps: [{ kind: 'focus', skill: 'invalid' }] } }).dailyPlan,
     undefined);
+});
+
+
+test('untested and stale skills receive domain-weighted priority based on independent attempts', () => {
+  const entries = rankDailySkills([
+    attempt('old', 'linearTwo', 'correct', { date: '2026-11-09' }),
+    attempt('guided', 'linearTwo', 'correct', { guided: true }),
+    attempt('recent', 'rates', 'correct', { date: '2026-11-10' }),
+  ], today);
+  assert.equal(entries.find(row => row.skill === 'linearTwo').coverage, 'stale');
+  assert.equal(entries.find(row => row.skill === 'systems').coverage, 'untested');
+  assert.equal(entries.some(row => row.skill === 'rates'), false);
+  assert.ok(entries.find(row => row.skill === 'systems').priority > entries.find(row => row.skill === 'inference').priority);
 });

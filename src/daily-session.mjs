@@ -7,19 +7,28 @@ const domainShares = { algebra: .35, advanced: .35, data: .15, geometry: .15,
 const independent = row => row.fresh && !row.guided && !row.trial && !row.hintsUsed && !row.setupShown;
 
 export function rankDailySkills(attempts, today) {
-  const recent = attempts.filter(row => row.date <= today);
   const since = addDays(today, -27);
   const bySkill = new Map();
-  for (const row of attemptFreshness(recent)) {
-    if (row.date < since || !independent(row) || row.outcome === 'skipped') continue;
-    const count = bySkill.get(row.skill) ?? { skill: row.skill, errors: 0, total: 0 };
-    count.total++;
-    if (row.outcome !== 'correct' || row.confidence === 'low') count.errors++;
+  for (const row of attemptFreshness(attempts.filter(row => row.date <= today))) {
+    if (!independent(row) || !['correct', 'guess', 'miss'].includes(row.outcome)) continue;
+    const count = bySkill.get(row.skill) ?? { errors: 0, total: 0 };
+    count.lastIndependent = row.date;
+    if (row.date >= since) {
+      count.total++;
+      if (row.outcome !== 'correct' || row.confidence === 'low') count.errors++;
+    }
     bySkill.set(row.skill, count);
   }
-  return [...bySkill.values()].filter(row => row.errors).map(row => ({
-    ...row, priority: domainShares[skills[row.skill].domain] * row.errors / (row.total + 2),
-  })).sort((a, b) => b.priority - a.priority || b.total - a.total || a.skill.localeCompare(b.skill));
+  return Object.entries(skills).map(([skill, { domain }]) => {
+    const record = bySkill.get(skill) ?? { total: 0, errors: 0 };
+    const { total, errors, lastIndependent } = record;
+    const coverage = !lastIndependent ? 'untested' : lastIndependent <= addDays(today, -21) ? 'stale' : null;
+    const weight = domainShares[domain];
+    return { skill, ...record, coverage,
+      priority: weight * (errors / (total + 2) + (coverage ? .15 : 0)) };
+  }).filter(row => row.errors || row.coverage)
+    .sort((a, b) => Number(Boolean(b.errors)) - Number(Boolean(a.errors)) ||
+      b.priority - a.priority || b.total - a.total || a.skill.localeCompare(b.skill));
 }
 
 export function dailyDue(state, today) {
@@ -29,7 +38,9 @@ export function dailyDue(state, today) {
 export function buildDailyPlan(date, due, ranked, canRetest, canFocus) {
   const retests = due.filter(row => canRetest(row.skill)).slice(0, 4)
     .map(row => ({ kind: 'retest', skill: row.skill }));
-  const ordered = [...new Set([...ranked.map(row => row.skill), 'systems', 'boundaries'])];
+  const repairs = ranked.filter(row => row.errors || !row.coverage).map(row => row.skill);
+  const untested = ranked.filter(row => !row.errors && row.coverage).map(row => row.skill);
+  const ordered = [...new Set([...repairs, 'systems', 'boundaries', ...untested])];
   const focus = ordered.filter(canFocus).slice(0, retests.length >= 3 ? 1 : 2)
     .map(skill => ({ kind: 'focus', skill }));
   return { date, steps: [...retests, ...focus, { kind: 'mixed' }] };
@@ -88,17 +99,48 @@ export function dailyFreshCounts(bank, state, today) {
 
 const dailyLevel = item => item.level === 'Hard' || item.level === 'Easy' ? item.level : 'Medium';
 
-function chooseDailySection(items, count, hardShare, focus) {
+function coverageOrder(attempts, today) {
+  const last = new Map();
+  for (const row of attemptFreshness(attempts.filter(row => row.date <= today))) {
+    if (independent(row) && ['correct', 'guess', 'miss'].includes(row.outcome)) last.set(row.skill, row.date);
+  }
+  const due = Object.keys(skills).filter(skill => !last.has(skill) || last.get(skill) <= addDays(today, -7));
+  due.sort((a, b) => (last.get(a) ?? '').localeCompare(last.get(b) ?? '') ||
+    domainShares[skills[b].domain] - domainShares[skills[a].domain]);
+  return new Map(due.map((skill, index) => [skill, index]));
+}
+
+function chooseDailySection(items, count, hardShare, focus, coverage, coverageSlots) {
   const hard = items.filter(item => dailyLevel(item) === 'Hard').length;
   const medium = items.filter(item => dailyLevel(item) === 'Medium').length;
   const nonEasy = Math.min(count, hard + medium);
   const hardTarget = Math.min(hard, Math.max(nonEasy - medium, Math.round(nonEasy * hardShare)));
   const slots = { Hard: hardTarget, Medium: nonEasy - hardTarget, Easy: count - nonEasy };
+  const supply = new Map();
+  for (const item of items) supply.set(item.skill, (supply.get(item.skill) ?? 0) + 1);
+  const priority = skill => focus.includes(skill) && (coverage.has(skill) || supply.get(skill) > 8);
   const ranked = [...items].sort((a, b) =>
-    Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)) ||
-    (focus.includes(a.skill) && focus.includes(b.skill) ? Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0));
+    Number(priority(b.skill)) - Number(priority(a.skill)) ||
+    (priority(a.skill) && priority(b.skill) ? Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0) ||
+    supply.get(b.skill) - supply.get(a.skill));
   const selected = new Set();
   const covered = new Set();
+  const due = ranked.filter(item => coverage.has(item.skill))
+    .sort((a, b) => coverage.get(a.skill) - coverage.get(b.skill));
+  for (const item of due) {
+    if (selected.size >= Math.min(coverageSlots, count) || covered.has(item.skill)) continue;
+    const level = dailyLevel(item);
+    if (level === 'Easy') continue;
+    const withSlot = due.find(candidate => candidate.skill === item.skill && slots[dailyLevel(candidate)] > 0);
+    const chosen = withSlot ?? item;
+    const chosenLevel = dailyLevel(chosen);
+    if (!slots[chosenLevel]) {
+      const replace = difficultyLevels.find(key => slots[key] > 0);
+      slots[replace]--;
+    } else slots[chosenLevel]--;
+    selected.add(chosen);
+    covered.add(chosen.skill);
+  }
   for (const diversify of [true, false]) {
     for (const item of ranked) {
       const level = dailyLevel(item);
@@ -108,16 +150,17 @@ function chooseDailySection(items, count, hardShare, focus) {
       slots[level]--;
     }
   }
-  return [...selected];
+  return [...selected].sort((a, b) => Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)));
 }
 
-export function dailyMix(bank, state, focus, today) {
+export function dailyMix(bank, state, focus, today = localDate()) {
   const { candidates, fresh, mastery } = dailyCandidates(bank, state, today);
+  const coverage = coverageOrder(state.attempts, today);
   const choose = pool => {
     const [math, reading] = dailySections.map(section => pool.filter(item => skills[item.skill].section === section));
     const count = Math.min(4, math.length, reading.length);
     const [mathItems, readingItems] = [math, reading].map((items, index) =>
-      chooseDailySection(items, count, mastery[dailySections[index]] ? .7 : .5, focus));
+      chooseDailySection(items, count, mastery[dailySections[index]] ? .7 : .5, focus, coverage, index === 0 ? 2 : 1));
     return Array.from({ length: count }, (_, index) => [mathItems[index], readingItems[index]]).flat();
   };
   const items = choose(fresh);

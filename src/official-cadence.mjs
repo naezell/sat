@@ -75,7 +75,7 @@ export function calendarSummary(state, today, now) {
 export function nextHardBatch(state, today) {
   const open = (state.officialAssignments ?? []).find(row => row.level === 'Hard' && row.batchSize && !row.completed);
   if (open) return { ...open, existing: true };
-  const ranked = rankDailySkills(state.attempts, today);
+  const ranked = rankDailySkills(state.attempts, today).filter(row => row.errors);
   const focus = reportFocus(state.scores, today);
   const domain = focus.priorities[0]?.[0];
   const skill = ranked[0]?.skill ?? Object.keys(skills).find(key => skills[key].domain === domain) ?? 'systems';

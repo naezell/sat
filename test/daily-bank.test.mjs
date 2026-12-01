@@ -5,7 +5,7 @@ import { dailyFreshCounts, dailyMix } from '../src/daily-session.mjs';
 import { rotationQuestions } from '../src/rotation-questions.mjs';
 import { dailyVariants } from '../src/daily-variants.mjs';
 import { auditBank, reservedOverlap } from '../src/content-quality.mjs';
-import { emptyState, grade, skills, validateState } from '../src/model.mjs';
+import { addDays, emptyState, grade, skills, validateState } from '../src/model.mjs';
 import { mockItems } from '../src/mock.mjs';
 import { lessonItems } from '../src/lessons.mjs';
 import { adaptiveItems } from '../src/adaptive.mjs';
@@ -114,8 +114,18 @@ test('every added Math item grades the solution derived independently from its s
     area: ([width, length, volume]) => volume / (width * length),
     circles: ([radius, offset]) => 2 * Math.sqrt(radius ** 2 - offset ** 2),
     inequalities: ([budget, fixed, unit]) => Math.floor((budget - fixed) / unit),
+    nonlinearFn: ([scale, intercept, high, low]) => (scale * high ** 2 + intercept) - (scale * low ** 2 + intercept),
+    equivalent: ([a, b]) => (1 + a) * (1 + b) - 1,
+    triangles: ([offset]) => 180 - offset,
+    trig: ([, rise, length]) => rise / length,
+    linearTwo: ([xCoefficient, yCoefficient, total, y]) => (total - yCoefficient * y) / xCoefficient,
+    rates: ([start, time, endTime]) => start * endTime / time,
+    percentages: ([start, increase]) => start * (100 + increase) / 100,
+    probability: ([metal, , tagged]) => tagged / metal,
+    inference: ([center, error]) => center - error,
   };
   for (const item of rotationQuestions.filter(item => !item.choices)) {
+
     const inputs = item.prompt.match(/\d+/g).map(Number);
     assert.equal(grade(item, String(solutions[item.skill](inputs))), true, item.id);
   }
@@ -129,10 +139,31 @@ test('every reading form has the intended answer after shuffling the choices', (
   ];
   const keys = new Set();
   for (const item of rotationQuestions.filter(item => item.choices)) {
+    if (item.skill === 'statisticalClaims') {
+      assert.match(item.choices[item.answer], /^The association could reflect/, item.id);
+      continue;
+    }
     const pattern = +item.id.split('-').at(-1) - 1;
     const answer = item.choices[item.answer];
     if (expected[pattern]) assert.match(answer, expected[pattern], item.id);
     else keys.add(answer);
   }
   assert.equal(keys.size, 28, 'each context has a distinct tested meaning');
+});
+
+
+test('a daily student sees every skill over the 95-day schedule', () => {
+  let state = emptyState();
+  const firstDay = '2026-12-01';
+  const last = new Map();
+  for (let day = 0; day < 95; day++) {
+    const date = addDays(firstDay, day);
+    const { items, repeated } = dailyMix(dailyPractice, state, ['systems', 'evidence'], date);
+    assert.equal(repeated, false);
+    for (const item of items) {
+      last.set(item.skill, date);
+      state.attempts.push({ ref: item.id, skill: item.skill, level: item.level, date, fresh: true, outcome: 'correct' });
+    }
+    if (day >= 13) for (const skill of Object.keys(skills)) assert.ok(last.get(skill) >= addDays(date, -13), skill + '/' + date);
+  }
 });
