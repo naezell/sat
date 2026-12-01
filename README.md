@@ -21,6 +21,8 @@ Reminders use synced practice records and send at most one scheduled alert per d
 
 ## Study workflow
 
+- **Today’s timed mixed set** pulls from open practice in both sections, including new Hard questions. It uses unseen questions first, shortens the set if fresh supply is low, and labels repeat sets as rehearsal. Mocks and dedicated retest questions have their own banks.
+
 - **First-session walkthrough** on Today offers an optional baseline, the 19-minute Math diagnostic, one recommended drill, and a delayed independent retest. The retest unlocks two local calendar days after the drill. A miss or a low-confidence answer schedules another fresh check. Walkthrough progress stays with the browser's records and is included in backups.
 
 - **Learn** covers linear systems, quadratic roots, and translating word problems into equations. Eight more lessons cover inequalities, equivalent expressions, nonlinear functions, percentage changes, mean and totals, right-triangle trig, sentence boundaries, and choosing evidence. Each of the 11 lessons has an example, three guided questions, and four separately reserved skill checks. Guided work starts the review cycle. The next check comes due after two days, and the second comes due five days after the first successful check.

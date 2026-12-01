@@ -45,23 +45,29 @@ export function nextDailyStep(plan, runs, due, canRetest) {
 }
 
 export function dailyMix(bank, state, focus) {
-  const seen = new Set([...state.attempts.map(row => row.ref.trim().toLowerCase()), ...(state.coachOpened ?? []), ...(state.retestOpened ?? [])]);
-  const candidates = bank.filter(item => !item.guided && !item.reserved);
+  const seen = new Set([
+    ...state.attempts.map(row => row.ref), ...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
+    ...(state.labOpened ?? []), ...(state.pilotOpened ?? []), ...(state.calculatorSeen ?? []),
+    ...(state.walkthrough?.openedRetests ?? []),
+  ].map(ref => ref.trim().toLowerCase()));
+  const candidates = [...new Map(bank.filter(item => !item.guided && !item.reserved)
+    .map(item => [item.id.toLowerCase(), item])).values()];
   const choose = pool => {
-    const sections = ['Math', 'Reading and Writing'].map(section =>
-      pool.filter(item => skills[item.skill].section === section).sort((a, b) =>
+    const sections = ['Math', 'Reading and Writing'].map(section => {
+      const items = pool.filter(item => skills[item.skill].section === section).sort((a, b) =>
         Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)) ||
-        (focus.includes(a.skill) && focus.includes(b.skill) ? Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0)));
-    const [math, reading] = sections.map(items => {
-      const unique = new Map();
-      for (const item of items) if (!unique.has(item.skill)) unique.set(item.skill, item);
-      return [...unique.values()];
+        (focus.includes(a.skill) && focus.includes(b.skill) ?
+          Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0));
+      const firstBySkill = new Map();
+      for (const item of items) if (!firstBySkill.has(item.skill)) firstBySkill.set(item.skill, item);
+      return [...firstBySkill.values(), ...items.filter(item => firstBySkill.get(item.skill) !== item)];
     });
+    const [math, reading] = sections;
     const count = Math.min(4, math.length, reading.length);
     return Array.from({ length: count }, (_, index) => [math[index], reading[index]]).flat();
   };
-  const fresh = choose(candidates.filter(item => !seen.has(item.id)));
-  return fresh.length >= 4 ? { items: fresh, repeated: false } : { items: choose(candidates), repeated: true };
+  const fresh = choose(candidates.filter(item => !seen.has(item.id.toLowerCase())));
+  return fresh.length ? { items: fresh, repeated: false } : { items: choose(candidates), repeated: true };
 }
 
 export function latestBluebookSections(scores, today) {

@@ -1,3 +1,4 @@
+import { dailyPractice } from './daily-bank.mjs';
 import { mountPushSettings } from './push-settings.mjs';
 import { wordQueue } from './word-review.mjs';
 import { backupReminder } from './backup-status.mjs';
@@ -59,7 +60,6 @@ const familyAccount = await setupFamilyAccount();
 const accountKey = key => familyAccount ? key + ':' + encodeURIComponent(familyAccount.uid) : key;
 const dataKey = accountKey('sat-practice-coach-v1');
 const runKey = accountKey('sat-practice-coach-active-v1');
-const dailyPractice = [...coachItems, ...expandedPractice];
 const reviewItems = [...questions, ...readingPractice, ...expandedPractice];
 const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));

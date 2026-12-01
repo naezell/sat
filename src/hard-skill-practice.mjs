@@ -1,3 +1,4 @@
+import { dailyVariants } from './daily-variants.mjs';
 import { figureItems } from './figure-practice.mjs';
 
 const math = {
@@ -83,6 +84,7 @@ const reading = {
 };
 
 export const hardSkillItems = [
+  ...dailyVariants,
   ...Object.entries(math).flatMap(([skill, rows]) => rows.map(([prompt, answer, explanation], index) => ({
     id: 'p3-hard-' + skill + '-' + (index + 1), skill, level: 'Hard', prompt, answer, explanation,
   }))),

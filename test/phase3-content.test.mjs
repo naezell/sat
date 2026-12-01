@@ -79,7 +79,7 @@ test('independent Math solutions agree with every figure and standalone Hard key
       assert.ok(grade(item, String(+answers[i].toFixed(8))), item.id));
   }
   for (const [skill, answers] of Object.entries(algebra)) {
-    hardSkillItems.filter(item => item.skill === skill).forEach((item, i) =>
+    hardSkillItems.filter(item => item.id.startsWith('p3-hard-') && item.skill === skill).forEach((item, i) =>
       assert.ok(grade(item, String(+answers[i].toFixed(8))), item.id));
   }
 });
@@ -100,7 +100,7 @@ test('Reading and statistics keys match the exact comparison, convention, or stu
     'Nonmembers accounted for 40 visitors versus 20', 'The level stayed at 25', 'All sites, 64%'];
   const check = (items, matches) => items.forEach((item, index) => assert.ok(item.choices[item.answer].trim().startsWith(matches[index]), item.id));
   check([garden, daily, alive, buildings, reading, museum, water, stations], quantitative);
-  check(hardSkillItems.filter(item => item.choices), ['When pieces of identical shape', 'Letters in which', 'Repeated measurements',
+  check(hardSkillItems.filter(item => item.id.startsWith('p3-hard-') && item.choices), ['When pieces of identical shape', 'Letters in which', 'Repeated measurements',
     'More species were documented', 'The ultraviolet test alone', 'Based on the observed results', 'The 1930 Finch listing',
     'Although both groups watched', 'Although North Pier opened first', ', but it', ':', '—']);
   check(statisticalClaimsItems, ['The routine can affect', 'The sleep association', 'Prior grades', 'Random assignment of seedlings',
