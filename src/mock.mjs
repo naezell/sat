@@ -1,10 +1,12 @@
+import { newMath } from './mock-b-new-math.mjs';
+import { newReading } from './mock-b-new-reading.mjs';
 import { grade, skills } from './model.mjs';
 import { readingForms, revisedReadingCore } from './mock-reading.mjs';
 import { mathForms } from './mock-math.mjs';
 import { mathBank } from './mock-b-math.mjs';
 import { readingBank } from './mock-b-reading.mjs';
 
-export const mockRevision = 2;
+export const mockRevision = 3;
 const originalA = { ...readingForms, ...mathForms };
 export const mockForms = { ...originalA, reading1: revisedReadingCore };
 const readingB = { reading1: readingBank('core', 0), reading2Lower: readingBank('lower', 9), reading2Upper: readingBank('upper', 18) };
@@ -13,11 +15,12 @@ const formB = revised => ({
 });
 const secondForms = formB(true);
 const originalB = formB(false);
+const rebuiltB = { ...newReading, ...newMath };
 export function mockBank(form, revision = mockRevision) {
-  return form === 'b' ? (revision === mockRevision ? secondForms : originalB) :
-    (revision === mockRevision ? mockForms : originalA);
+  return form === 'b' ? (revision >= 3 ? rebuiltB : revision === 2 ? secondForms : originalB) :
+    (revision >= 2 ? mockForms : originalA);
 }
-export const mockItems = [...new Map([mockForms, secondForms, originalA, originalB]
+export const mockItems = [...new Map([mockForms, rebuiltB, secondForms, originalA, originalB]
   .flatMap(form => Object.values(form).flat()).map(item => [item.id, item])).values()];
 export const mockById = Object.fromEntries(mockItems.map(item => [item.id, item]));
 export const mockStages = [

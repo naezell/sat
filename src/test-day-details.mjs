@@ -20,7 +20,7 @@ export function testDayDetails(data) {
   const checks = uniqueKeys(data?.checks, conditions);
   const issues = uniqueKeys(data?.issues, obstacles).filter((issue, _, all) => issue !== 'none' || all.length === 1);
   const section = Object.hasOwn(debriefSections, data?.section) ? data.section : '';
-  return { checks, issues, section };
+  return { checks, issues, section, ...(['math', 'reading'].includes(section) && ['1', '2'].includes(data?.module) ? { module: data.module } : {}) };
 }
 
 export const qualifies = details => Object.keys(conditions).every(key => details?.checks?.includes(key));

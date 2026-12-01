@@ -70,19 +70,19 @@ test('revised mocks meet published domain ranges, surface authored family reuse,
   const rows = mockAudit();
   assert.equal(rows.length, 8);
   assert.ok(rows.every(row => !row.misses.length), JSON.stringify(rows.map(row => [row.form, row.section, row.route, row.misses])));
-  assert.ok(rows.filter(row => row.form === 'b').every(row => row.sharedFamilies.length > 0));
+  assert.ok(rows.filter(row => row.form === 'b').every(row => row.sharedFamilies.length === 0));
   for (const [module, answers] of Object.entries({ math1: ['240(3/4)^(n−1)', '2z − 3'],
     math2Lower: ['12', '5'], math2Upper: ['x^(1/2)', '8.5'] })) {
     for (const [index, answer] of answers.entries()) {
       const slot = [7, 9][index];
-      const item = mockBank('b')[module][slot];
+      const item = mockBank('b', 2)[module][slot];
       assert.equal(item.choices[item.answer], answer);
       const old = mockBank('b', 1)[module][slot];
       assert.notEqual(old.id, item.id);
       assert.equal(mockById[old.id].prompt, old.prompt);
     }
   }
-  assert.equal(reservedOverlap({ sameModule: mockBank('b').reading1 }, { includeAuthoredFamilies: true })[0].kind,
+  assert.equal(reservedOverlap({ sameModule: mockBank('b', 2).reading1 }, { includeAuthoredFamilies: true })[0].kind,
     'Shared authored question family');
 });
 
@@ -96,7 +96,10 @@ test('harder Reading, delayed follow-ups, and both recovery sprints are separate
     const { items, repeated } = recoverySet(emptyState(), section);
     assert.equal(items.length, 5);
     assert.equal(repeated, false);
-    assert.equal(recoverySet({ ...emptyState(), labOpened: [items[0].id] }, section).repeated, true);
+    const second = recoverySet({ ...emptyState(), labOpened: [items[0].id] }, section);
+    assert.equal(second.repeated, false);
+    assert.ok(second.items.every(row => !items.some(first => first.id === row.id)));
+    assert.equal(recoverySet({ ...emptyState(), labOpened: [items[0].id, second.items[0].id] }, section).repeated, true);
     assert.ok(items.every(item => !daily.has(item.id)));
     if (section === 'math') for (const [i, answer] of [17, 36, 6, '24/25', 6].entries()) assert.ok(grade(items[i], answer));
   }
