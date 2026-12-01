@@ -1,3 +1,4 @@
+import { createFamilySync, setupFamilyAccount } from './family-client.mjs';
 import { figureItems } from './figure-practice.mjs';
 import { expandedPractice, freshHardPractice, hardSkillItems } from './hard-skill-practice.mjs';
 import { questionFigure } from './question-figures.mjs';
@@ -51,8 +52,10 @@ import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachChe
 import { coachItems } from './coach-items.mjs';
 import { usesLessonHints, lessonHints, revealLessonHint } from './guided-hints.mjs';
 
-const dataKey = 'sat-practice-coach-v1';
-const runKey = 'sat-practice-coach-active-v1';
+const familyAccount = await setupFamilyAccount();
+const accountKey = key => familyAccount ? key + ':' + encodeURIComponent(familyAccount.uid) : key;
+const dataKey = accountKey('sat-practice-coach-v1');
+const runKey = accountKey('sat-practice-coach-active-v1');
 const dailyPractice = [...coachItems, ...expandedPractice];
 const reviewItems = [...questions, ...readingPractice, ...expandedPractice];
 const lessonSkills = new Set(Object.keys(lessons));
@@ -110,7 +113,7 @@ let speedExercise;
 let precisionRun;
 let assignedSkill;
 let coveragePurpose = "Standalone practice";
-const diagnosisKey = 'sat-active-first-move-v1';
+const diagnosisKey = accountKey('sat-active-first-move-v1');
 let diagnosis;
 try {
   const saved = JSON.parse(sessionStorage.getItem(diagnosisKey));
@@ -130,10 +133,11 @@ let activeRepair;
 let resultsFilter = 'all';
 let cloud;
 let syncBusy = false;
+let scheduleFamilySync;
 let qualityOpen = false;
 let qualitySearch = '';
 let qualityItem = '';
-const pilotKey = 'sat-device-pilot-v1';
+const pilotKey = accountKey('sat-device-pilot-v1');
 const pilotSteps = {
   phone: 'Open the private preview on the phone and confirm access with the intended account.',
   practice: 'Complete the activity recommended on Today. Reload and confirm the completed activity is in Progress.',
@@ -146,7 +150,7 @@ try {
   const saved = JSON.parse(localStorage.getItem(pilotKey));
   if (Array.isArray(saved)) pilotChecks = saved.filter(id => Object.hasOwn(pilotSteps, id));
 } catch { /* Start with an empty checklist. */ }
-const qualityKey = 'sat-quality-work-v1';
+const qualityKey = accountKey('sat-quality-work-v1');
 let qualityWork = { versions: {}, feedback: {} };
 try { qualityWork = JSON.parse(localStorage.getItem(qualityKey)) ?? qualityWork; } catch { /* Use a new local review log. */ }
 let lastDebrief;
@@ -178,7 +182,7 @@ function flash(message) {
   noticeTimer = setTimeout(() => { notice.hidden = true; }, 4400);
 }
 
-function write(next) {
+function write(next, fromCloud = false) {
   const validated = validateState(next);
   try {
     localStorage.setItem(dataKey, JSON.stringify(validated));
@@ -186,6 +190,7 @@ function write(next) {
     throw new Error('This browser could not save your records. Export a backup from Progress and free some space.');
   }
   state = validated;
+  if (!fromCloud) scheduleFamilySync?.();
 }
 
 function storeRun() {
@@ -1418,6 +1423,10 @@ function pilotView() {
 }
 
 function syncPanel() {
+  if (familyAccount) return `<section class="card speed-panel"><h2>Automatic sync</h2>
+    <p>Completed progress syncs to your account. Check the sync status next to your email.</p>
+    ${action('family-sync', 'Sync now')}</section>`;
+
   const differences = cloud?.state ? syncDifferences(state, cloud.state) : null;
   return `<section class="card speed-panel"><h2>Private cross-device sync</h2>
     <p>Save this browser’s practice records to your signed-in account. On another device, check the cloud copy and choose how to combine the records.</p>
@@ -1648,8 +1657,8 @@ function progressView() {
         </details>` : '<p class="muted">Use Report a question issue during practice or answer review. Saved reports appear here.</p>'}
     </section>
     <h2 class="section-heading">Your records</h2><section class="card">
-      <p class="muted">Practice stays on this device until you save a cloud copy or export a backup.</p>
-      <div class="actions">${action('export', 'Export backup')} ${action('import', 'Restore backup')} ${action('clear', 'Delete local records', 'quiet danger')}
+      <p class="muted">${familyAccount ? 'Export a backup to keep a copy of your progress.' : 'Practice stays on this device until you save a cloud copy or export a backup.'}</p>
+      <div class="actions">${action('export', 'Export backup')} ${action('import', 'Restore backup')} ${familyAccount ? '' : action('clear', 'Delete local records', 'quiet danger')}
        <input type="file" id="backup" accept=".json,application/json" hidden></div></section>
       ${syncPanel()}<div class="actions speed-panel"><a href="#quality">Content review</a></div>`;
 }
@@ -2803,8 +2812,9 @@ root.addEventListener('change', async event => {
     const file = field.files[0];
     if (file.size > 12_000_000) throw new Error('Choose a backup smaller than 12 MB.');
     const data = validateState(JSON.parse(await file.text()));
-    if (!window.confirm('Replace practice records and scores on this device with this backup?')) return;
-    write(data);
+    const confirmation = familyAccount ? 'Add these backup records to this student account?' : 'Replace practice records and scores on this device with this backup?';
+    if (!window.confirm(confirmation)) return;
+    write(familyAccount ? mergeBackups(state, data, 'device') : data);
     lastDebrief = undefined;
     run = undefined;
     result = undefined;
@@ -2947,6 +2957,7 @@ root.addEventListener('click', event => {
   }
   if (type === 'finish-first-step' && diagnosis?.phase === 'rescue') return finishDiagnosis();
 
+  if (type === 'family-sync') return scheduleFamilySync?.(0);
   if (type.startsWith('cloud-')) return syncAction(type);
   if (type === 'fill-score-summary' || type === 'import-bluebook-report') return fillBluebookScores(type, button);
   if (type === 'family-summary') {
@@ -3572,3 +3583,10 @@ root.addEventListener('submit', event => {
 });
 
 render();
+if (familyAccount) {
+  scheduleFamilySync = createFamilySync(familyAccount, () => state, next => {
+    write(next, true);
+    if (!run && !root.contains(document.activeElement)) render();
+  }, message => { document.querySelector('#family-sync-status').textContent = message; });
+  scheduleFamilySync(0);
+}

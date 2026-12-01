@@ -1,0 +1,26 @@
+import { configuredFamily, familyAuthRoute, familyIdentity, privateJson } from './family-auth.mjs';
+import { handleSync } from './sync.mjs';
+
+export default {
+  async fetch(request, env) {
+    const { pathname } = new URL(request.url);
+    if (pathname === '/api/sat-sync' || pathname.startsWith('/api/account/')) {
+      if (!configuredFamily(env)) return privateJson({ error: 'Family sign-in setup is incomplete.' }, 503);
+      const identity = familyIdentity(env);
+      try {
+        if (pathname !== '/api/sat-sync') return await familyAuthRoute(request, identity, pathname);
+        const { account, cookies } = await identity.session(request);
+        if (!account || request.headers.get('x-sat-account') !== account.uid) {
+          return privateJson({ error: 'Sign in again to sync this account.' }, 401, cookies);
+        }
+        const result = await handleSync(request, env.DB, 'firebase:' + env.FIREBASE_PROJECT_ID + ':' + account.uid);
+        const headers = new Headers(result.headers);
+        for (const cookie of cookies) headers.append('set-cookie', cookie);
+        return new Response(result.body, { status: result.status, headers });
+      } catch {
+        return privateJson({ error: 'Account or cloud storage is temporarily unavailable. Try again shortly.' }, 503);
+      }
+    }
+    return env.ASSETS.fetch(request);
+  },
+};

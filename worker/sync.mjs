@@ -4,8 +4,7 @@ const headers = { 'cache-control': 'no-store', 'content-type': 'application/json
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
 const maxLength = 900_000;
 
-export async function handleSync(request, db) {
-  const owner = request.headers.get('oai-authenticated-user-id');
+export async function handleSync(request, db, owner = request.headers.get('oai-authenticated-user-id')) {
   if (!owner) return reply({ error: 'Sign in to your private SAT preview to sync.' }, 401);
   if (!db) return reply({ error: 'Private storage is unavailable.' }, 503);
   if (request.method === 'GET') {

@@ -1,0 +1,19 @@
+name = "sat-practice-coach-family"
+main = "worker/family.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist/family"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[vars]
+FIREBASE_PROJECT_ID = "replace-with-firebase-project-id"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sat-practice-coach-family"
+database_id = "replace-with-d1-database-id"
+migrations_dir = "drizzle"

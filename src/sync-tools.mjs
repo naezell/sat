@@ -77,15 +77,20 @@ export function parseScoreSummary(text) {
   return values;
 }
 
-export async function syncRequest(method, payload) {
+export async function syncRequest(method, payload, accountId) {
   const response = await fetch('/api/sat-sync', {
     method, cache: 'no-store',
-    ...(payload ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) } : {}),
+    headers: { ...(payload ? { 'content-type': 'application/json' } : {}), ...(accountId ? { 'x-sat-account': accountId } : {}) },
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
   });
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new Error('Cloud sync is available from the signed-in preview.');
   }
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'Cloud sync could not complete.');
+  if (!response.ok) {
+    const error = new Error(data.error ?? 'Cloud sync could not complete.');
+    error.status = response.status;
+    throw error;
+  }
   return data;
 }
