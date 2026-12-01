@@ -214,14 +214,42 @@ function coverageRows([place, objects, records], index) {
     ],
     answer: 0, explanation: 'Visitors selected their own groups. The measured association does not isolate the guide from possible preexisting differences.',
   };
+  study.choiceReasons = [study.explanation, 'The groups were self-selected, so the observed comparison cannot prove causation.',
+    'The groups had different scores, which is an observed association.',
+    'Random assignment would place visitors in groups by chance instead of letting them decide.'];
   const shift = index % study.choices.length;
   study.choices = [...study.choices.slice(shift), ...study.choices.slice(0, shift)];
+  study.choiceReasons = [...study.choiceReasons.slice(shift), ...study.choiceReasons.slice(0, shift)];
   study.answer = (study.choices.length - shift) % study.choices.length;
   return [...math, study];
+}
+
+function readingWithReasons(project, index) {
+  const [, objects, records, labels] = project;
+  const reasons = [
+    ['The shared procedure does not say how many more items were counted.', `Indexing ${records} is a different task.`, 'The May count alone cannot show a change from May to June.'],
+    ['The shared publication date does not compare the organizing methods.', `This leaves out the object list’s use of ${labels}.`, 'Materials alone do not explain how the guides organize the entries.'],
+    [`Digitizing ${records} is not a measure of visitor identification accuracy.`, 'Time spent on a redesigned page does not test the effect of the added metadata.', 'The order of staff tasks gives no result for visitor identification.'],
+    ['The separate table still records storage locations.', 'The system maps identifiers to shelves without saying that everything is on one shelf.', 'The move exposed the problem that permanent identifiers solve.'],
+    [`The update revealed database entries rather than creating any ${objects}.`, 'The passage states no deliveries were accepted between counts.', 'The change in visibility does not imply that previously visible entries were wrong.'],
+    ['The educator gives the excerpts first.', `Both authors still provide details such as ${labels}.`, 'Both descriptions treat the identification details as useful.'],
+    ['The sentence describes a failed search rather than defining a term.', 'The differing spellings prevented a match.', 'The database was updated, not removed.'],
+    vocabulary[index].slice(2, 5).map(choice => `“${choice}” does not fit the clue. ${vocabulary[index][5]}`),
+    ['The lack of identifying marks explains the delay instead of making it unexpected.', 'The last sentence responds to the lack of evidence instead of comparing two results.', 'The decision to delay follows the finding rather than being an example of an undated copy.'],
+    ['Getting the catalog done early did not cause the delay in permission.', 'One task took less time than expected and the other delayed the launch.', 'A separate delay does not restate the time saved on cataloging.'],
+    ['A comma alone cannot join the complete clauses.', 'There is no punctuation to separate the complete clauses.', 'The comma after and improperly separates the conjunction from its clause.'],
+    ['Are disagrees with the singular subject box.', 'The plural have disagrees with box.', 'Were is plural here and conflicts with the present-time context.'],
+  ];
+  return makeReading(readingRows(project, index), `rotate-r-${index + 1}`, 'Medium', index)
+    .map((item, i) => {
+      item.choiceReasons = [...reasons[i]];
+      item.choiceReasons.splice(item.answer, 0, item.explanation);
+      return item;
+    });
 }
 
 export const rotationQuestions = projects.flatMap((project, index) => [
   ...mathRows(project, index),
   ...coverageRows(project, index),
-  ...makeReading(readingRows(project, index), `rotate-r-${index + 1}`, 'Medium', index),
+  ...readingWithReasons(project, index),
 ]);

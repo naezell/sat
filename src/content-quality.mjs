@@ -1,7 +1,7 @@
 import { figureIssues } from './question-figures.mjs';
 import { skills, grade } from './model.mjs';
 
-export function auditBank(items) {
+export function auditBank(items, { requireChoiceReasons = false } = {}) {
   const ids = new Map();
   const stems = new Map();
   for (const item of items) {
@@ -20,6 +20,11 @@ export function auditBank(items) {
     if (item.choices ? item.choices.length !== 4 || new Set(item.choices.map(choice => choice.trim().toLowerCase())).size !== 4 ||
       !Number.isInteger(item.answer) || item.answer < 0 || item.answer > 3 : !Number.isFinite(item.answer)) {
       issues.push('Invalid answer or choices');
+    }
+    if (requireChoiceReasons && item.choices &&
+        (item.choiceReasons?.length !== item.choices.length || item.choices.some((_, index) =>
+          typeof item.choiceReasons[index] !== 'string' || !item.choiceReasons[index].trim()))) {
+      issues.push('Missing choice explanation');
     }
     return { item, issues };
   });

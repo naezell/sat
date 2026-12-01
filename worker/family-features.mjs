@@ -1,3 +1,4 @@
+import { dailyPractice } from '../src/daily-bank.mjs';
 import { emptyState, localDate, addDays, bluebookTrend, grade, skills, validateState } from '../src/model.mjs';
 import { studySnapshot, rankDailySkills } from '../src/daily-session.mjs';
 import { practiceProgress } from '../src/practice-progress.mjs';
@@ -12,7 +13,7 @@ import { readingModules } from '../src/reading-modules.mjs';
 import { mockItems } from '../src/mock.mjs';
 import { privateJson } from './family-auth.mjs';
 
-const reviewedItems = new Map([...questions, ...readingPractice, ...lessonItems, ...coachItems, ...expandedPractice,
+const reviewedItems = new Map([...dailyPractice, ...questions, ...readingPractice, ...lessonItems, ...coachItems, ...expandedPractice,
   ...hardMathItems, ...Object.values(readingModules).flat(), ...mockItems].map(item => [item.id, item]));
 
 export const progressOwner = (env, uid) => 'firebase:' + env.FIREBASE_PROJECT_ID + ':' + uid;

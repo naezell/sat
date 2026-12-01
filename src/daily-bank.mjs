@@ -1,3 +1,4 @@
+import { addDailyChoiceReasons } from './daily-choice-reasons.mjs';
 import { adaptiveItems } from './adaptive.mjs';
 import { coachItems } from './coach-items.mjs';
 import { calculatorItems } from './desmos-course.mjs';
@@ -18,4 +19,4 @@ export const dailyPractice = [
   ...pacingItems,
   ...precisionItems.filter(item => item.mode === 'entry'),
   ...rotationQuestions,
-].filter(item => !item.guided && !item.reserved);
+].filter(item => !item.guided && !item.reserved).map(addDailyChoiceReasons);

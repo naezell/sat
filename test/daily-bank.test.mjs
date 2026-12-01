@@ -29,7 +29,7 @@ test('open daily banks contain unique prompts and do not draw from reserved form
     ...calculatorItems.filter(item => item.topic !== 'mixed')];
   const protectedIds = new Set(protectedItems.map(item => item.id));
   assert.equal(dailyPractice.some(item => protectedIds.has(item.id)), false);
-  assert.deepEqual(auditBank(dailyPractice).flatMap(row => row.issues), []);
+  assert.deepEqual(auditBank(dailyPractice, { requireChoiceReasons: true }).flatMap(row => row.issues), []);
   assert.deepEqual(reservedOverlap({ newItems: [...dailyVariants, ...rotationQuestions], protectedItems }), []);
 });
 
@@ -166,4 +166,14 @@ test('a daily student sees every skill over the 95-day schedule', () => {
     }
     if (day >= 13) for (const skill of Object.keys(skills)) assert.ok(last.get(skill) >= addDays(date, -13), skill + '/' + date);
   }
+});
+
+
+test('a missing daily distractor reason fails content QA', () => {
+  const item = dailyPractice.find(item => item.choices);
+  const reasons = [...item.choiceReasons];
+  const wrong = (item.answer + 1) % item.choices.length;
+  reasons[wrong] = '';
+  assert.deepEqual(auditBank([{ ...item, choiceReasons: reasons }], { requireChoiceReasons: true })[0].issues,
+    ['Missing choice explanation']);
 });
