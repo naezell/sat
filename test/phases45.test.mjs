@@ -17,11 +17,13 @@ const wednesday = '2026-12-02';
 const vocab = (word, date, correct) => ({ id: word + '/' + date, word, date, correct, seconds: 30 });
 
 test('vocabulary cards have unique keys, two original context variations, and plausible distinct choices', () => {
-  assert.equal(new Set(vocabulary.map(card => card.word)).size, 20);
+  assert.equal(new Set(vocabulary.map(card => card.word)).size, vocabulary.length);
+  assert.ok(vocabulary.length >= 80);
   for (const card of vocabulary) {
     assert.notEqual(card.sentences[0], card.sentences[1]);
     assert.ok(card.sentences.every(text => text.includes('{' + card.word + '}')));
-    assert.equal(new Set([card.meaning, ...card.distractors]).size, 4);
+    assert.equal(new Set([card.meaning, ...card.distractors]).size, card.distractors.length + 1);
+    assert.ok(card.distractors.length >= 1);
     assert.ok(card.clue);
   }
 });

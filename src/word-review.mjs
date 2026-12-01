@@ -1,3 +1,4 @@
+import { supplementalWords } from './word-expansion.mjs';
 import { addDays } from './model.mjs';
 
 const entries = [
@@ -83,8 +84,8 @@ const entries = [
     'The decision is in use for now and may change when more information arrives.'],
 ];
 
-export const vocabulary = entries.map(([word, meaning, distractors, first, second, clue]) =>
-  ({ word, meaning, distractors, sentences: [first, second], clue }));
+export const vocabulary = [...entries.map(([word, meaning, distractors, first, second, clue]) =>
+  ({ word, meaning, distractors, sentences: [first, second], clue })), ...supplementalWords];
 const intervals = [2, 5, 10, 21, 40];
 export const vocabularyLimit = 5;
 
