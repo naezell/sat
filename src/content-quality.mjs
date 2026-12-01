@@ -41,7 +41,7 @@ function templateTokens(item) {
   return source.replace(/\d+(?:[.,]\d+)*/g, ' # ').match(/\p{L}+|#|[=+−^]/gu) ?? [];
 }
 
-export function reservedOverlap(groups) {
+export function reservedOverlap(groups, { includeAuthoredFamilies = false } = {}) {
   const rows = Object.entries(groups).flatMap(([group, items]) => items.map(item => ({
     group, item, tokens: templateTokens(item),
   })));
@@ -53,6 +53,13 @@ export function reservedOverlap(groups) {
   }
   for (const [index, left] of rows.entries()) {
     for (const right of rows.slice(index + 1)) {
+      if (left.item.id === right.item.id) continue;
+      const sameFamily = left.item.family && left.item.family === right.item.family;
+      if (includeAuthoredFamilies && sameFamily) {
+        findings.push({ left: left.item.id, right: right.item.id, groups: [left.group, right.group],
+          kind: 'Shared authored question family', similarity: null });
+        continue;
+      }
       if (left.group === right.group || left.item.skill !== right.item.skill ||
           Math.min(left.tokens.length, right.tokens.length) < 8) continue;
       const shared = [...left.bigrams].filter(token => right.bigrams.has(token)).length;
@@ -64,7 +71,7 @@ export function reservedOverlap(groups) {
       }
     }
   }
-  return findings.sort((a, b) => b.similarity - a.similarity);
+  return findings.sort((a, b) => (b.similarity ?? 101) - (a.similarity ?? 101));
 }
 
 export function bankCoverage(groups, seenItems) {

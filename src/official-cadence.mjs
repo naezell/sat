@@ -72,14 +72,18 @@ export function calendarSummary(state, today, now) {
     pendingReview, overdue: Boolean(pendingReview && pendingReview.debriefDue < now), nextTest, nextDeadline };
 }
 
-export function nextHardBatch(state, today) {
+export function nextHardBatch(state, today, calibration = []) {
   const open = (state.officialAssignments ?? []).find(row => row.level === 'Hard' && row.batchSize && !row.completed);
   if (open) return { ...open, existing: true };
   const ranked = rankDailySkills(state.attempts, today).filter(row => row.errors);
   const focus = reportFocus(state.scores, today);
   const domain = focus.priorities[0]?.[0];
-  const skill = ranked[0]?.skill ?? Object.keys(skills).find(key => skills[key].domain === domain) ?? 'systems';
-  return { skill, level: 'Hard', batchSize: hardBatchSize, evidence: ranked[0] };
+  const drift = calibration.find(row => row.drift);
+  const completed = (state.officialAssignments ?? []).filter(row => row.completed && row.completed <= today);
+  const reading = completed.filter(row => skills[row.skill]?.section === 'Reading and Writing').length;
+  const skill = drift?.skill ?? ranked[0]?.skill ?? Object.keys(skills).find(key => skills[key].domain === domain) ??
+    (reading <= completed.length - reading ? 'evidence' : 'systems');
+  return { skill, level: 'Hard', batchSize: hardBatchSize, evidence: ranked.find(row => row.skill === skill), drift };
 }
 
 export function batchProgress(attempts, id) {

@@ -1,16 +1,24 @@
 import { grade, skills } from './model.mjs';
-import { readingForms } from './mock-reading.mjs';
+import { readingForms, revisedReadingCore } from './mock-reading.mjs';
 import { mathForms } from './mock-math.mjs';
 import { mathBank } from './mock-b-math.mjs';
 import { readingBank } from './mock-b-reading.mjs';
 
-export const mockForms = { ...readingForms, ...mathForms };
-const secondForms = {
-  reading1: readingBank('core', 0), reading2Lower: readingBank('lower', 9), reading2Upper: readingBank('upper', 18),
-  math1: mathBank('core', 1), math2Lower: mathBank('lower', 4), math2Upper: mathBank('upper', 7),
-};
-export const mockBank = form => form === 'b' ? secondForms : mockForms;
-export const mockItems = [mockForms, secondForms].flatMap(form => Object.values(form).flat());
+export const mockRevision = 2;
+const originalA = { ...readingForms, ...mathForms };
+export const mockForms = { ...originalA, reading1: revisedReadingCore };
+const readingB = { reading1: readingBank('core', 0), reading2Lower: readingBank('lower', 9), reading2Upper: readingBank('upper', 18) };
+const formB = revised => ({
+  ...readingB, math1: mathBank('core', 1, revised), math2Lower: mathBank('lower', 4, revised), math2Upper: mathBank('upper', 7, revised),
+});
+const secondForms = formB(true);
+const originalB = formB(false);
+export function mockBank(form, revision = mockRevision) {
+  return form === 'b' ? (revision === mockRevision ? secondForms : originalB) :
+    (revision === mockRevision ? mockForms : originalA);
+}
+export const mockItems = [...new Map([mockForms, secondForms, originalA, originalB]
+  .flatMap(form => Object.values(form).flat()).map(item => [item.id, item])).values()];
 export const mockById = Object.fromEntries(mockItems.map(item => [item.id, item]));
 export const mockStages = [
   { key: 'reading1', title: 'Reading and Writing · Module 1', minutes: 32 },
@@ -21,9 +29,9 @@ export const mockStages = [
 ];
 
 const trialPositions = { reading: [18, 25], math: [11, 14] };
-export const isTrial = (key, id, form) => {
+export const isTrial = (key, id, form, revision) => {
   const positions = trialPositions[key.startsWith('reading') ? 'reading' : 'math'];
-  return positions.some(index => mockBank(form)[key][index].id === id);
+  return positions.some(index => mockBank(form, revision)[key][index].id === id);
 };
 
 const routeSuffix = route => route === 'upper' ? 'Upper' : 'Lower';
@@ -41,30 +49,30 @@ export function mockFormKey(stageIndex, routes) {
   return key;
 }
 
-export function routeModule(key, answers, form) {
+export function routeModule(key, answers, form, revision) {
   if (key !== 'reading1' && key !== 'math1') throw new RangeError('Only first modules route the exam.');
-  const earned = mockBank(form)[key].filter(item => !isTrial(key, item.id, form) && grade(item, answers[item.id])).length;
+  const earned = mockBank(form, revision)[key].filter(item => !isTrial(key, item.id, form, revision) && grade(item, answers[item.id])).length;
   return earned >= (key === 'reading1' ? 18 : 14) ? 'upper' : 'lower';
 }
 
-export function mockSections(routes, form) {
+export function mockSections(routes, form, revision) {
   if (!validMockRoutes(routes)) return [];
   return mockStages.flatMap((stage, index) => {
     const key = mockFormKey(index, routes);
-    return key === 'break' ? [] : [{ key, title: stage.title, items: mockBank(form)[key] }];
+    return key === 'break' ? [] : [{ key, title: stage.title, items: mockBank(form, revision)[key] }];
   });
 }
 
-export function mockBreakdown(routes, attempts, form) {
+export function mockBreakdown(routes, attempts, form, revision) {
   const byQuestion = new Map(attempts.map(entry => [entry.question, entry]));
   const domains = new Map();
-  const modules = mockSections(routes, form).map(({ key, title, items }) => {
+  const modules = mockSections(routes, form, revision).map(({ key, title, items }) => {
     const route = key.endsWith('Upper') ? 'Higher-difficulty practice' :
       key.endsWith('Lower') ? 'Lower-difficulty practice' : '';
     let total = 0;
     let correct = 0;
     for (const item of items) {
-      if (isTrial(key, item.id, form)) continue;
+      if (isTrial(key, item.id, form, revision)) continue;
       const skill = skills[item.skill];
       const domain = domains.get(skill.domain) ?? { label: skill.domainName, section: skill.section, total: 0, correct: 0 };
       const result = byQuestion.get(item.id)?.outcome;

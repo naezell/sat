@@ -121,3 +121,11 @@ export const readingForms = {
 };
 
 export const readingPractice = makeReading(upkeep, 'read-practice', 'Medium', 9);
+
+const conventionsSlot = ['form', 'The brass stencils used to label the early editions ____ from a set that the printer inherited. She added two new stencils only when the press began printing titles in another language.', 'Which choice completes the text according to Standard English conventions?', 'came', 'comes', 'has come', 'is coming', 'The plural subject is stencils. The next sentence places the events in the past, so came fits.'];
+const conventionsIndex = core.findIndex(row => row[1].includes('A brass bell hung at a ferry dock'));
+const [revised] = makeReading([conventionsSlot], 'read-core-revised', 'Medium', conventionsIndex);
+revised.choiceReasons = ['This present-tense verb is singular.', 'This present-perfect verb has a singular auxiliary.',
+  'This present progressive has a singular auxiliary.'];
+revised.choiceReasons.splice(revised.answer, 0, revised.explanation);
+export const revisedReadingCore = readingForms.reading1.map((item, index) => index === conventionsIndex ? revised : item);

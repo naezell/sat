@@ -13,7 +13,8 @@ export function reportFocus(scores, today) {
   const total = baseline?.total ?? null;
   const math = baseline?.math ?? (total !== null && baseline?.reading ? total - baseline.reading : null);
   const reading = baseline?.reading ?? (total !== null && baseline?.math ? total - baseline.math : null);
-  const section = math !== null && reading !== null && reading < math ? 'Reading and Writing' : 'Math';
+  const section = math !== null && reading !== null && math !== reading ?
+    (reading < math ? 'Reading and Writing' : 'Math') : undefined;
   const priorities = Object.entries(report?.domainSignals ?? {}).filter(([, signal]) => signal !== 'strength')
     .sort(([left, a], [right, b]) => ranks[a] - ranks[b] ||
       Number(domains[right].section === section) - Number(domains[left].section === section) ||

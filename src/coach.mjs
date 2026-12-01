@@ -32,6 +32,14 @@ export function coachQueue(state, today) {
   return { due, repairs, section: plan.section, focus: plan.focus.map(row => row.skill) };
 }
 
+export function defaultCoachSection(state, preferred) {
+  if (preferred) return preferred === 'Math' ? 'math' : 'reading';
+  const bySection = Object.fromEntries(Object.entries(coachSections).map(([key, label]) => [key,
+    attemptFreshness(state.attempts).filter(row => row.fresh && !row.guided && !row.trial &&
+      skills[row.skill].section === label).length]));
+  return bySection.reading <= bySection.math ? 'reading' : 'math';
+}
+
 export function selectCoachCheck(bank, section, attempts, focus, opened = []) {
   const seen = new Set([...opened, ...attempts.map(item => item.ref.trim().toLowerCase())]);
   const pool = bank.filter(item => skills[item.skill].section === coachSections[section] && !seen.has(item.id));
@@ -82,7 +90,7 @@ export function nextCoachAction(state, today, { active, canRetest, freshCount, c
       cause: proofNotes(proof)[0].cause };
   }
   if (method) return { kind: 'method-repair', skill: method.skill, count: method.entries.length };
-  const preferred = queue.section === 'Math' ? 'math' : 'reading';
+  const preferred = defaultCoachSection(state, queue.section);
   const debrief = debriefRecommendation(state, today, preferred);
   if (debrief) return debrief;
   if (queue.repairs.length) return { kind: 'repair', entry: queue.repairs[0] };

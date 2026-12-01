@@ -1,3 +1,4 @@
+import { readingFollowups } from './reading-followups.mjs';
 import { transferVariants } from './transfer-variants.mjs';
 import { mathExpansion, readingDiagnosticsExpansion, readingTransfersExpansion } from './skill-lab-expansion.mjs';
 import { addDays, attemptFreshness, grade, skills } from './model.mjs';
@@ -111,6 +112,7 @@ export const mixedTransferItems = [
     ['The timer boosts performance for every learner.', 'No causal claim is possible because participants volunteered.',
       'The timer can explain the difference in this trial, with broader generalization limited by recruitment.', 'Volunteers were randomly selected from all coding students.']),
   ...transferVariants,
+  ...readingFollowups,
 ];
 
 export function labAvailable(items, state, skill) {

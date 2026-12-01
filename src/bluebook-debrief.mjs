@@ -42,7 +42,7 @@ export function scoreValues(read) {
 }
 
 export function buildDebrief(state, input, nextId) {
-  const { date, form, comparable, scores, domainResults, notes } = input;
+  const { date, form, comparable, scores, domainResults, notes, testDay } = input;
   const hasScore = Object.values(scores).some(value => value !== null);
   if (!hasScore && !notes.length) throw new Error('Enter at least one score or one question.');
   if (!form && (notes.length || comparable)) throw new Error('Enter a Bluebook test number to identify these records.');
@@ -71,7 +71,7 @@ export function buildDebrief(state, input, nextId) {
       cause: Object.hasOwn(causes, cause) ? cause : '', ...(step?.trim() ? { step: step.trim().slice(0, 250) } : {}) };
   });
   return { ...state, attempts: [...state.attempts, ...attempts], scores: hasScore ?
-    [...state.scores, { id: nextId(), date, source: 'bluebook', ...scores, form, comparable, ...domainResults }] : state.scores };
+    [...state.scores, { id: nextId(), date, source: 'bluebook', ...scores, form, comparable, ...(testDay ? { testDay } : {}), ...domainResults }] : state.scores };
 }
 
 export function debriefRecommendation(state, today, preferredSection) {

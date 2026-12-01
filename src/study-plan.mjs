@@ -70,51 +70,50 @@ export function weekPlan(state, today, lessonSkills) {
     Number(skills[b.skill].section === priority) - Number(skills[a.skill].section === priority));
   const entries = [];
   const usedSkills = new Set();
-  const baseline = state.runs.some(item => item.title === 'Math diagnostic') ||
-    recent.some(item => skills[item.skill].section === 'Math' && !item.guided);
-  const mathTimeSinks = attemptFreshness(recent).filter(item => item.fresh && !item.guided && !item.trial &&
-    item.outcome !== 'skipped' && skills[item.skill].section === 'Math' &&
-    ((item.timed && item.seconds >= 120) || isDebriefPacing(item))).length;
-  let mathDone = baseline;
-  let readingCount = 0;
-  const readingTarget = priority === 'Reading and Writing' ? Math.min(2, Math.max(1, days.length - 1)) : 1;
+  const reading = 'Reading and Writing';
+  const hasEvidence = section => recent.some(row => skills[row.skill].section === section && row.timed && row.fresh &&
+    !row.guided && !row.trial && row.outcome !== 'skipped');
+  const pacing = section => attemptFreshness(recent).filter(row => skills[row.skill].section === section &&
+    row.fresh && !row.guided && !row.trial && row.outcome !== 'skipped' &&
+    ((row.timed && row.seconds >= (section === 'Math' ? 120 : 90)) || isDebriefPacing(row))).length;
+  const sampled = { Math: hasEvidence('Math'), [reading]: hasEvidence(reading) };
+  const pace = { Math: pacing('Math'), [reading]: pacing(reading) };
+  const slots = { Math: 0, [reading]: 0 };
+  const readingShare = priority === reading ? .65 : priority === 'Math' ? .35 : .5;
   for (const [index, date] of days.entries()) {
     const due = reviews.find(item => item.due <= date && !usedSkills.has(item.skill));
     if (due) {
       usedSkills.add(due.skill);
-      if (skills[due.skill].section === 'Reading and Writing') readingCount++;
+      slots[skills[due.skill].section]++;
       entries.push({ date, kind: 'review', skill: due.skill, minutes: 10 });
       continue;
     }
-    if (readingCount < readingTarget && (days.length - index <= readingTarget - readingCount ||
-      (priority === 'Reading and Writing' && index === 0))) {
-      const needsBaseline = !recent.some(item => skills[item.skill].section === 'Reading and Writing' && item.timed && !item.guided);
-      entries.push(needsBaseline && readingCount === 0 && priority === 'Reading and Writing' ?
-        { date, kind: 'reading-module', minutes: 40 } : { date, kind: 'reading', minutes: 15 });
-      readingCount++;
+    if (!priority && !sampled.Math && !sampled[reading] && pace.Math < 2 && pace[reading] < 2) {
+      entries.push({ date, kind: 'balanced-diagnostic', minutes: 18 });
+      sampled.Math = sampled[reading] = true;
       continue;
     }
-    if (!mathDone) {
-      entries.push({ date, kind: 'diagnostic', minutes: 30 });
-      mathDone = true;
-      continue;
-    }
-    const weak = focus.find(item => !usedSkills.has(item.skill));
-    if (weak) {
+    const section = index === 0 && (pace.Math >= 2) !== (pace[reading] >= 2) ? (pace.Math >= 2 ? 'Math' : reading) :
+      slots[reading] < (slots.Math + slots[reading] + 1) * readingShare ? reading : 'Math';
+    slots[section]++;
+    const weak = focus.find(item => skills[item.skill].section === section && !usedSkills.has(item.skill));
+    if (!sampled[section]) {
+      const kind = section === reading ? 'reading-module' : 'diagnostic';
+      entries.push({ date, kind, minutes: section === reading ? 40 : 30 });
+      sampled[section] = true;
+    } else if (pace[section] >= 2) {
+      entries.push({ date, kind: section === reading ? 'reading' : 'pacing', minutes: section === reading ? 15 : 25 });
+      pace[section] = 0;
+    } else if (weak) {
       usedSkills.add(weak.skill);
-      if (skills[weak.skill].section === 'Reading and Writing') readingCount++;
       entries.push({ date, kind: lessonSkills.has(weak.skill) ? 'lesson' : 'official', skill: weak.skill, minutes: 20 });
-    } else if (!entries.some(entry => entry.kind === 'module' || entry.kind === 'pacing')) {
-      entries.push(mathTimeSinks >= 2 ? { date, kind: 'pacing', minutes: 25 } : { date, kind: 'module', minutes: 45 });
-    } else if (readingCount < readingTarget) {
-      entries.push({ date, kind: 'reading', minutes: 15 });
-      readingCount++;
     } else {
-      entries.push({ date, kind: 'official', minutes: 20 });
+      entries.push({ date, kind: section === reading ? 'reading' : 'module', minutes: section === reading ? 15 : 35 });
     }
   }
   return options.minutes ? entries.map(entry => {
     if (entry.kind === 'review') return entry;
+    if (entry.kind === 'balanced-diagnostic' && options.minutes === 10) return { ...entry, kind: 'short-check', section: 'both', minutes: 10 };
     const reading = entry.kind.startsWith('reading') || (entry.skill && skills[entry.skill].section === 'Reading and Writing') ||
       (entry.kind === 'official' && !entry.skill && priority === 'Reading and Writing');
     if (options.minutes === 10 || (entry.minutes > options.minutes && entry.kind === 'lesson')) {

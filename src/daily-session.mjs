@@ -1,3 +1,4 @@
+import { allocatedFocus, weekStart } from './study-allocation.mjs';
 import { addDays, attemptFreshness, getReviews, localDate, skills } from './model.mjs';
 
 export const defaultWeeklyGoal = 180;
@@ -35,13 +36,15 @@ export function dailyDue(state, today) {
   return getReviews(state.attempts, state.retestDates).filter(row => row.due <= today);
 }
 
-export function buildDailyPlan(date, due, ranked, canRetest, canFocus) {
+export function buildDailyPlan(date, due, ranked, canRetest, canFocus, state) {
   const retests = due.filter(row => canRetest(row.skill)).slice(0, 4)
     .map(row => ({ kind: 'retest', skill: row.skill }));
   const repairs = ranked.filter(row => row.errors || !row.coverage).map(row => row.skill);
   const untested = ranked.filter(row => !row.errors && row.coverage).map(row => row.skill);
   const ordered = [...new Set([...repairs, 'systems', 'boundaries', ...untested])];
-  const focus = ordered.filter(canFocus).slice(0, retests.length >= 3 ? 1 : 2)
+  const eligible = ordered.filter(canFocus);
+  const count = retests.length >= 3 ? 1 : 2;
+  const focus = (state ? allocatedFocus(eligible, count, state, date) : eligible.slice(0, count))
     .map(skill => ({ kind: 'focus', skill }));
   return { date, steps: [...retests, ...focus, { kind: 'mixed' }] };
 }
@@ -110,7 +113,7 @@ function coverageOrder(attempts, today) {
   return new Map(due.map((skill, index) => [skill, index]));
 }
 
-function chooseDailySection(items, count, hardShare, focus, coverage, coverageSlots) {
+function chooseDailySection(items, count, hardShare, focus, coverage, coverageSlots, matchMathFormat) {
   const hard = items.filter(item => dailyLevel(item) === 'Hard').length;
   const medium = items.filter(item => dailyLevel(item) === 'Medium').length;
   const nonEasy = Math.min(count, hard + medium);
@@ -131,7 +134,9 @@ function chooseDailySection(items, count, hardShare, focus, coverage, coverageSl
     if (selected.size >= Math.min(coverageSlots, count) || covered.has(item.skill)) continue;
     const level = dailyLevel(item);
     if (level === 'Easy') continue;
-    const withSlot = due.find(candidate => candidate.skill === item.skill && slots[dailyLevel(candidate)] > 0);
+    const fits = candidate => candidate.skill === item.skill && slots[dailyLevel(candidate)] > 0;
+    const withChoices = matchMathFormat && due.find(candidate => fits(candidate) && candidate.choices);
+    const withSlot = withChoices || due.find(fits);
     const chosen = withSlot ?? item;
     const chosenLevel = dailyLevel(chosen);
     if (!slots[chosenLevel]) {
@@ -141,6 +146,7 @@ function chooseDailySection(items, count, hardShare, focus, coverage, coverageSl
     selected.add(chosen);
     covered.add(chosen.skill);
   }
+  const coveragePicks = new Set(selected);
   for (const diversify of [true, false]) {
     for (const item of ranked) {
       const level = dailyLevel(item);
@@ -148,6 +154,25 @@ function chooseDailySection(items, count, hardShare, focus, coverage, coverageSl
       selected.add(item);
       covered.add(item.skill);
       slots[level]--;
+    }
+  }
+  // Preserve the difficulty mix and the reserved coverage picks. Improve the Math
+  // format mix with fresh same-level substitutions when the bank supports them.
+  if (matchMathFormat && count >= 2) {
+    const target = Math.round(count * .75);
+    let mcq = [...selected].filter(item => item.choices).length;
+    while (mcq !== target) {
+      const wantChoices = mcq < target;
+      const replacement = ranked.find(item => !selected.has(item) && Boolean(item.choices) === wantChoices &&
+        [...selected].some(current => !coveragePicks.has(current) && Boolean(current.choices) !== wantChoices &&
+          dailyLevel(current) === dailyLevel(item)));
+      if (!replacement) break;
+      const removable = [...selected].filter(current => !coveragePicks.has(current) &&
+        Boolean(current.choices) !== wantChoices && dailyLevel(current) === dailyLevel(replacement));
+      const outgoing = removable.find(current => current.skill === replacement.skill) ?? removable.at(-1);
+      selected.delete(outgoing);
+      selected.add(replacement);
+      mcq += wantChoices ? 1 : -1;
     }
   }
   return [...selected].sort((a, b) => Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)));
@@ -160,7 +185,7 @@ export function dailyMix(bank, state, focus, today = localDate()) {
     const [math, reading] = dailySections.map(section => pool.filter(item => skills[item.skill].section === section));
     const count = Math.min(4, math.length, reading.length);
     const [mathItems, readingItems] = [math, reading].map((items, index) =>
-      chooseDailySection(items, count, mastery[dailySections[index]] ? .7 : .5, focus, coverage, index === 0 ? 2 : 1));
+      chooseDailySection(items, count, mastery[dailySections[index]] ? .7 : .5, focus, coverage, index === 0 ? 2 : 1, index === 0));
     return Array.from({ length: count }, (_, index) => [mathItems[index], readingItems[index]]).flat();
   };
   const items = choose(fresh);
@@ -191,8 +216,7 @@ export function recoveredQuestions(attempts, today) {
 }
 
 export function studySnapshot(state, today) {
-  const weekday = new Date(today + 'T12:00:00Z').getUTCDay();
-  const monday = addDays(today, -((weekday + 6) % 7));
+  const monday = weekStart(today);
   const days = new Set();
   const legacySeconds = new Map();
   for (const row of state.attempts) {
@@ -216,8 +240,8 @@ export function studySnapshot(state, today) {
   }
   let day = days.has(today) ? today : addDays(today, -1);
   let streak = 0;
-  while (days.has(day)) {
-    streak++;
+  while (days.has(day) || state.restDays?.[day]?.resting) {
+    if (days.has(day)) streak++;
     day = addDays(day, -1);
   }
   return { minutes: Math.floor(seconds / 60), goal: state.weeklyGoal ?? defaultWeeklyGoal,

@@ -95,5 +95,6 @@ export function readingBank(branch, shift) {
     if (kind === 'transitions' && branch === 'lower') entry[1] += ` Both details helped ${people} decide when to make their next visit.`;
     return entry;
   });
-  return makeReading(rows, 'mock-b-reading-' + branch, branch === 'upper' ? 'Hard' : branch === 'lower' ? 'Easy' : 'Medium', shift);
+  return makeReading(rows, 'mock-b-reading-' + branch, branch === 'upper' ? 'Hard' : branch === 'lower' ? 'Easy' : 'Medium', shift)
+    .map(item => ({ ...item, family: 'mock-b-reading-' + item.skill }));
 }
