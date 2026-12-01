@@ -17,7 +17,7 @@ import { readBluebookSummary, readReportFile } from './report-import.mjs';
 import { officialOutcomes, parseOfficialLog, officialAttempts } from './official-log.mjs';
 import { precisionItems, precisionLabels, precisionResult } from './precision-drills.mjs';
 import { confidencePatterns, weeklyReview, plateauReport, formInventory } from './coach-reports.mjs';
-import { accuracySet, accuracyForms, accuracySections, pacingRounds, checkIssues } from './accuracy-practice.mjs';
+import { accuracyItems, accuracySet, accuracyForms, accuracySections, pacingRounds, checkIssues } from './accuracy-practice.mjs';
 import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diagnosisPriority, alternateCandidate, transferSet, pendingTransfer } from './skill-lab.mjs';
 import { proofRetests, unseenProofRetests } from './reading-proof.mjs';
 import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
