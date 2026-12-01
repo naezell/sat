@@ -1,3 +1,4 @@
+import { addHardChoiceReasons } from './hard-choice-reasons.mjs';
 import { syncCapacity, syncCapacityWarning } from './sync-storage.mjs';
 import { dailyPractice } from './daily-bank.mjs';
 import { mountPushSettings } from './push-settings.mjs';
@@ -66,7 +67,7 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons).filter(skill => skills[skill].section === 'Math'));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const quizById = Object.fromEntries([...dailyPractice, ...reviewItems, ...lessonItems, ...pacingItems, ...adaptiveItems, ...mockItems,
-  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems].map(item => [item.id, item]));
+  ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems, ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems, ...diagnosisItems, ...mixedTransferItems, ...accuracyItems].map(addHardChoiceReasons).map(item => [item.id, item]));
 const specs = {
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
   'reading-diagnostic': { title: 'Reading and Writing diagnostic', seconds: 15 * 60 },

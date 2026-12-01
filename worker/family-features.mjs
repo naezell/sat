@@ -1,3 +1,4 @@
+import { addHardChoiceReasons } from '../src/hard-choice-reasons.mjs';
 import { unpackProgress } from '../src/sync-storage.mjs';
 import { dailyPractice } from '../src/daily-bank.mjs';
 import { emptyState, localDate, addDays, bluebookTrend, grade, skills, validateState } from '../src/model.mjs';
@@ -12,10 +13,12 @@ import { expandedPractice } from '../src/hard-skill-practice.mjs';
 import { hardMathItems } from '../src/hard-math-module.mjs';
 import { readingModules } from '../src/reading-modules.mjs';
 import { mockItems } from '../src/mock.mjs';
+import { adaptiveItems } from '../src/adaptive.mjs';
+import { proofRetests } from '../src/reading-proof.mjs';
 import { privateJson } from './family-auth.mjs';
 
-const reviewedItems = new Map([...dailyPractice, ...questions, ...readingPractice, ...lessonItems, ...coachItems, ...expandedPractice,
-  ...hardMathItems, ...Object.values(readingModules).flat(), ...mockItems].map(item => [item.id, item]));
+const reviewedItems = new Map([...adaptiveItems, ...proofRetests, ...dailyPractice, ...questions, ...readingPractice, ...lessonItems, ...coachItems, ...expandedPractice,
+  ...hardMathItems, ...Object.values(readingModules).flat(), ...mockItems].map(addHardChoiceReasons).map(item => [item.id, item]));
 
 export const progressOwner = (env, uid) => 'firebase:' + env.FIREBASE_PROJECT_ID + ':' + uid;
 export const isParent = (env, uid) => Boolean(env.SAT_PARENT_UID && uid === env.SAT_PARENT_UID);
