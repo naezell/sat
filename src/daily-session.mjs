@@ -100,6 +100,11 @@ export function studySnapshot(state, today) {
     legacySeconds.set(id, (legacySeconds.get(id) ?? 0) + row.seconds);
   }
   let seconds = 0;
+  for (const row of state.vocabReviews ?? []) {
+    if (row.date > today) continue;
+    days.add(row.date);
+    if (row.date >= monday) seconds += row.seconds;
+  }
   for (const run of state.runs) {
     if (run.date > today) continue;
     const elapsed = run.studySeconds ?? legacySeconds.get(run.id) ?? 0;

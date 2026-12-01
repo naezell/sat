@@ -158,6 +158,7 @@ export function validateState(data) {
       ...(hasPace ? { pace: { visited: pace.visited, first: pace.first, last: pace.last, before: pace.before } } : {}),
       ...(['setup', 'method', 'calculator', 'evidence', 'checking', 'pacing'].includes(record.paceNote) ? { paceNote: record.paceNote } : {}),
       ...(typeof record.response === 'string' ? { response: cleanText(record.response, 30) } : {}),
+      ...(typeof record.initialResponse === 'string' ? { initialResponse: cleanText(record.initialResponse, 30) } : {}),
     };
   });
   const scores = data.scores.map(record => {
@@ -311,7 +312,13 @@ export function validateState(data) {
         ['device-check', 'device-loan', 'registration', 'exam-setup', 'ticket', 'photo-id', 'charge', 'calculator'].includes(id) &&
         typeof row?.checked === 'boolean' && inRange(row.at, 1, 253402300799999);
     }).slice(-200).map(([key, row]) => [key, { checked: row.checked, at: row.at }])) : undefined;
+  const vocabReviews = Array.isArray(data.vocabReviews) ? data.vocabReviews.filter(row =>
+    row && typeof row.word === 'string' && /^[a-z]{1,32}$/.test(row.word) &&
+    validDate(row.date) && typeof row.correct === 'boolean' && inRange(row.seconds, 0, 60))
+    .slice(-2500).map(row => ({ id: row.word + '/' + row.date, word: row.word, date: row.date,
+      correct: row.correct, seconds: row.seconds })) : undefined;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(vocabReviews ? { vocabReviews: [...new Map(vocabReviews.map(row => [row.id, row])).values()] } : {}),
     ...(bluebookCheckpoints ? { bluebookCheckpoints: [...new Map(bluebookCheckpoints.map(row =>
       [row.target + '/' + row.scheduled, row])).values()] } : {}),
     ...(calendarChecks ? { calendarChecks } : {}),

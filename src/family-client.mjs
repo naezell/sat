@@ -64,7 +64,14 @@ export async function setupFamilyAccount() {
         refreshAccountPage();
       } catch { logout.disabled = false; status.textContent = 'Could not sign out. Try again when online.'; }
     };
-    bar.append(signedIn, status, logout);
+    bar.append(signedIn, status);
+    if (account.parent) {
+      const report = document.createElement('a');
+      report.href = '#family';
+      report.textContent = 'Parent dashboard';
+      bar.append(report);
+    }
+    bar.append(logout);
     document.querySelector('.site-header').after(bar);
     return account;
   }
@@ -99,7 +106,7 @@ export async function setupFamilyAccount() {
   return new Promise(() => {});
 }
 
-const idLists = ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments'];
+const idLists = ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments', 'vocabReviews'];
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 export function reconcileProgress(base, device, cloud) {
@@ -160,7 +167,7 @@ export function createFamilySync(account, getState, applyProgress, setStatus) {
         base = next;
         localStorage.setItem(key, JSON.stringify(next));
         queued ||= latest !== snapshot;
-        setStatus('Synced');
+        setStatus('Synced', Date.now(), queued);
         return;
       }
       throw new Error('Sync conflict');
@@ -174,4 +181,15 @@ export function createFamilySync(account, getState, applyProgress, setStatus) {
   }
   window.addEventListener('online', () => schedule(0));
   return schedule;
+}
+
+export async function familyRequest(endpoint, uid, body) {
+  const response = await fetch('/api/' + endpoint, {
+    cache: 'no-store',
+    headers: { 'x-sat-account': uid, ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error ?? 'That action is unavailable right now.');
+  return data;
 }

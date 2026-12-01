@@ -1,4 +1,6 @@
-import { createFamilySync, setupFamilyAccount } from './family-client.mjs';
+import { wordQueue } from './word-review.mjs';
+import { backupReminder } from './backup-status.mjs';
+import { createFamilySync, setupFamilyAccount, familyRequest } from './family-client.mjs';
 import { figureItems } from './figure-practice.mjs';
 import { expandedPractice, freshHardPractice, hardSkillItems } from './hard-skill-practice.mjs';
 import { questionFigure } from './question-figures.mjs';
@@ -134,6 +136,23 @@ let resultsFilter = 'all';
 let cloud;
 let syncBusy = false;
 let scheduleFamilySync;
+const backupKey = accountKey('sat-backup-status-v1');
+const vocabSessionKey = accountKey('sat-word-session-v1');
+let backupMeta = { started: Date.now() };
+let vocabSession;
+let vocabFeedback;
+let vocabTimer;
+let parentReport;
+let parentError;
+let parentLoading = false;
+const tutorState = new Map();
+try { backupMeta = { ...backupMeta, ...JSON.parse(localStorage.getItem(backupKey)) }; } catch {}
+try { vocabSession = JSON.parse(sessionStorage.getItem(vocabSessionKey)); } catch {}
+function saveBackupMeta() {
+  try { localStorage.setItem(backupKey, JSON.stringify(backupMeta)); } catch {}
+}
+saveBackupMeta();
+
 let qualityOpen = false;
 let qualitySearch = '';
 let qualityItem = '';
@@ -190,7 +209,11 @@ function write(next, fromCloud = false) {
     throw new Error('This browser could not save your records. Export a backup from Progress and free some space.');
   }
   state = validated;
-  if (!fromCloud) scheduleFamilySync?.();
+  if (!fromCloud && familyAccount) {
+    backupMeta.unsyncedSince ??= Date.now();
+    saveBackupMeta();
+    scheduleFamilySync?.();
+  }
 }
 
 function storeRun() {
@@ -206,7 +229,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'calendar'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'calendar', 'vocabulary', 'family'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -452,12 +475,129 @@ function canDailyRetest(skill) {
   return reviewSet(skill).length > 0;
 }
 
+function vocabDue(today = localDate()) {
+  if (vocabSession?.date === today && Date.now() >= vocabSession.until) return [];
+  return wordQueue(state.vocabReviews ?? [], today);
+}
+
+function startVocabulary() {
+  const today = localDate();
+  if (!vocabDue(today).length) return navigate('today');
+  if (vocabSession?.date !== today) {
+    const now = Date.now();
+    vocabSession = { date: today, until: now + 300000, opened: now };
+    try { sessionStorage.setItem(vocabSessionKey, JSON.stringify(vocabSession)); } catch {}
+  }
+  navigate('vocabulary');
+  window.scrollTo(0, 0);
+}
+
+function vocabularyView() {
+  const next = vocabDue()[0];
+  const intro = heading('Words in Context', 'Choose the meaning that fits the sentence. This review takes up to five minutes.');
+  if (vocabFeedback) return intro + `<section class="card form-card"><h2>${vocabFeedback.correct ? 'Correct' : 'Review this word'}</h2>
+    <p><strong>${esc(vocabFeedback.card.word)}</strong> means ${esc(vocabFeedback.card.meaning)} here.</p>
+    <p>${esc(vocabFeedback.card.clue)}</p>
+    ${next ? action('vocab-next', 'Next word', 'primary') : '<a class="btn primary" href="#today">Back to Today</a>'}</section>`;
+  if (!next) return intro + '<section class="card"><p>Your word review is complete for today.</p><a href="#today">Back to Today</a></section>';
+  if (vocabSession?.date !== localDate()) return intro + `<section class="card">${action('start-vocabulary', 'Start word review', 'primary')}</section>`;
+  const { card, count } = next;
+  const choices = [card.meaning, ...card.distractors];
+  const rotate = (card.word.length + count) % choices.length;
+  const sentence = esc(card.sentences[count % card.sentences.length]).replace(/\{([a-z]+)\}/, '<strong>$1</strong>');
+  return intro + `<section class="card form-card"><p class="prompt">${sentence}</p>
+    <form id="word-review-form" data-word="${card.word}"><fieldset><legend>What does ${card.word} mean here?</legend>
+      ${choices.slice(rotate).concat(choices.slice(0, rotate)).map(choice =>
+        `<label class="choice"><input type="radio" name="meaning" value="${esc(choice)}" required> ${esc(choice)}</label>`).join('')}
+    </fieldset><div class="actions"><button class="btn primary">Check answer</button><a href="#today">Pause review</a></div></form></section>`;
+}
+
+function backupNotice() {
+  return backupReminder(backupMeta, Date.now(), Boolean(familyAccount)) ?
+    `<section class="card speed-panel"><h2>Time for a backup</h2><p>Export your practice to keep a copy of the records on this device.</p>
+    ${action('export', 'Export backup')}</section>` : '';
+}
+
+async function loadParentReport() {
+  if (!familyAccount?.parent || parentLoading) return;
+  parentLoading = true;
+  parentError = undefined;
+  try { ({ students: parentReport } = await familyRequest('family-report?date=' + localDate(), familyAccount.uid)); }
+  catch (error) { parentError = error.message; }
+  finally { parentLoading = false; if (page() === 'family') render(); }
+}
+
+function parentView() {
+  const intro = heading('Parent dashboard', 'Read-only summaries from each student’s last cloud save.');
+  if (!familyAccount?.parent) return intro + '<p>Parent access is required.</p>';
+  if (!parentReport && !parentLoading && !parentError) queueMicrotask(loadParentReport);
+  const accuracy = record => record.total ? `${record.correct}/${record.total} (${Math.round(100 * record.correct / record.total)}%)` : 'No data';
+  return intro + `<div class="actions">${action('refresh-family-report','Refresh summaries')}</div>
+    ${parentError ? `<p role="alert">${esc(parentError)}</p>` : !parentReport ? '<p role="status">Loading student summaries…</p>' : ''}
+    <div class="grid">${(parentReport ?? []).map(student => `<section class="card"><h2>${esc(student.name)}</h2>
+      <p><strong>${student.study.minutes}/${student.study.goal} minutes</strong> this week · ${student.study.streak}-day streak</p>
+      <h3>Independent practice accuracy</h3>
+      ${student.sections.map(row => `<p>${esc(row.section)} · ${accuracy(row.current)} last 14 days · ${accuracy(row.previous)} prior 14 days</p>`).join('')}
+      <h3>Bluebook practice scores</h3>
+      ${student.bluebook.length ? `<ul>${student.bluebook.map(score =>
+        `<li>${dateLabel(score.date)} · ${score.total} total · Math ${score.math ?? '—'} · Reading and Writing ${score.reading ?? '—'}</li>`).join('')}</ul>` : '<p>No comparable Bluebook scores yet.</p>'}
+      <h3>Top skills to work on</h3>
+      ${student.skills.length ? `<ol>${student.skills.map(skill => `<li>${esc(skill)}</li>`).join('')}</ol>` : '<p>More independent practice will establish priorities.</p>'}
+      <h3>Upcoming dates</h3><p>Target SAT · ${dateLabel(student.sat)}</p>
+      ${student.practice ? `<p>Next Bluebook practice · ${dateLabel(student.practice)}</p>` : ''}
+      ${student.debrief ? `<p>Bluebook debrief due · ${dateTimeLabel(student.debrief)}</p>` : ''}
+      <ul>${student.deadlines.map(row => `<li>${esc(row.title)} · ${dateLabel(row.due)}</li>`).join('')}</ul>
+    </section>`).join('')}</div>`;
+}
+
+function tutorPanel(entry) {
+  if (!familyAccount || entry.outcome !== 'miss' || entry.trial || !entry.answer) return '';
+  const saved = state.attempts.find(row => row.id === entry.id);
+  const firstResponse = saved?.initialResponse ?? (saved?.guided && !saved?.timed ? saved.response : '');
+  if (!firstResponse || grade(quizById[entry.question], firstResponse)) return '';
+  const id = esc(entry.id);
+  const report = tutorState.get(entry.id);
+  return `<details class="tutor-panel"><summary>Why was my answer wrong?</summary>
+    ${saved.confidence === 'unknown' ? `<form class="tutor-confidence" data-id="${id}">
+      <label class="field">How confident were you?<select name="confidence" required>
+        <option value="">Choose confidence</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+      </select></label><button class="btn">Save confidence</button></form>` :
+      action('ask-tutor-hint', report?.busy ? 'Loading hint…' : 'Get a hint', '', `data-id="${id}" ${report?.busy ? 'disabled' : ''}`)}
+    ${report?.error ? `<p role="alert">${esc(report.error)}</p>` : ''}
+    ${report?.hint ? `<p><strong>Your answer</strong> · ${esc(report.choice)}</p>
+      <p><strong>${report.ai ? 'AI-selected hint' : 'Reviewed hint'}</strong> · ${esc(report.hint)}</p>
+      ${action('ask-tutor-solution', 'Reveal worked answer', '', `data-id="${id}" ${report.busy ? 'disabled' : ''}`)}` : ''}
+    ${report?.explanation ? `<p><strong>Answer</strong> · ${esc(report.answer)}</p><p>${esc(report.explanation)}</p>
+      ${report.reason ? `<p>${esc(report.reason)}</p>` : ''}` : ''}
+  </details>`;
+}
+
+function refreshTutor(id) {
+  render();
+  const button = [...root.querySelectorAll('.tutor-panel [data-id]')].find(node => node.dataset.id === id);
+  const panel = button?.closest('.tutor-panel');
+  if (panel) { panel.open = true; panel.querySelector('summary').focus(); }
+}
+
+async function askTutor(id, step) {
+  const prior = tutorState.get(id) ?? {};
+  if (prior.busy || !familyAccount) return;
+  tutorState.set(id, { ...prior, error: undefined, busy: true });
+  refreshTutor(id);
+  try {
+    const next = await familyRequest('tutor', familyAccount.uid, { id, step });
+    tutorState.set(id, { ...prior, ...next, error: undefined, busy: false });
+  } catch (error) { tutorState.set(id, { ...prior, error: error.message, busy: false }); }
+  if (page() === 'practice' && result) refreshTutor(id);
+}
+
 function dailyStatus(today = localDate()) {
   const due = dailyDue(state, today);
   const ranked = rankDailySkills(state.attempts, today);
   const saved = state.dailyPlan?.date === today;
   const plan = saved ? state.dailyPlan : buildDailyPlan(today, due, ranked, canDailyRetest, skill => lessonSkills.has(skill));
-  const step = nextDailyStep(plan, state.runs, due, canDailyRetest);
+  const step = nextDailyStep(plan, state.runs, due, canDailyRetest) ??
+    (vocabDue(today).length ? { kind: 'vocab' } : undefined);
   const diagnosisOpen = diagnosis && ['move', 'answer', 'rescue'].includes(diagnosis.phase);
   return { due, ranked, saved, plan, step, diagnosisOpen };
 }
@@ -474,6 +614,7 @@ function startDailySession() {
   try {
     if (!saved) write({ ...state, dailyPlan: plan });
   } catch (error) { return flash(error.message); }
+  if (step.kind === 'vocab') return startVocabulary();
   const kind = { retest: 'retest', focus: 'lesson', mixed: 'daily-mix' }[step.kind];
   start(kind, step.skill, undefined, false, '', false, step);
   window.scrollTo(0, 0);
@@ -504,6 +645,7 @@ function todayView() {
   const nextDescription = active ? 'Resume the practice you left open.' :
     step?.kind === 'retest' ? 'Up first · A fresh retest on ' + skills[step.skill].label :
     step?.kind === 'focus' ? 'Up first · Guided practice on ' + skills[step.skill].label :
+    step?.kind === 'vocab' ? 'Up next · Five-minute Words in Context review' :
     'Up next · Timed mixed Math and Reading and Writing';
   const unavailable = due.find(row => !canDailyRetest(row.skill));
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
@@ -524,6 +666,7 @@ function todayView() {
       <div><strong>${progress.recovered}</strong><span>Points recovered</span><small>Earlier misses matched to fresh retest passes</small></div>
     </section>
     ${todayOfficialPlan(today)}
+    ${backupNotice()}
     <details class="card today-details"><summary>More tools</summary>
     <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">SAT study plan</a>
       <a href="#readiness">Score goal dashboard</a><a href="#debrief">Bluebook debrief</a><a href="#lab">First-step checks</a><a href="#accuracy">Accuracy and pacing</a><a href="#precision">Precision drills</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
@@ -1425,6 +1568,8 @@ function pilotView() {
 function syncPanel() {
   if (familyAccount) return `<section class="card speed-panel"><h2>Automatic sync</h2>
     <p>Completed progress syncs to your account. Check the sync status next to your email.</p>
+    <p id="family-last-sync">${backupMeta.lastSync ? 'Last successful sync · ' + dateTimeLabel(backupMeta.lastSync) : 'No successful sync on this device yet.'}</p>
+    <p id="family-unsynced" ${backupMeta.unsyncedSince ? '' : 'hidden'}>This device has changes waiting to sync.</p>
     ${action('family-sync', 'Sync now')}</section>`;
 
   const differences = cloud?.state ? syncDifferences(state, cloud.state) : null;
@@ -2161,7 +2306,7 @@ function resultsView() {
       <p class="muted small">${answerRows.length} of ${result.items.length} questions shown</p>
       <ul class="line-list">${answerRows.map(({ entry, index }) => {
       const item = quizById[entry.question];
-      return `<li><details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}${entry.trial ? ' · Trial item' : ''}${entry.seconds > 0 ? ' · ' + timeOnQuestion(entry.seconds) : ''}</summary>
+      return `<li>${tutorPanel(entry)}<details><summary>${index + 1}. ${esc(skills[item.skill].label)} · ${esc(outcomes[entry.outcome])}${entry.trial ? ' · Trial item' : ''}${entry.seconds > 0 ? ' · ' + timeOnQuestion(entry.seconds) : ''}</summary>
       ${passageView(item)}
       <p class="prompt">${esc(item.prompt)}</p><p class="small muted">${guided ? 'Your first answer' : 'Your answer'}: ${esc(entry.answer === '' ? 'Unanswered' : item.choices?.[entry.answer] ?? entry.answer)}</p>
       ${entry.hintsUsed ? `<p class="muted small">Hints opened after the first answer · ${entry.hintsUsed}</p>` : ''}
@@ -2191,6 +2336,9 @@ function sectionSkillReport(section, items, repeated) {
 
 function render() {
   const route = page();
+  clearTimeout(vocabTimer);
+  if (route !== 'vocabulary') vocabFeedback = undefined;
+  if (route === 'vocabulary' && vocabSession?.until > Date.now()) vocabTimer = setTimeout(render, vocabSession.until - Date.now());
   const todayDetailsOpen = root.querySelector('.today-details')?.open;
   const scheduleOpen = root.querySelector('#study-form')?.closest('details')?.open;
   pendingHighlight = undefined;
@@ -2198,7 +2346,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, weekly: weeklyReviewView, readiness: readinessView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   syncCalculator();
@@ -2503,6 +2651,7 @@ function finish() {
       ...(review && item.skill === review.skill && outcome === 'correct' && !seen.has(id) ? { reviewPass: review.stage } : {}),
       ...(completed.kind === 'mixed-transfer' && item.skill === completed.targetSkill ? { transferCheck: true } : {}),
       response: answer,
+      initialResponse: timed ? (completed.firstPass[id] ?? '').trim() : (first?.answer ?? '').trim(),
       ...(mocks.length ? { trial } : {}),
     };
   });
@@ -2890,6 +3039,14 @@ root.addEventListener('click', event => {
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
   if (type === 'daily-start') return startDailySession();
+  if (type === 'start-vocabulary') return startVocabulary();
+  if (type === 'vocab-next') {
+    vocabFeedback = undefined;
+    if (vocabSession) vocabSession.opened = Date.now();
+    return render();
+  }
+  if (type === 'refresh-family-report') return loadParentReport();
+  if (type === 'ask-tutor-hint' || type === 'ask-tutor-solution') return askTutor(id, type === 'ask-tutor-hint' ? 'hint' : 'solution');
   if (type === 'open-checkpoint-debrief') {
     debriefCheckpoint = id;
     return navigate('debrief');
@@ -3233,7 +3390,12 @@ root.addEventListener('click', event => {
   } else if (type === 'close-results') {
     result = undefined;
     render();
-  } else if (type === 'export') downloadJson(state, 'sat-coach-backup');
+  } else if (type === 'export') {
+    downloadJson(state, 'sat-coach-backup');
+    backupMeta.exported = Date.now();
+    saveBackupMeta();
+    if (page() === 'today') render();
+  }
   else if (type === 'export-feedback') {
     downloadJson(state.questionFeedback.map(report => ({ ...report, issue: feedbackCategories[report.category] })),
       'sat-question-feedback');
@@ -3256,6 +3418,31 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'word-review-form') {
+    event.preventDefault();
+    const next = vocabDue()[0];
+    const meaning = new FormData(form).get('meaning');
+    if (!next || !vocabSession || next.card.word !== form.dataset.word || ![next.card.meaning, ...next.card.distractors].includes(meaning)) return render();
+    const correct = meaning === next.card.meaning;
+    try {
+      write({ ...state, vocabReviews: [...(state.vocabReviews ?? []), { word: next.card.word, date: localDate(), correct,
+        seconds: Math.min(60, Math.max(0, Math.floor((Date.now() - vocabSession.opened) / 1000))) }] });
+      vocabFeedback = { card: next.card, correct };
+      render();
+    } catch (error) { flash(error.message); }
+    return;
+  }
+  if (form.matches('.tutor-confidence')) {
+    event.preventDefault();
+    const confidence = new FormData(form).get('confidence');
+    if (!['low', 'medium', 'high'].includes(confidence)) return;
+    try {
+      write({ ...state, attempts: state.attempts.map(row => row.id === form.dataset.id && row.confidence === 'unknown' ? { ...row, confidence } : row) });
+      refreshTutor(form.dataset.id);
+      flash('Confidence saved. Wait for Synced before opening the hint.');
+    } catch (error) { flash(error.message); }
+    return;
+  }
   if (form.id === 'hard-skill-form') {
     event.preventDefault();
     return start('hard-skill', new FormData(form).get('skill'));
@@ -3522,6 +3709,7 @@ root.addEventListener('submit', event => {
       if (previous?.reviewPass) record.reviewPass = previous.reviewPass;
       if (previous?.hintsUsed) record.hintsUsed = previous.hintsUsed;
       if (previous?.response !== undefined) record.response = previous.response;
+      if (previous?.initialResponse !== undefined) record.initialResponse = previous.initialResponse;
       if (previous?.seconds !== undefined) record.seconds = previous.seconds;
       if (previous?.work) record.work = previous.work;
       if (previous?.strategy) record.strategy = previous.strategy;
@@ -3587,6 +3775,17 @@ if (familyAccount) {
   scheduleFamilySync = createFamilySync(familyAccount, () => state, next => {
     write(next, true);
     if (!run && !root.contains(document.activeElement)) render();
-  }, message => { document.querySelector('#family-sync-status').textContent = message; });
+  }, (message, syncedAt, pending) => {
+    document.querySelector('#family-sync-status').textContent = message;
+    if (syncedAt) {
+      backupMeta.lastSync = syncedAt;
+      if (!pending) delete backupMeta.unsyncedSince;
+      saveBackupMeta();
+      const label = document.querySelector('#family-last-sync');
+      if (label) label.textContent = 'Last successful sync · ' + dateTimeLabel(syncedAt);
+    }
+    const pendingLabel = document.querySelector('#family-unsynced');
+    if (pendingLabel) pendingLabel.hidden = !backupMeta.unsyncedSince;
+  });
   scheduleFamilySync(0);
 }

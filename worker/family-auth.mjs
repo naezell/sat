@@ -85,10 +85,10 @@ export function familyIdentity(env, fetcher = fetch) {
   };
 }
 
-export async function familyAuthRoute(request, identity, path) {
+export async function familyAuthRoute(request, identity, path, projectAccount = account => account) {
   if (path === '/api/account/session' && request.method === 'GET') {
     const { account, cookies } = await identity.session(request);
-    return privateJson({ account }, 200, cookies);
+    return privateJson({ account: account ? projectAccount(account) : null }, 200, cookies);
   }
   if (request.method !== 'POST') return privateJson({ error: 'Method unavailable.' }, 405);
   if (request.headers.get('origin') !== new URL(request.url).origin ||
