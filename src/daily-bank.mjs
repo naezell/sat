@@ -1,3 +1,4 @@
+import { calibrationMath, calibrationReading, evidencePractice, syntaxPractice } from './calibration-practice.mjs';
 import { addDailyChoiceReasons } from './daily-choice-reasons.mjs';
 import { adaptiveItems } from './adaptive.mjs';
 import { coachItems } from './coach-items.mjs';
@@ -18,5 +19,5 @@ export const dailyPractice = [
   ...calculatorItems.filter(item => item.topic === 'mixed'), ...methodRepairItems.filter(item => item.topic === 'repair'),
   ...pacingItems,
   ...precisionItems.filter(item => item.mode === 'entry'),
-  ...rotationQuestions,
+  ...rotationQuestions, ...calibrationMath, ...calibrationReading, ...evidencePractice, ...syntaxPractice,
 ].filter(item => !item.guided && !item.reserved).map(addDailyChoiceReasons);

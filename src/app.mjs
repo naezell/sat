@@ -1,3 +1,5 @@
+import { restoreRun } from './active-run.mjs';
+import { methodNames, nextMethodLab } from './math-method-lab.mjs';
 import { questionBank as qualityBanks, questionById as quizById, wrongChoiceReason } from './question-bank.mjs';
 import { syncCapacity, syncCapacityWarning } from './sync-storage.mjs';
 import { dailyPractice } from './daily-bank.mjs';
@@ -12,8 +14,10 @@ import { bankFilters, batchProgress, bluebookCalendar, calendarSummary, calendar
   finishCheckpoint, nextHardBatch, satDates, satTarget } from './official-cadence.mjs';
 import { buildDailyPlan, dailyDue, dailyFreshCounts, dailyMix, dailyStepKey, defaultWeeklyGoal, latestBluebookSections,
   nextDailyStep, pauseStudy, rankDailySkills, studySeconds, studySnapshot } from './daily-session.mjs';
+import { flexibleAllocation, taperActive, setRestDay } from './study-allocation.mjs';
 import { readinessReport } from './readiness.mjs';
 import { readBluebookSummary, readReportFile } from './report-import.mjs';
+import { calibrationBatchRows, officialCalibration, officialTransferSkill } from './official-calibration.mjs';
 import { officialOutcomes, parseOfficialLog, officialAttempts } from './official-log.mjs';
 import { precisionItems, precisionLabels, precisionResult } from './precision-drills.mjs';
 import { confidencePatterns, weeklyReview, plateauReport, formInventory } from './coach-reports.mjs';
@@ -49,6 +53,7 @@ import {
 } from './exam-tools.mjs';
 import { createCalculatorDock } from './calculator-dock.mjs';
 import { marchTest, domainSignals, marchFocus, hadPacingIssue } from './march-plan.mjs';
+import { nextReadingTrial, readingOrders, readingSequence, reviewChecks } from './review-strategies.mjs';
 import { readingModules } from './reading-modules.mjs';
 import { buildDebrief, debriefModules, debriefResults, scoreValues, bluebookFormKey } from './bluebook-debrief.mjs';
 import { readingDiagnostic, readingMoves, readingFocus } from './reading-clinic.mjs';
@@ -73,6 +78,8 @@ const specs = {
   transfer: { title: 'Independent skill check', timed: true },
   'accuracy-trial': { title: 'Module 1 accuracy practice', timed: true },
   'mixed-transfer': { title: 'Timed mixed follow-up', timed: true },
+  'method-lab': { title: 'Math method lab', timed: true },
+  'warm-up': { title: 'Test-day warm-up', seconds: 0 },
   'daily-mix': { title: 'Timed mixed practice', timed: true },
   'coach-mix': { title: 'Math and Reading mixed check', timed: true },
   module: { title: 'Math module rehearsal', seconds: 35 * 60 },
@@ -181,19 +188,26 @@ try {
 } catch {
   flash('Saved records could not be loaded. You can restore a backup from Progress.');
 }
-try {
-  const active = JSON.parse(sessionStorage.getItem(runKey));
-  const duringBreak = active?.kind === 'mock' && mockStages[active.stage]?.key === 'break';
-  if (active && Object.hasOwn(specs, active.kind) && Array.isArray(active.items) &&
-      active.items.every(item => Object.hasOwn(quizById, item)) &&
-      (duringBreak || (Number.isInteger(active.index) && active.index >= 0 && active.index < active.items.length))) {
-    run = active;
-    // A saved open run can outlive a tab crash. Resume timing from the new page load.
-    delete run.studySince;
-  }
-} catch {
-  // A malformed browser session starts with the Practice landing page.
+let localDraft;
+function readRunDraft(storage) {
+  try { return storage.getItem(runKey); } catch { return null; }
 }
+localDraft = readRunDraft(localStorage);
+run = restoreRun([localDraft, readRunDraft(sessionStorage)], specs, quizById,
+  new Set(state.runs.map(row => row.id)), mockStages);
+let draftMoved = false;
+window.addEventListener('storage', event => {
+  if (event.key !== runKey || event.storageArea !== localStorage || event.newValue === localDraft) return;
+  // A different tab has this account's newer timed draft. Freeze this tab
+  // until it reloads and reads the saved answers and original deadline.
+  if (run) {
+    draftMoved = true;
+    flash('Timed practice was updated in another tab. Reload this tab to safely resume.');
+  } else if (event.newValue) {
+    draftMoved = true;
+    flash('Timed practice is open in another tab. Reload here to resume it.');
+  }
+});
 
 function flash(message) {
   notice.textContent = message;
@@ -218,8 +232,22 @@ function write(next, fromCloud = false) {
 }
 
 function storeRun() {
+  if (draftMoved) return;
+  const data = run ? JSON.stringify(run) : null;
   try {
-    if (run) sessionStorage.setItem(runKey, JSON.stringify(run));
+    if (run && runIsTimed(run)) {
+      localStorage.setItem(runKey, data);
+      localDraft = data;
+      sessionStorage.removeItem(runKey);
+      return;
+    }
+    if (localDraft !== null && readRunDraft(localStorage) === localDraft) {
+      localStorage.removeItem(runKey);
+      localDraft = null;
+    }
+  } catch { /* Fall back to the current tab when browser storage is full. */ }
+  try {
+    if (data) sessionStorage.setItem(runKey, data);
     else sessionStorage.removeItem(runKey);
   } catch { /* The open tab can still run the drill. */ }
 }
@@ -595,12 +623,19 @@ async function askTutor(id, step) {
 function dailyStatus(today = localDate()) {
   const due = dailyDue(state, today);
   const ranked = rankDailySkills(state.attempts, today);
+  const taper = taperActive(state.study?.testDate, today);
+  const resting = Boolean(state.restDays?.[today]?.resting);
   const saved = state.dailyPlan?.date === today;
-  const plan = saved ? state.dailyPlan : buildDailyPlan(today, due, ranked, canDailyRetest, skill => lessonSkills.has(skill));
-  const step = nextDailyStep(plan, state.runs, due, canDailyRetest) ??
+  const plan = saved ? state.dailyPlan : buildDailyPlan(today, due, ranked, canDailyRetest, skill => lessonSkills.has(skill), state);
+  const retestSteps = plan.steps.filter(step => step.kind === 'retest');
+  const nextRetest = nextDailyStep({ ...plan, steps: retestSteps }, state.runs, due, canDailyRetest);
+  const warmedUp = state.runs.some(row => row.date === today && row.kind === 'warm-up');
+  const step = resting ? undefined : taper ?
+    nextRetest ?? (warmedUp ? undefined : { kind: 'warm-up' }) :
+    nextDailyStep(plan, state.runs, due, canDailyRetest) ??
     (vocabDue(today).length ? { kind: 'vocab' } : undefined);
   const diagnosisOpen = diagnosis && ['move', 'answer', 'rescue'].includes(diagnosis.phase);
-  return { due, ranked, saved, plan, step, diagnosisOpen };
+  return { due, ranked, saved, plan, step, diagnosisOpen, resting, taper };
 }
 
 function startDailySession() {
@@ -612,6 +647,7 @@ function startDailySession() {
   const { saved, plan, step, diagnosisOpen } = dailyStatus();
   if (diagnosisOpen) return navigate('lab');
   if (!step) return navigate('today');
+  if (step.kind === 'warm-up') return start('warm-up');
   try {
     if (!saved) write({ ...state, dailyPlan: plan });
   } catch (error) { return flash(error.message); }
@@ -639,25 +675,31 @@ function dailyGap(today, ranked) {
 
 function todayView() {
   const today = localDate();
-  const { due, ranked, saved, step, diagnosisOpen } = dailyStatus(today);
+  const { due, ranked, saved, step, diagnosisOpen, resting, taper } = dailyStatus(today);
   const reviews = getReviews(state.attempts, state.retestDates);
   const progress = studySnapshot(state, today);
   const fresh = dailyFreshCounts(dailyPractice, state, today);
   const active = run || diagnosisOpen;
-  const complete = saved && !step && !active;
+  const complete = (saved || taper) && !step && !active;
+  const paused = resting && !active;
+  const mathAllocation = Math.round(flexibleAllocation(state.attempts, today).math * 100);
   const nextDescription = active ? 'Resume the practice you left open.' :
     step?.kind === 'retest' ? 'Up first · A fresh retest on ' + skills[step.skill].label :
     step?.kind === 'focus' ? 'Up first · Guided practice on ' + skills[step.skill].label :
+    step?.kind === 'warm-up' ? 'Up next · Five untimed warm-up questions' :
     step?.kind === 'vocab' ? 'Up next · Five-minute Words in Context review' :
     'Up next · Timed mixed Math and Reading and Writing';
   const unavailable = due.find(row => !canDailyRetest(row.skill));
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
   return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
     <div class="hero">
-      <section class="hero-main"><h2>${complete ? 'Today’s session is complete' : 'Your daily session'}</h2>
-      <p class="muted">${complete ? 'Come back tomorrow for a new session.' : esc(nextDescription)}</p>
-      ${complete ? '' : `<p class="muted small">Plan for about 30–45 minutes, including time to review answers.</p>
+      <section class="hero-main"><h2>${paused ? 'Planned rest day' : complete ? 'Today’s session is complete' : 'Your daily session'}</h2>
+      <p class="muted">${paused ? 'Your study streak is protected. Any due reviews stay in your queue.' : complete ? 'Come back tomorrow for a new session.' : esc(nextDescription)}</p>
+      ${paused || complete ? '' : `<p class="muted small">${taper ?
+        'Keep prep light before test day. Save time for sleep and check your test-day supplies.' :
+        'Plan for about 30–45 minutes, including time to review answers.'}</p>
       <div class="actions">${action('daily-start', 'Start today’s session', 'accent')}</div>`}
+      ${paused ? `<div class="actions">${action('rest-today', 'Undo rest day', 'quiet')}</div>` : ''}
       <p class="muted small">Fresh questions left for timed mixed practice · ${fresh.Math} Math · ${fresh['Reading and Writing']} Reading and Writing</p>
       ${unavailable ? `<p class="muted small">A fresh in-app retest is unavailable for ${esc(skills[unavailable.skill].label)}.
         See the official practice option under More tools.</p>` : ''}</section>
@@ -684,6 +726,8 @@ function todayView() {
     ${action('show-adaptive', 'Adaptive Math drill')} <a class="btn" href="#desmos">Desmos speed course</a>
     <a class="btn" href="#speed">Speed Coach</a></div></section></div>
     ${studyPlanView()}
+    <p class="muted small">This week’s flexible practice target · ${mathAllocation}% Math · ${100 - mathAllocation}% Reading and Writing</p>
+    ${!resting && !active && !complete ? action('rest-today', 'Plan a rest day today', 'quiet') : ''}
     <form id="weekly-goal-form" class="card daily-settings">
       <label class="field">Weekly study goal in minutes<input name="goal" type="number" min="30" max="1200" inputmode="numeric" required value="${state.weeklyGoal ?? defaultWeeklyGoal}"></label>
       <button class="btn" type="submit">Save weekly goal</button><p class="form-error" role="alert" hidden></p>
@@ -880,6 +924,10 @@ function calculatorView() {
       <div class="actions">${mixed.length ? action('calc-mix', 'Start timed Desmos set', 'primary') : officialButton('bluebook', 'Practice in Bluebook')}
       ${officialButton('satDesmos', 'Open SAT Desmos')}</div>
       ${!mixed.length ? '<p class="muted small">Both fresh in-app sets have been opened. Use official practice for another fresh comparison.</p>' : ''}</section>
+    <section class="card speed-panel"><h2>Math method lab</h2>
+      <p>Try answer-choice backsolving, picking numbers, estimation, and Desmos under the same clock. Review which method fit each problem.</p>
+      ${nextMethodLab(state).length ? action('method-lab', 'Start a fresh method set', 'primary') :
+        '<p class="muted small">Both method sets have been opened. Review their results in Progress.</p>'}</section>
     <section class="card speed-panel"><h2>Calculator fluency</h2><p>Practice three operations in SAT Desmos or compare it with algebra on matched skills.</p>
       <div class="actions">${action('speed-exercise', 'Start calculator lab', '', 'data-id="calculator"')}${comparisonButton()}</div></section>
     <section class="card speed-panel"><h2>Hard Math method practice</h2>
@@ -917,6 +965,10 @@ function speedView() {
     <section class="card speed-panel"><h2>Full-length practice</h2>
       <p>Use a review-pass cue in all four timed modules. Afterward, see a pacing replay for each module.</p>
       <div class="actions">${action('mock', 'Start coached full mock', '', 'data-coach="true"')}${action('mock', 'Start full mock rehearsal', 'quiet')}</div></section>
+    <section class="card speed-panel"><h2>Math method lab</h2>
+      <p>Try answer-choice backsolving, picking numbers, estimation, and Desmos under the same clock. Review which method fit each problem.</p>
+      ${nextMethodLab(state).length ? action('method-lab', 'Start a fresh method set', 'primary') :
+        '<p class="muted small">Both method sets have been opened. Review their results in Progress.</p>'}</section>
     <section class="card speed-panel"><h2>Calculator fluency</h2>
       <p>Rehearse calculator entries and compare the time and accuracy of algebra and Desmos.</p>
       <div class="actions">${action('speed-exercise', 'Start calculator lab', '', 'data-id="calculator"')}${comparisonButton()}</div></section>
@@ -1007,7 +1059,8 @@ function precisionView() {
 
 function todayOfficialPlan(today) {
   const { target, remaining, pendingReview, overdue, nextTest, nextDeadline } = calendarSummary(state, today, Date.now());
-  const batch = nextHardBatch(state, today);
+  const calibration = calibrationRows(today);
+  const batch = nextHardBatch(state, today, calibration);
   return `<section class="card speed-panel"><h2>SAT countdown</h2>
     <p>${remaining > 0 ? remaining + ' days until ' + dateLabel(target) :
       remaining === 0 ? 'SAT test day' : 'Target date passed · ' + dateLabel(target)}</p>
@@ -1062,10 +1115,17 @@ function calendarView() {
       </li>`).join('')}</ul></section></div>`;
 }
 
+const calibrationRows = today => officialCalibration(state, today, quizById);
+const availableOfficialTransfer = today => officialTransferSkill(state, today, skill =>
+  transferSet(state, coachItems, skill).length > 0);
+
 function officialPracticeView() {
   const today = localDate();
   const inventory = formInventory(state, today);
-  const batch = nextHardBatch(state, today);
+  const calibration = calibrationRows(today);
+  const batch = nextHardBatch(state, today, calibration);
+  const transferSkill = availableOfficialTransfer(today);
+  const pct = value => value === null ? "—" : Math.round(value * 100) + "%";
   const assignments = descending(state.officialAssignments ?? []);
   const open = assignments.filter(row => !row.completed);
   const choices = Object.fromEntries(Object.entries(skills).map(([id, row]) => [id, row.label]));
@@ -1073,11 +1133,19 @@ function officialPracticeView() {
     <div class="actions"><a href="#today">Back to Today</a> <a href="#debrief">Open Bluebook debrief</a></div>
     <section class="card speed-panel" id="hard-batch"><h2>Next Hard batch</h2>
       <p><strong>${batch.batchSize} questions · ${esc(skills[batch.skill].label)}</strong></p>
+      ${batch.drift ? `<p>Official accuracy is lower on comparable fresh questions for this skill. Use this batch to check where the gap persists.</p>` : ''}
       ${batch.evidence ? `<p>${batch.evidence.errors} of ${batch.evidence.total} recent independent answers were missed or uncertain.</p>` : ''}
       <p>${bankFilters(batch.skill, 'Hard').map(esc).join(' → ')}. Turn on <strong>Exclude Active Questions</strong> to protect future Bluebook forms.</p>
       <div class="actions">${batch.existing ? `<a href="#batch-${esc(batch.id)}" data-action="jump-official-batch" data-id="${esc(batch.id)}">Jump to quick log</a>` :
         action('start-hard-batch', 'Start this Hard batch', 'primary')}
         ${officialButton('questionBankSearch', 'Open Student Question Bank')}</div></section>
+    <section class="card speed-panel"><h2>Official calibration</h2>
+    <p class="muted small">Compare fresh, timed Hard multiple-choice questions by skill. A gap is flagged only after at least 12 results from each source and two complete official batches.</p>
+    ${calibration.length ? `<details ${calibration.some(row => row.drift) ? 'open' : ''}><summary>Raw accuracy and sample sizes</summary><ul class="line-list">
+      ${calibration.map(row => `<li><strong>${esc(skills[row.skill].label)}</strong> · App ${pct(row.appAccuracy)} (${row.appCount}) · Official bank ${pct(row.officialAccuracy)} (${row.officialCount})
+        · ${row.delta === null ? 'More evidence needed' : row.drift ? 'Official follow-up recommended' : 'No gap flagged'}</li>`).join('')}</ul></details>` : '<p class="muted small">Timed Hard multiple-choice results will appear here.</p>'}
+    ${transferSkill ? `<div class="actions">${action('official-transfer', 'Start a fresh timed follow-up', 'primary', `data-skill="${transferSkill}"`)}</div>` : ''}
+    </section>
     <div class="grid speed-panel"><section class="card"><h2>Bluebook forms</h2>
       <p>Record the forms you see in Bluebook. Once a form has been opened, it stays in your exposure history.</p>
       <form id="official-form-status"><div class="fields">
@@ -1095,15 +1163,20 @@ function officialPracticeView() {
         <p>Select ${bankFilters(row.skill, row.level).map(esc).join(' → ')}.
         Turn on <strong>Exclude Active Questions</strong> to keep Bluebook benchmarks fresh.</p>${officialButton('questionBankSearch','Open official question search')}
         <form class="official-quick-log" data-id="${esc(row.id)}">
+          ${row.calibration ? `<p class="muted small">Choose ${row.batchSize} unseen multiple-choice questions before starting. Work independently under a timer. Log an explicit result for every item, including skips.</p>` : ''}
           <div class="fields"><label class="field wide">Item IDs or short labels<textarea name="ref" rows="3" maxlength="2400" required
             placeholder="Q101, correct&#10;Q102, guess"></textarea></label>
-          <label class="field">Default result<select name="outcome">${options(officialOutcomes)}</select></label>
-          <label class="field"><input type="checkbox" name="timed"> Timed</label></div>
+          ${row.calibration ? '<label class="field"><input type="checkbox" name="timed" required> Fresh, timed multiple-choice work, with no help</label>' :
+            `<label class="field">Default result<select name="outcome">${options(officialOutcomes)}</select></label>
+            <label class="field"><input type="checkbox" name="timed"> Timed</label>`}</div>
           <p class="muted small">Log up to 30 IDs, one per line. Add a comma and correct, guess, miss, or skipped to override the default. Keep question text in the official bank.</p>
           <div class="actions"><button class="btn" type="submit">Log results</button>
-          ${action('complete-official', 'Finish assignment', 'quiet', `data-id="${esc(row.id)}"`)}</div></form>
+          ${action('complete-official', 'Finish assignment', 'quiet', `data-id="${esc(row.id)}"`)}
+          ${row.calibration && !calibrationBatchRows(state.attempts, row).length ?
+            action('close-incomplete-official', 'Close incomplete batch', 'quiet', `data-id="${esc(row.id)}"`) : ''}</div></form>
           ${row.batchSize ? '<p class="muted small">Fresh results help choose the focus skills for your next daily session.</p>' : ''}
-          <p class="muted small">${row.batchSize ? batchProgress(state.attempts, row.id) + ' / ' + row.batchSize + ' new questions answered' :
+          <p class="muted small">${row.batchSize ? (row.calibration ? state.attempts.filter(entry => entry.assignmentId === row.id).length : batchProgress(state.attempts, row.id)) +
+            ' / ' + row.batchSize + (row.calibration ? ' outcomes logged' : ' new questions answered') :
             state.attempts.filter(entry => entry.assignmentId === row.id).length + ' logged'}</p>
         </div>`).join('')}
       ${assignments.some(row => row.completed) ? `<details><summary>Completed assignments</summary><ul class="line-list">
@@ -1154,6 +1227,8 @@ function weeklyReviewView() {
 }
 
 function accuracyView() {
+  const trial = nextReadingTrial(state);
+  const comparison = state.runs.filter(row => row.readingOrder && !row.repeated);
   return `${heading('Accuracy and pacing', 'Use short Module 1-style sets to test your checking and flag-and-return routines.')}
     <p><a href="#today">Back to Today</a></p><div class="grid">
     ${Object.entries(accuracySections).map(([section, label]) => {
@@ -1190,7 +1265,13 @@ function accuracyView() {
             'Form already opened'}</li>`;
         }).join('')}</ul>`).join('')}
       </section>`;
-    }).join('')}</div>`;
+    }).join('')}</div>
+    <section class="card speed-panel"><h2>Reading and Writing order trial</h2>
+    <p>Try linear order and grammar first on two unused standalone 32-minute forms. Compare raw correct answers and blanks. One pair is a trial of a routine, and difficulty can vary across forms.</p>
+    ${comparison.length ? `<ul class="line-list">${comparison.map(row =>
+      `<li>${readingOrders[row.readingOrder]} · Form ${row.readingForm.toUpperCase()} · ${row.correct}/${row.total} correct · ${row.orderBlank} blank</li>`).join('')}</ul>` : ''}
+    ${trial ? action('reading-order', comparison.length ? 'Try ' + readingOrders[trial.order].toLowerCase() : 'Start order trial', 'primary') :
+      comparison.length === 2 ? '' : '<p class="muted small">A comparison needs unused standalone forms.</p>'}</section>`;
 }
 
 function skillLabView() {
@@ -2068,10 +2149,12 @@ function quizView() {
   const tools = run.tools ?? {};
   const notes = tools.questions?.[item.id] ?? {};
   const timer = review ? null : timerStatus(run, Date.now());
+  const orderPosition = run.orderSequence?.indexOf(run.index) ?? run.index;
   const title = run.accuracy ? accuracyForms[run.accuracy.form] : run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title :
     run.readingForm ? spec.title + ' · Form ' + run.readingForm.toUpperCase() : spec.title;
   const scaffold = run.kind === 'clinic' ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
-  const subtitle = run.kind === 'clinic' ? 'Write your reasoning, check it against the solution, then try a fresh variant.' : run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
+  const subtitle = run.readingOrder === 'grammar' ? 'Start with grammar, transitions, and notes. Next takes you back to the earlier questions after that pass. You can jump to any question.' :
+    run.readingOrder === 'linear' ? 'Start at question 1 and use your usual linear order.' : run.kind === 'clinic' ? 'Write your reasoning, check it against the solution, then try a fresh variant.' : run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
     calculator ? (review ? 'Choose a method, answer, and compare with the worked approach.' :
       'Choose a method for each problem. The calculator is available while the timer runs.') :
     review ? 'Fresh mixed check. Choose a method before answering.' :
@@ -2093,7 +2176,10 @@ function quizView() {
     ${testToolbar(math, notes)}
     ${run.dailyStep === 'mixed' && run.repeated ? '<p class="muted small">Rehearsal set · Fresh mixed questions are currently limited.</p>' : ''}
     ${run.coach ? `<div class="speed-guidance"><p id="review-cue">${reviewCue()}</p>
-      ${run.passes?.[currentPaceKey()] ? '' : action('start-review-pass', 'Start review pass', 'quiet')}</div>` : ''}
+      ${run.passes?.[currentPaceKey()] ?
+        `<details open><summary>Final verification checklist</summary><ul class="steps">${reviewChecks(skills[item.skill].section).map(step => `<li>${esc(step)}</li>`).join('')}</ul></details>` :
+        action('start-review-pass', 'Start review pass', 'quiet')}</div>` : ''}
+    ${run.kind === 'method-lab' ? `<p class="speed-guidance">Try ${esc(methodNames[item.method])}.</p>` : ''}
     ${comparing ? `<p class="speed-guidance"><strong>Use ${esc(strategyLabels[run.strategies[item.id]])} on this question.</strong></p>` : ''}
     ${practiceCopy(item, notes)}
     ${scaffold ? `<p class="speed-guidance">${esc(scaffold)}</p>` : ''}
@@ -2126,8 +2212,8 @@ function quizView() {
     <div class="actions">
       ${review ? (locked ? action('advance-review', run.index + 1 === run.items.length ? 'Finish practice' : 'Next question', 'primary') :
         action('check', run.walkStage === 'retest' ? 'Submit retest' : first ? 'Check retry' : 'Check answer', 'primary')) :
-        `${action('previous', 'Previous', '', run.index === 0 ? 'disabled' : '')}
-        ${action('next', 'Next question', 'primary', run.index + 1 === run.items.length ? 'disabled' : '')}
+        `${action('previous', 'Previous', '', orderPosition === 0 ? 'disabled' : '')}
+        ${action('next', 'Next question', 'primary', orderPosition + 1 === run.items.length ? 'disabled' : '')}
         ${action('flag', run.flagged[item.id] ? 'Remove flag' : 'Flag for review', '', `aria-pressed="${Boolean(run.flagged[item.id])}"`)}
         ${action('guess', 'Mark as a guess', 'quiet', `aria-pressed="${run.certainty[item.id] === 'low'}"`)}
         ${!mock ? action('high-confidence', 'Mark high confidence', 'quiet', `aria-pressed="${run.certainty[item.id] === 'high'}"`) : ''}`}
@@ -2392,7 +2478,8 @@ function runIsTimed(active) {
   return Boolean(specs[active.kind].seconds || specs[active.kind].timed || active.adaptive?.mode === 'pacing');
 }
 
-function start(kind, skill, walkStage, coach = false, focusCause = '', proof = false, dailyStep) {
+function start(kind, skill, walkStage, coach = false, focusCause = '', proof = false, dailyStep, readingOrder) {
+  if (draftMoved) return flash('Reload this tab before opening timed practice.');
   if (run) {
     flash('Resume or end the active practice first.');
     navigate('practice');
@@ -2436,8 +2523,13 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer)
     .filter(item => !proof || item.id.startsWith('read-proof-guided-')).slice(0, 3);
   else if (accuracy) items = accuracySet({ ...state, accuracyOrder }, accuracyForm, accuracySection, accuracyRound);
-  else if (mixedFollowup) items = pendingTransfer(state, localDate(), candidate =>
-    candidate === skill && transferSet(state, coachItems, skill).length) ? transferSet(state, coachItems, skill) : [];
+  else if (mixedFollowup) items = (skill === availableOfficialTransfer(localDate()) || pendingTransfer(state, localDate(), candidate =>
+    candidate === skill && transferSet(state, coachItems, skill).length)) ? transferSet(state, coachItems, skill) : [];
+  else if (kind === 'method-lab') items = nextMethodLab(state);
+  else if (kind === 'warm-up') {
+    const warm = dailyMix(dailyPractice.filter(item => item.level !== 'Hard'), state, []);
+    items = warm.repeated ? [] : warm.items.slice(0, 5);
+  }
   else if (mix) items = mix.items;
   else if (kind === 'hard-skill') items = freshHardPractice(state, skill);
   else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
@@ -2465,7 +2557,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     write({ ...state, walkthrough: { ...state.walkthrough,
       openedRetests: [...state.walkthrough.openedRetests, items[0].id] } });
   }
-  const seconds = coachCheckRun || transfer || mixedFollowup || accuracy ? items.reduce((seconds, item) =>
+  const seconds = coachCheckRun || transfer || mixedFollowup || accuracy || kind === 'method-lab' ? items.reduce((seconds, item) =>
     seconds + (skills[item.skill].section === 'Math' ? 95 : 72), 0) :
     kind === 'retest' ? items.length * (skills[skill].section === 'Math' ? 95 : 72) :
     kind === 'calc-mix' || comparisons ? items.length * 100 : plan?.mode === 'pacing' ? items.length * 120 : specs[kind].seconds;
@@ -2485,6 +2577,10 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
       write({ ...state, accuracyOrder, labOpened: [...(state.labOpened ?? []), ...items.map(item => item.id)] });
     } catch (error) { return flash(error.message); }
   }
+  if (kind === 'method-lab') {
+    try { write({ ...state, labOpened: [...(state.labOpened ?? []), ...items.map(item => item.id)] }); }
+    catch (error) { return flash(error.message); }
+  }
   if (mixedFollowup) {
     try {
       write({ ...state, labOpened: [...(state.labOpened ?? []), ...items.filter(item => item.skill === skill).map(item => item.id)],
@@ -2495,7 +2591,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     try { write({ ...state, retestOpened: [...(state.retestOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
-  if (coachCheckRun) {
+  if (coachCheckRun || kind === 'warm-up') {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
@@ -2508,8 +2604,10 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
       return;
     }
   }
+  const orderSequence = readingOrder ? readingSequence(items, readingOrder) : undefined;
   run = {
-    id: uid(), kind, items: items.map(item => item.id), index: 0, date: localDate(),
+    id: uid(), kind, items: items.map(item => item.id), index: orderSequence?.[0] ?? 0, date: localDate(),
+    ...(orderSequence ? { readingOrder, orderSequence } : {}),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
     startSeconds: seconds,
     firstAttempts: {}, feedback: {}, flagsAt: {}, flagged: {}, firstPass: {}, elapsed: {},
@@ -2621,6 +2719,7 @@ function advanceMock(at) {
 }
 
 function processClock() {
+  if (draftMoved) return;
   const now = Date.now();
   while (run?.endsAt && run.endsAt <= now) {
     if (run.kind === 'mock') advanceMock(run.endsAt);
@@ -2647,6 +2746,7 @@ function processClock() {
 }
 
 function finish() {
+  if (draftMoved) return;
   const completed = run;
   if (!completed) return;
   leavePaceQuestion(completed, Date.now());
@@ -2669,7 +2769,7 @@ function finish() {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: !completed.repeated,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
-      ...(completed.kind === 'lesson' || completed.kind === 'clinic' || completed.kind === 'calc-lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
+      ...(completed.kind === 'warm-up' || completed.kind === 'method-lab' || completed.kind === 'lesson' || completed.kind === 'clinic' || completed.kind === 'calc-lesson' || (completed.adaptive?.mode === 'concept' && item.skill === completed.adaptive.skill) ||
         (completed.walkStage === 'repair' && item.skill === state.walkthrough?.skill) ? { guided: true } : {}),
       ...(completed.hintCounts?.[id] ? { hintsUsed: completed.hintCounts[id] } : {}),
       ...(completed.work?.[id]?.trim() ? { work: completed.work[id] } : {}),
@@ -2692,6 +2792,9 @@ function finish() {
       ['hard-math', 'reading-diagnostic'].includes(completed.kind) ? { repeated: completed.repeated } : {}),
     studySeconds: studySeconds(completed, Date.now()),
     ...(completed.dailyStep ? { dailyStep: completed.dailyStep } : {}),
+    ...(completed.readingOrder && !completed.repeated ? {
+      readingOrder: completed.readingOrder, orderBlank: scored.filter(item => item.outcome === 'skipped').length,
+    } : {}),
     ...(completed.kind === 'daily-mix' ? { repeated: completed.repeated } : {}),
     correct: scored.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
     flagged: scored.filter(entry => completed.flagged[entry.question]).length,
@@ -2876,7 +2979,7 @@ root.addEventListener('input', event => {
   const field = event.target;
   const { name, value, id } = field;
   if (id === 'graph-parameter') return updateGraph();
-  if (!run || page() !== 'practice') return;
+  if (!run || page() !== 'practice' || draftMoved) return;
   if (run.endsAt && run.endsAt <= Date.now()) return processClock();
   const item = run.items[run.index];
   if (!item) return;
@@ -3066,6 +3169,7 @@ root.addEventListener('click', event => {
   const button = event.target.closest('[data-action]');
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
+  if (draftMoved && run && page() === 'practice') return flash('Reload this tab to use the latest saved timed practice.');
   if (type === 'daily-start') return startDailySession();
   if (type === 'start-vocabulary') return startVocabulary();
   if (type === 'vocab-next') {
@@ -3083,14 +3187,26 @@ root.addEventListener('click', event => {
     event.preventDefault();
     return document.getElementById('batch-' + id)?.querySelector('textarea')?.focus();
   }
+  if (type === 'method-lab') return start('method-lab');
+  if (type === 'reading-order') {
+    const trial = nextReadingTrial(state, Math.random() < .5 ? 'linear' : 'grammar');
+    if (trial) start('reading-module', trial.form, undefined, false, '', false, undefined, trial.order);
+    return;
+  }
+  if (type === 'rest-today') {
+    const today = localDate();
+    try { write(setRestDay(state, today, !state.restDays?.[today]?.resting, Date.now())); render(); }
+    catch (error) { flash(error.message); }
+    return;
+  }
+  if (type === 'official-transfer' && skill === availableOfficialTransfer(localDate())) return start('mixed-transfer', skill);
   if (type === 'start-hard-batch') {
     const today = localDate();
-    const batch = nextHardBatch(state, today);
+    const calibration = calibrationRows(today);
+  const batch = nextHardBatch(state, today, calibration);
     if (batch.existing) return;
     const prior = state.officialAssignments ?? [];
-    const existing = prior.find(row => row.skill === batch.skill && row.level === 'Hard' && !row.completed);
-    const row = { id: existing?.id ?? uid(), date: existing?.date ?? today,
-      skill: batch.skill, level: 'Hard', batchSize: batch.batchSize };
+    const row = { id: uid(), date: today, skill: batch.skill, level: 'Hard', batchSize: batch.batchSize, calibration: true };
     try {
       write({ ...state, officialAssignments: [...prior.filter(item => item.id !== row.id), row] });
       render();
@@ -3103,10 +3219,16 @@ root.addEventListener('click', event => {
     return navigate('official');
   }
   if (type === 'export-tutor') return downloadJson({ date: localDate(), skills: plateauReport(state, localDate()) }, 'sat-tutor-handoff');
-  if (type === 'complete-official') {
+  if (type === 'complete-official' || type === 'close-incomplete-official') {
     const target = state.officialAssignments?.find(row => row.id === id && !row.completed);
     if (!target) return;
-    if (!state.attempts.some(row => row.assignmentId === id)) return flash('Log at least one question before completing the assignment.');
+    const complete = target.calibration && calibrationBatchRows(state.attempts, target).length > 0;
+    if (type === 'close-incomplete-official') {
+      if (!target.calibration || complete) return;
+    } else {
+      if (target.calibration && !complete) return flash('Log all fresh timed outcomes, including skips, before finishing this batch.');
+      if (!state.attempts.some(row => row.assignmentId === id)) return flash('Log at least one question before completing the assignment.');
+    }
     try {
       write({ ...state, officialAssignments: state.officialAssignments.map(row => row.id === id ? { ...row, completed: localDate() } : row) });
       render();
@@ -3366,8 +3488,11 @@ root.addEventListener('click', event => {
   } else if (type === 'cancel-edit') {
     editing = undefined;
     render();
-  } else if (type === 'next') jump(run.index + 1);
-  else if (type === 'previous') jump(run.index - 1);
+  } else if (type === 'next' || type === 'previous') {
+    const offset = type === 'next' ? 1 : -1;
+    const target = run.orderSequence ? run.orderSequence[run.orderSequence.indexOf(run.index) + offset] : run.index + offset;
+    if (target !== undefined) jump(target);
+  }
   else if (type === 'jump') jump(Number(index));
   else if (type === 'next-unanswered' && run?.endsAt) {
     const next = run.items.findIndex((id, position) => position > run.index && !run.answers[id]?.trim());
@@ -3543,8 +3668,16 @@ root.addEventListener('submit', event => {
       } else {
         const item = state.officialAssignments?.find(row => row.id === form.dataset.id && !row.completed);
         if (!item) return flash('Open an assignment before logging results.');
-        const parsed = parseOfficialLog(String(fields.get('ref') ?? ''), fields.get('outcome'));
+        const raw = String(fields.get('ref') ?? '');
+        if (item.calibration && (!fields.has('timed') || raw.split(/\r?\n/).some(line => line.trim() && !/[,\t]\s*\w+\s*$/.test(line)))) {
+          return flash('Confirm timed work and enter an explicit result for every item.');
+        }
+        const parsed = parseOfficialLog(raw, item.calibration ? 'skipped' : fields.get('outcome'));
         const attempts = officialAttempts(parsed, item, state.attempts, today, fields.has('timed'), uid);
+        if (item.calibration && (attempts.some(row => !row.fresh) ||
+            state.attempts.filter(row => row.assignmentId === item.id).length + attempts.length > item.batchSize)) {
+          return flash('Use only new item IDs and stay within the assigned batch size.');
+        }
         write({ ...state, attempts: [...state.attempts, ...attempts] });
         const repeated = attempts.filter(row => !row.fresh).length;
         flash(`${attempts.length} ${attempts.length === 1 ? 'result' : 'results'} saved.${repeated ? ' Already-seen items count as practice.' : ''}`);

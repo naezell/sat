@@ -1,3 +1,4 @@
+import { methodLabItems } from './math-method-lab.mjs';
 import { accuracyItems } from './accuracy-practice.mjs';
 import { adaptiveItems } from './adaptive.mjs';
 import { coachItems } from './coach-items.mjs';
@@ -23,7 +24,7 @@ export const questionBank = [...new Set([
   ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,
   ...mockItems, ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems,
   ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems,
-  ...diagnosisItems, ...mixedTransferItems, ...accuracyItems, ...precisionItems,
+  ...diagnosisItems, ...mixedTransferItems, ...accuracyItems, ...precisionItems, ...methodLabItems,
 ])].map(addHardChoiceReasons);
 
 export const questionById = Object.fromEntries(questionBank.map(item => [item.id, item]));

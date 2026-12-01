@@ -36,6 +36,12 @@ export function mergeBackups(device, cloud, preferred = 'device') {
       if (row.at >= (merged.calendarChecks[key]?.at ?? 0)) merged.calendarChecks[key] = row;
     }
   }
+  if (older.restDays || newer.restDays) {
+    merged.restDays = { ...older.restDays };
+    for (const [date, row] of Object.entries(newer.restDays ?? {})) {
+      if (row.at >= (merged.restDays[date]?.at ?? 0)) merged.restDays[date] = row;
+    }
+  }
   if (older.accuracyOrder || newer.accuracyOrder) merged.accuracyOrder = { ...older.accuracyOrder, ...newer.accuracyOrder };
   if (older.retestDates || newer.retestDates) {
     const records = [...(older.retestDates ?? []), ...(newer.retestDates ?? [])];
@@ -55,7 +61,7 @@ export function syncDifferences(device, cloud) {
     }
     for (const id of cloudRows.keys()) if (!deviceRows.has(id)) differences.cloudOnly++;
   }
-  for (const field of ['bluebookCheckpoints', 'calendarChecks']) {
+  for (const field of ['bluebookCheckpoints', 'calendarChecks', 'restDays']) {
     if (JSON.stringify(device[field] ?? null) !== JSON.stringify(cloud[field] ?? null)) differences.different++;
   }
   return differences;

@@ -211,7 +211,9 @@ export function validateState(data) {
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(record.kind === 'reading-module' && !record.repeated && ['linear', 'grammar'].includes(record.readingOrder) &&
+        inRange(record.orderBlank, 0, record.total) ? { readingOrder: record.readingOrder, orderBlank: record.orderBlank } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
       ...(['hard-math', 'reading-diagnostic', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
@@ -296,7 +298,8 @@ export function validateState(data) {
   const officialAssignments = Array.isArray(data.officialAssignments) ? data.officialAssignments.filter(row => row &&
     cleanText(row.id, 80) && enumHas(skills, row.skill) && ['Easy', 'Medium', 'Hard'].includes(row.level) && validDate(row.date))
     .slice(-300).map(row => ({ id: cleanText(row.id, 80), skill: row.skill, level: row.level, date: row.date,
-      ...(row.level === 'Hard' && inRange(row.batchSize, 1, 30) ? { batchSize: row.batchSize } : {}),
+      ...(row.level === 'Hard' && inRange(row.batchSize, 1, 30) ? { batchSize: row.batchSize,
+        ...(row.calibration === true ? { calibration: true } : {}) } : {}),
       ...(validDate(row.completed) && row.completed >= row.date ? { completed: row.completed } : {}) })) : undefined;
   const bluebookCheckpoints = Array.isArray(data.bluebookCheckpoints) ? data.bluebookCheckpoints.filter(row =>
     validDate(row?.target) && validDate(row.scheduled) && validDate(row.actualDate) && row.actualDate <= row.target &&
@@ -323,6 +326,10 @@ export function validateState(data) {
       [row.target + '/' + row.scheduled, row])).values()] } : {}),
     ...(calendarChecks ? { calendarChecks } : {}),
     ...(dailyPlan ? { dailyPlan } : {}),
+    ...(data.restDays && typeof data.restDays === 'object' ? { restDays: Object.fromEntries(
+      Object.entries(data.restDays).filter(([date, row]) => validDate(date) &&
+        typeof row?.resting === 'boolean' && inRange(row.at, 1, 253402300799999)).sort().slice(-400)
+      .map(([date, { resting, at }]) => [date, { resting, at }])) } : {}),
     ...(Array.isArray(data.retestOpened) ? { retestOpened: [...new Set(data.retestOpened.filter(id =>
       typeof id === 'string' && /^[a-z][a-z0-9-]{1,79}$/.test(id)))].slice(0, 1500) } : {}),
     ...(inRange(data.weeklyGoal, 30, 1200) ? { weeklyGoal: data.weeklyGoal } : {}),
