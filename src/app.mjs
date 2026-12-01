@@ -641,7 +641,7 @@ function todayView() {
   const { due, ranked, saved, step, diagnosisOpen } = dailyStatus(today);
   const reviews = getReviews(state.attempts, state.retestDates);
   const progress = studySnapshot(state, today);
-  const fresh = dailyFreshCounts(dailyPractice, state);
+  const fresh = dailyFreshCounts(dailyPractice, state, today);
   const active = run || diagnosisOpen;
   const complete = saved && !step && !active;
   const nextDescription = active ? 'Resume the practice you left open.' :

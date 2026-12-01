@@ -1,4 +1,4 @@
-import { addDays, attemptFreshness, getReviews, skills } from './model.mjs';
+import { addDays, attemptFreshness, getReviews, localDate, skills } from './model.mjs';
 
 export const defaultWeeklyGoal = 180;
 // College Board publishes domain-level shares, not individual skill frequencies.
@@ -44,38 +44,81 @@ export function nextDailyStep(plan, runs, due, canRetest) {
     (step.kind !== 'retest' || (dueSkills.has(step.skill) && canRetest(step.skill))));
 }
 
-function dailyCandidates(bank, state) {
+const dailySections = ['Math', 'Reading and Writing'];
+const difficultyLevels = ['Easy', 'Medium', 'Hard'];
+const difficultyWindow = 20;
+const masteryAccuracy = .85;
+
+export function recentIndependentAccuracy(attempts, today = localDate()) {
+  const counts = Object.fromEntries(dailySections.map(section => [section,
+    Object.fromEntries(difficultyLevels.map(level => [level, { total: 0, correct: 0 }]))]));
+  const recent = attemptFreshness(attempts.filter(row => row.date <= today)).reverse();
+  for (const row of recent) {
+    if (!independent(row) || !['correct', 'guess', 'miss'].includes(row.outcome)) continue;
+    const tally = counts[skills[row.skill]?.section]?.[row.level];
+    if (!tally || tally.total === difficultyWindow) continue;
+    tally.total++;
+    tally.correct += Number(row.outcome !== 'miss');
+  }
+  return counts;
+}
+
+function dailyCandidates(bank, state, today) {
+  const accuracy = recentIndependentAccuracy(state.attempts, today);
+  const mastery = Object.fromEntries(dailySections.map(section => {
+    const { correct, total } = accuracy[section].Medium;
+    return [section, total === difficultyWindow && correct / total >= masteryAccuracy];
+  }));
   const seen = new Set([
     ...state.attempts.map(row => row.ref), ...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
     ...(state.labOpened ?? []), ...(state.pilotOpened ?? []), ...(state.calculatorSeen ?? []),
     ...(state.walkthrough?.openedRetests ?? []),
   ].map(ref => ref.trim().toLowerCase()));
-  const candidates = [...new Map(bank.filter(item => !item.guided && !item.reserved)
-    .map(item => [item.id.toLowerCase(), item])).values()];
-  return { candidates, fresh: candidates.filter(item => !seen.has(item.id.toLowerCase())) };
+  const eligible = bank.filter(item => !item.guided && !item.reserved &&
+    (item.level !== 'Easy' || !mastery[skills[item.skill].section]));
+  const candidates = [...new Map(eligible.map(item => [item.id.toLowerCase(), item])).values()];
+  return { candidates, fresh: candidates.filter(item => !seen.has(item.id.toLowerCase())), mastery };
 }
 
-export function dailyFreshCounts(bank, state) {
+export function dailyFreshCounts(bank, state, today) {
   const counts = { Math: 0, 'Reading and Writing': 0 };
-  for (const item of dailyCandidates(bank, state).fresh) counts[skills[item.skill].section]++;
+  for (const item of dailyCandidates(bank, state, today).fresh) counts[skills[item.skill].section]++;
   return counts;
 }
 
-export function dailyMix(bank, state, focus) {
-  const { candidates, fresh } = dailyCandidates(bank, state);
+const dailyLevel = item => item.level === 'Hard' || item.level === 'Easy' ? item.level : 'Medium';
+
+function chooseDailySection(items, count, hardShare, focus) {
+  const hard = items.filter(item => dailyLevel(item) === 'Hard').length;
+  const medium = items.filter(item => dailyLevel(item) === 'Medium').length;
+  const nonEasy = Math.min(count, hard + medium);
+  const hardTarget = Math.min(hard, Math.max(nonEasy - medium, Math.round(nonEasy * hardShare)));
+  const slots = { Hard: hardTarget, Medium: nonEasy - hardTarget, Easy: count - nonEasy };
+  const ranked = [...items].sort((a, b) =>
+    Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)) ||
+    (focus.includes(a.skill) && focus.includes(b.skill) ? Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0));
+  const selected = new Set();
+  const covered = new Set();
+  for (const diversify of [true, false]) {
+    for (const item of ranked) {
+      const level = dailyLevel(item);
+      if (slots[level] === 0 || selected.has(item) || (diversify && covered.has(item.skill))) continue;
+      selected.add(item);
+      covered.add(item.skill);
+      slots[level]--;
+    }
+  }
+  return [...selected];
+}
+
+export function dailyMix(bank, state, focus, today) {
+  const { candidates, fresh, mastery } = dailyCandidates(bank, state, today);
   const choose = pool => {
-    const sections = ['Math', 'Reading and Writing'].map(section => {
-      const items = pool.filter(item => skills[item.skill].section === section).sort((a, b) =>
-        Number(focus.includes(b.skill)) - Number(focus.includes(a.skill)) ||
-        (focus.includes(a.skill) && focus.includes(b.skill) ?
-          Number(Boolean(b.figure)) - Number(Boolean(a.figure)) : 0));
-      const firstBySkill = new Map();
-      for (const item of items) if (!firstBySkill.has(item.skill)) firstBySkill.set(item.skill, item);
-      return [...firstBySkill.values(), ...items.filter(item => firstBySkill.get(item.skill) !== item)];
-    });
-    const [math, reading] = sections;
+    const [math, reading] = dailySections.map(section => pool.filter(item => skills[item.skill].section === section));
     const count = Math.min(4, math.length, reading.length);
-    return Array.from({ length: count }, (_, index) => [math[index], reading[index]]).flat();
+    const [mathItems, readingItems] = [math, reading].map((items, index) =>
+      chooseDailySection(items, count, mastery[dailySections[index]] ? .7 : .5, focus));
+    return Array.from({ length: count }, (_, index) => [mathItems[index], readingItems[index]]).flat();
   };
   const items = choose(fresh);
   return items.length ? { items, repeated: false } : { items: choose(candidates), repeated: true };

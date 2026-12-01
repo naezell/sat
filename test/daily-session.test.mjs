@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildDailyPlan, dailyDue, dailyMix, dailyStepKey, latestBluebookSections, nextDailyStep,
-  pauseStudy, rankDailySkills, recoveredQuestions, studySeconds, studySnapshot } from '../src/daily-session.mjs';
+import { buildDailyPlan, dailyDue, dailyFreshCounts, dailyMix, dailyStepKey, latestBluebookSections, nextDailyStep,
+  pauseStudy, rankDailySkills, recentIndependentAccuracy, recoveredQuestions, studySeconds, studySnapshot } from '../src/daily-session.mjs';
 import { emptyState, skills, validateState } from '../src/model.mjs';
 import { mergeBackups } from '../src/sync-tools.mjs';
 import { coachItems } from '../src/coach-items.mjs';
@@ -72,6 +72,68 @@ test('timed set interleaves sections and skills, excludes reserved items, and la
   const exhausted = dailyMix(coachItems, { ...emptyState(), coachOpened: coachItems.map(item => item.id) }, []);
   assert.equal(exhausted.repeated, true);
   assert.equal(exhausted.items.length, 8);
+});
+
+test('difficulty evidence uses the latest 20 independent first answers per section and level', () => {
+  const medium = Array.from({ length: 21 }, (_, i) =>
+    attempt('math-' + i, 'systems', i === 0 || i >= 18 ? 'miss' : i === 17 ? 'guess' : 'correct', { level: 'Medium' }));
+  const attempts = [
+    ...medium,
+    attempt('math-19', 'systems', 'correct', { level: 'Medium' }),
+    attempt('guided', 'systems', 'miss', { level: 'Medium', guided: true }),
+    attempt('hinted', 'systems', 'miss', { level: 'Medium', hintsUsed: 1 }),
+    attempt('setup', 'systems', 'miss', { level: 'Medium', setupShown: true }),
+    attempt('trial', 'systems', 'miss', { level: 'Medium', trial: true }),
+    attempt('repeated', 'systems', 'miss', { level: 'Medium', fresh: false }),
+    attempt('skip', 'systems', 'skipped', { level: 'Medium' }),
+    attempt('help', 'systems', 'help', { level: 'Medium' }),
+    attempt('later', 'systems', 'miss', { level: 'Medium', date: '2026-12-01' }),
+    attempt('hard', 'equivalent', 'miss', { level: 'Hard' }),
+    attempt('easy', 'boundaries', 'correct', { level: 'Easy' }),
+    attempt('rw', 'evidence', 'correct', { level: 'Medium' }),
+  ];
+  assert.deepEqual(recentIndependentAccuracy(attempts, today), {
+    Math: { Easy: { correct: 0, total: 0 }, Medium: { correct: 17, total: 20 }, Hard: { correct: 0, total: 1 } },
+    'Reading and Writing': {
+      Easy: { correct: 1, total: 1 }, Medium: { correct: 1, total: 1 }, Hard: { correct: 0, total: 0 },
+    },
+  });
+});
+
+const pool = Object.entries({
+  Math: ['systems', 'linear', 'equivalent', 'trig'],
+  'Reading and Writing': ['evidence', 'inferences', 'boundaries', 'transitions'],
+}).flatMap(([, keys]) => ['Easy', 'Medium', 'Hard'].flatMap(level =>
+  keys.map(skill => ({ id: level + '-' + skill, skill, level }))));
+
+const evidence = (skill, correct, total = 20) => Array.from({ length: total }, (_, i) =>
+  attempt(skill + '-' + i, skill, i < correct ? 'correct' : 'miss', { level: 'Medium' }));
+
+test('the 85% threshold applies independently to each section and requires the full window', () => {
+  for (const [math, reading, hardMath, hardReading] of [[17, 16, 3, 2], [16, 17, 2, 3], [16, 16, 2, 2]]) {
+    const state = { ...emptyState(), attempts: [...evidence('systems', math), ...evidence('evidence', reading)] };
+    const { items, repeated } = dailyMix(pool, state, [], today);
+    assert.equal(repeated, false);
+    assert.equal(items.length, 8);
+    assert.equal(items.filter(item => item.level === 'Hard' && skills[item.skill].section === 'Math').length, hardMath);
+    assert.equal(items.filter(item => item.level === 'Hard' && skills[item.skill].section === 'Reading and Writing').length, hardReading);
+    assert.ok(items.every(item => item.level !== 'Easy'));
+  }
+  const short = { ...emptyState(), attempts: evidence('systems', 19, 19) };
+  assert.equal(dailyMix(pool, short, [], today).items.filter((item, i) => i % 2 === 0 && item.level === 'Hard').length, 2);
+});
+
+test('difficulty targets yield to fresh supply and mastered sections exclude Easy even in rehearsal', () => {
+  const state = { ...emptyState(), attempts: evidence('systems', 18) };
+  const scarce = pool.filter(item => !(item.level === 'Hard' && skills[item.skill].section === 'Math'));
+  assert.equal(dailyFreshCounts(scarce, state, today).Math, 4);
+  const fresh = dailyMix(scarce, state, [], today);
+  assert.equal(fresh.repeated, false);
+  assert.ok(fresh.items.filter((_, i) => i % 2 === 0).every(item => item.level === 'Medium'));
+  const rehearsal = dailyMix(scarce, { ...state, coachOpened: scarce.filter(item => item.level !== 'Easy').map(item => item.id) }, [], today);
+  assert.equal(rehearsal.repeated, true);
+  assert.equal(rehearsal.items.length, 8);
+  assert.ok(rehearsal.items.filter((_, i) => i % 2 === 0).every(item => item.level === 'Medium'));
 });
 
 test('gap uses the latest entered Bluebook split, ignores other sources and does not invent missing scores', () => {
