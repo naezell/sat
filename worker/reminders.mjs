@@ -1,3 +1,4 @@
+import { unpackProgress } from '../src/sync-storage.mjs';
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 import { dailyDue } from '../src/daily-session.mjs';
 import { validateState } from '../src/model.mjs';
@@ -162,7 +163,7 @@ export async function runReminders(env, now, send = sendReminder) {
   for (const row of results) {
     try {
       if (!row.data || row.data === 'null') continue;
-      const ready = reminderFor(row, validateState(JSON.parse(row.data)), now);
+      const ready = reminderFor(row, validateState(await unpackProgress(row.data)), now);
       if (!ready) continue;
       const claim = await env.DB.prepare(`UPDATE sat_push_devices SET last_attempt_at = ?
         WHERE owner_id = ? AND endpoint = ? AND updated_at = ? AND last_attempt_at <= ?

@@ -1,15 +1,15 @@
+import { packProgress, unpackProgress, syncBodyLimit, syncStorageLimit } from '../src/sync-storage.mjs';
 import { validateState } from '../src/model.mjs';
 
 const headers = { 'cache-control': 'no-store', 'content-type': 'application/json' };
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
-const maxLength = 900_000;
 
 export async function handleSync(request, db, owner = request.headers.get('oai-authenticated-user-id')) {
   if (!owner) return reply({ error: 'Sign in to your private SAT preview to sync.' }, 401);
   if (!db) return reply({ error: 'Private storage is unavailable.' }, 503);
   if (request.method === 'GET') {
     const saved = await db.prepare('SELECT revision, data FROM sat_sync WHERE owner_id = ?').bind(owner).first();
-    return reply(saved ? { revision: saved.revision, state: JSON.parse(saved.data) } : { revision: 0, state: null });
+    return reply(saved ? { revision: saved.revision, state: await unpackProgress(saved.data) } : { revision: 0, state: null });
   }
   if (request.method !== 'PUT') return reply({ error: 'Method unavailable.' }, 405);
   if (request.headers.get('origin') !== new URL(request.url).origin ||
@@ -25,7 +25,7 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > maxLength) {
+      if (bytes > syncBodyLimit) {
         await reader.cancel();
         return reply({ error: 'Your records exceed the sync size limit. Export a local backup.' }, 413);
       }
@@ -39,6 +39,10 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
   try { data = JSON.stringify(state === null && revision > 0 ? null : validateState(state)); }
   catch { return reply({ error: 'Invalid practice records.' }, 400); }
 
+  data = await packProgress(data);
+  if (new TextEncoder().encode(data).length > syncStorageLimit) {
+    return reply({ error: 'Your records exceed the sync size limit. Export a local backup.' }, 413);
+  }
   const result = revision === 0 ?
     await db.prepare('INSERT INTO sat_sync (owner_id, revision, data) VALUES (?, 1, ?) ON CONFLICT(owner_id) DO NOTHING')
       .bind(owner, data).run() :

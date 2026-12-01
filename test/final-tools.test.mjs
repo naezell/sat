@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
-import { emptyState } from '../src/model.mjs';
+import { addDays, emptyState, validateState } from '../src/model.mjs';
 import { handleSync } from '../worker/sync.mjs';
+import { syncCapacity, syncBodyLimit } from '../src/sync-storage.mjs';
 import { mergeBackups, parseScoreSummary } from '../src/sync-tools.mjs';
 import { auditBank } from '../src/content-quality.mjs';
 
@@ -54,4 +55,36 @@ test('score intake picks only labeled fields and question audit reports exact du
   const rows = auditBank([item, { ...item, id: 'q2', answer: NaN }]);
   assert.deepEqual(rows[0].issues, ['Duplicate question text']);
   assert.deepEqual(rows[1].issues, ['Duplicate question text', 'Invalid answer or choices']);
+});
+
+test('5,000 attempts with pace records sync without discarding notes or playback detail', async t => {
+  const sqlite = new DatabaseSync(':memory:');
+  t.after(() => sqlite.close());
+  sqlite.exec(readFileSync(new URL('../drizzle/0000_private_sync.sql', import.meta.url), 'utf8'));
+  const db = { prepare(sql) { const statement = sqlite.prepare(sql); return {
+    bind(...values) { return { first: () => statement.get(...values),
+      run: () => ({ meta: { changes: statement.run(...values).changes } }) }; },
+  }; } };
+  const state = validateState({ ...emptyState(), attempts: Array.from({ length: 5000 }, (_, i) => ({
+    id: 'mock-student-session-' + Math.floor(i / 40) + '-item-' + i,
+    ref: 'question-' + i, skill: 'systems', level: 'Medium', date: addDays('2026-11-01', Math.floor(i / 40)),
+    outcome: i % 5 ? 'correct' : 'miss', response: String(i % 4), firstResponse: String(i % 4),
+    confidence: 'high', timed: true, fresh: true, seconds: 30 + i % 89, slow: i % 5 === 0,
+    pace: { visited: true, first: 29, last: i % 25, before: 'miss' },
+    work: 'I wrote both equations, then used elimination and substituted the value back.',
+    cue: 'Check which quantity the question asks for.',
+  })) });
+  const url = 'https://example.com/api/sat-sync';
+  const payload = JSON.stringify({ revision: 0, state });
+  assert.ok(Buffer.byteLength(payload) > 900_000);
+  assert.equal(await syncCapacity(state), 'ok');
+  const put = await handleSync(new Request(url, { method: 'PUT', body: payload,
+    headers: { origin: new URL(url).origin, 'content-type': 'application/json' } }), db, 'student');
+  assert.equal(put.status, 200);
+  const row = sqlite.prepare('SELECT data FROM sat_sync WHERE owner_id = ?').get('student');
+  assert.match(row.data, /^gzip:/);
+  const get = await handleSync(new Request(url), db, 'student');
+  assert.deepEqual((await get.json()).state, state);
+  assert.equal(await syncCapacity({ notes: 'α'.repeat(syncBodyLimit * .43) }), 'near');
+  assert.equal(await syncCapacity({ notes: 'α'.repeat(syncBodyLimit * .51) }), 'full');
 });

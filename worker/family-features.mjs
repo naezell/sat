@@ -1,3 +1,4 @@
+import { unpackProgress } from '../src/sync-storage.mjs';
 import { dailyPractice } from '../src/daily-bank.mjs';
 import { emptyState, localDate, addDays, bluebookTrend, grade, skills, validateState } from '../src/model.mjs';
 import { studySnapshot, rankDailySkills } from '../src/daily-session.mjs';
@@ -23,7 +24,7 @@ const tutorDailyLimit = 12;
 
 async function savedProgress(env, uid) {
   const saved = await env.DB.prepare('SELECT data FROM sat_sync WHERE owner_id = ?').bind(progressOwner(env, uid)).first();
-  return saved?.data && saved.data !== 'null' ? validateState(JSON.parse(saved.data)) : emptyState();
+  return saved?.data && saved.data !== 'null' ? validateState(await unpackProgress(saved.data)) : emptyState();
 }
 
 export function parentSummary(state, today) {

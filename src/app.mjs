@@ -1,3 +1,4 @@
+import { syncCapacity, syncCapacityWarning } from './sync-storage.mjs';
 import { dailyPractice } from './daily-bank.mjs';
 import { mountPushSettings } from './push-settings.mjs';
 import { wordQueue } from './word-review.mjs';
@@ -1759,10 +1760,12 @@ async function syncAction(type) {
       if (type === 'cloud-delete' && !window.confirm('Delete the cloud copy? Records on this browser will stay here.')) return;
       const snapshot = type === 'cloud-delete' ? null : cloud.state ? mergeBackups(localAtStart, cloud.state, type === 'cloud-prefer' ? 'cloud' : 'device') : localAtStart;
       try {
+        const capacity = await syncCapacity(snapshot, cloud.revision);
+        if (capacity === 'full') throw new Error('Cloud sync is out of space. Export a backup from Progress.');
         const next = await syncRequest('PUT', { revision: cloud.revision, state: snapshot });
         cloud = { revision: next.revision, state: snapshot };
         if (snapshot && state === localAtStart) write(snapshot);
-        flash(snapshot ? 'Cloud copy saved.' : 'Cloud copy deleted.');
+        flash(capacity === 'near' ? 'Cloud copy saved. ' + syncCapacityWarning : snapshot ? 'Cloud copy saved.' : 'Cloud copy deleted.');
       } catch (error) {
         cloud = undefined;
         throw error;

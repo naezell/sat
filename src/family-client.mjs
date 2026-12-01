@@ -1,3 +1,4 @@
+import { packProgress, unpackProgress, syncCapacity, syncCapacityWarning } from './sync-storage.mjs';
 import { emptyState, validateState } from './model.mjs';
 import { mergeBackups, syncRequest } from './sync-tools.mjs';
 
@@ -132,11 +133,14 @@ export function reconcileProgress(base, device, cloud) {
 
 export function createFamilySync(account, getState, applyProgress, setStatus) {
   const key = 'sat-family-sync-base:' + encodeURIComponent(account.uid);
-  let base = emptyState();
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) base = validateState(JSON.parse(raw));
-  } catch { /* Treat local records as unsynced if the baseline cannot be read. */ }
+  let base;
+  const readBase = async () => {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return validateState(await unpackProgress(raw));
+    } catch { /* Treat local records as unsynced if the baseline cannot be read. */ }
+    return emptyState();
+  };
   let running = false;
   let queued = false;
   let timer;
@@ -153,10 +157,16 @@ export function createFamilySync(account, getState, applyProgress, setStatus) {
     queued = false;
     setStatus('Syncing…');
     try {
+      base ??= await readBase();
       for (let retry = 0; retry < 3; retry++) {
         const remote = await syncRequest('GET', undefined, account.uid);
         const snapshot = getState();
         const next = reconcileProgress(base, snapshot, remote.state);
+        const capacity = await syncCapacity(next, remote.revision);
+        if (capacity === 'full') {
+          setStatus('Cloud sync is out of space. Export a backup from Progress. Your practice is on this device.');
+          return;
+        }
         try {
           if (!same(next, remote.state)) await syncRequest('PUT', { revision: remote.revision, state: next }, account.uid);
         } catch (error) {
@@ -167,9 +177,10 @@ export function createFamilySync(account, getState, applyProgress, setStatus) {
         const reconciled = latest === snapshot ? next : reconcileProgress(snapshot, latest, next);
         if (!same(reconciled, latest)) applyProgress(reconciled);
         base = next;
-        localStorage.setItem(key, JSON.stringify(next));
+        try { localStorage.setItem(key, await packProgress(JSON.stringify(next))); }
+        catch { /* The cloud save succeeded even if this device could not cache the merge baseline. */ }
         queued ||= latest !== snapshot;
-        setStatus('Synced', Date.now(), queued);
+        setStatus(capacity === 'near' ? 'Synced. ' + syncCapacityWarning : 'Synced', Date.now(), queued);
         return;
       }
       throw new Error('Sync conflict');
