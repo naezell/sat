@@ -1,0 +1,11 @@
+{
+  "id": "/",
+  "name": "SAT Practice Coach",
+  "short_name": "SAT Coach",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f7faf9",
+  "theme_color": "#123c37",
+  "icons": [{ "src": "/sat-icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }]
+}

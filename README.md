@@ -1,1 +1,102 @@
-# sat
+# SAT Practice Coach
+
+A Math-first study companion for the digital SAT. Study with original drills, mistake analysis, spaced retests, and a full-length rehearsal. Use Bluebook for official adaptive practice and scaled scores.
+
+## Run locally
+
+Requires Python 3 for the local server and Node.js 22 or later for the tests. Install the dependencies pinned in the lockfile with `npm ci`.
+
+```sh
+npm ci
+npm start
+```
+
+Open [http://127.0.0.1:8000](http://127.0.0.1:8000) while the server runs. Run `npm test` in another terminal. The app uses browser storage. Progress is specific to the browser and URL. Use Export backup and Restore backup under Progress when moving devices.
+
+## Study reminders
+
+In Safari, open the family app and use **Share → Add to Home Screen** with **Open as Web App** on. Launch from the new icon and sign in. Under **Progress → Study reminders**, choose a time and reminder types, tap **Turn on reminders**, and allow notifications. Use **Send a test alert** to check the setup.
+
+Chrome and Firefox desktop users can sign in and enable reminders under Progress in their browser.
+
+Reminders use synced practice records and send at most one scheduled alert per day, near the chosen time, when a fresh retest or a logged Bluebook debrief is ready. Lock-screen text leaves out scores, answers, and names. Each signed-in device can change or turn off its own reminders. Signing out turns them off for that device.
+
+## Study workflow
+
+- **Words in Context** has more than 300 words. Each card asks which meaning fits an original sentence. Other choices are alternate meanings of the same word.
+
+- **Today’s timed mixed set** pulls from open practice in both sections, including new Hard questions. It uses unseen questions first, shortens the set if fresh supply is low, and labels repeat sets as rehearsal. Today shows the remaining fresh count for each section. The daily mix uses recent independent results in each section to balance Medium and Hard questions. With at least 17 correct answers in the last 20 Medium attempts, it aims for three Hard questions per four when available and skips Easy questions in that section. Mocks and dedicated retest questions have their own banks.
+
+- **First-session walkthrough** on Today offers an optional baseline, the 19-minute Math diagnostic, one recommended drill, and a delayed independent retest. The retest unlocks two local calendar days after the drill. A miss or a low-confidence answer schedules another fresh check. Walkthrough progress stays with the browser's records and is included in backups.
+
+- **Learn** covers linear systems, quadratic roots, and translating word problems into equations. Eight more lessons cover inequalities, equivalent expressions, nonlinear functions, percentage changes, mean and totals, right-triangle trig, sentence boundaries, and choosing evidence. Each of the 11 lessons has an example, three guided questions, and four separately reserved skill checks. Guided work starts the review cycle. The next check comes due after two days, and the second comes due five days after the first successful check.
+- **Guided hints** are available on selected Math and Reading and Writing lesson questions. The first answer and confidence are saved before hints unlock. A retry leaves the first-attempt result intact.
+- **Desmos speed course** includes four lessons on intersections and roots, systems and unknown constants, tables and functions, and method choice. The course links directly to the [College Board configuration of the Desmos graphing calculator](https://www.desmos.com/testing/collegeboard/graphing). Practice with 16 original lesson items and two separate six-question timed sets. Each timed set lasts 10 minutes; method tags produce accuracy and time comparisons. Three interactive graphs remain available for exploration.
+- **Practice** has a 12-question Math diagnostic, a 22-question timed Math module, and a 9-question Reading and Writing set. The 10-question pacing sprint rehearses flagging and returning during a 16-minute timer. Original mock questions are reserved for the full-length session.
+- **Harder Math Module 2** is a standalone 35-minute form with 22 original items, including six student-produced responses. It reports raw accuracy by domain and skill, time on each question, and how flags or answer changes affected the result. Opening the form marks it as seen so retakes are recorded as rehearsal. The full mock and delayed retests use their own questions.
+- **Bluebook debrief** saves known scores and multiple question notes from one practice test. Start it from Today, Progress, or the March plan. The debrief’s question notes inform the daily skill priorities. Only complete, comparable Bluebook totals enter the trend.
+- **March SAT plan** accepts an official or Bluebook baseline and optional relative domain results. It turns manually logged Bluebook misses, guesses, or slow answers and recent practice into skill priorities. Delayed retests use unseen items in a short timed set. Skill progress separates first-time independent and timed results.
+- **Standalone Reading and Writing** has two original 27-question, 32-minute forms. Both forms include test tools, an optional pacing coach, a skill report, and pacing replay. Form exposure is tracked separately from the full mock. The lesson library covers all ten Reading and Writing skills and all nineteen Math skills tracked by the app, with three guided items and four reserved checks per lesson.
+- **Practice coach** prioritizes due retests and lets a student retry a missed, guessed, slow, or skipped question before seeing the explanation. Recording a concrete change schedules a new timed check. Mixed skills checks use a separate pool with one or two focus skills and questions from other domains.
+- **Speed Coach** offers separate first-move drills and coached or unprompted timed sprints for Math and Reading and Writing. A review cue is also available in the Math module and all four modules of the full-length mock. Pacing replay shows first-pass and review time, recovered answers, changes from right to wrong, blanks, and the three slowest questions. The calculator lab uses the SAT Desmos configuration. The paired comparison reports median time only for pairs solved correctly without guesses.
+- **Test tools** are available from the question screen. Cross out or restore answers, highlight passages, write per-question notes, move the line reader, adjust text size, and filter the navigator. The Math calculator dock includes local graphing and scientific calculators, a reference sheet in the question tools, and a link to the official SAT Desmos calculator. A licensed Desmos API key can connect its graphing or scientific calculator in the dock. The key is stored in the configuring browser. Timed sets keep their existing clocks, with a hide option and a five-minute notice.
+- **Adaptive Math** selects fresh questions for systems with parameters, quadratic intersections, equivalent expressions, and exponential models. Log a cause to route the next set to setup, concept, checking, or timed method-choice practice. Low-confidence answers cue a fresh variation. The new bank adds 36 items, including eight reserved for delayed checks. Timed method-choice reports summarize recorded accuracy and time for algebra, Desmos, and combined approaches.
+- **Mistake log** tracks a first wrong step, a prevention cue, confidence, and timing. Two recent misses or guesses on distinct questions in a skill start a review cycle outside guided practice. Guesses and guided answers do not fulfill delayed checks.
+- **Today** builds a daily session that takes about 30–45 minutes including review. It resumes open practice first, then offers up to four due fresh retests, one or two guided focus skills based on recent independent work and SAT domain weights, and a timed mixed set. Start without section scores. The Gap to 1500 card uses saved Bluebook section scores and lists the top skills to work on. The weekly tracker shows completed in-app study time against a 180-minute default goal, a study-day streak, and earlier misses matched to later fresh retest passes. Open **More tools** to adjust the goal, find official practice, or open the existing tools.
+- **Targeted Hard practice** under Practice → More tools offers fresh timed sets by skill, with charts, tables, and geometry diagrams throughout the expanded practice bank. Chart values and diagram descriptions can also be read as text. The statistical claims lesson teaches when evidence supports an association, a causal claim, or a conclusion about the sampled population. Its four delayed checks are reserved.
+- **Words in Context** follows the daily practice stages on review days. Each five-minute review uses original sentences and accessible multiple-choice cards. Missed words return the next day, while correct answers are spaced farther apart. Card history stays with the student account.
+- **SAT calendar** starts with the March 6, 2027 target and offers May 1 and June 5 as backups. It schedules full Bluebook practices three weeks apart and keeps the registration, device, exam setup, and test-day checklist for each date. Record when you finish a practice to start its 24-hour debrief deadline. The Today page surfaces the next practice or pending debrief.
+- **Official practice** recommends a six-question Hard batch. Follow the SAT, section, domain, skill, and Hard filters in the Student Question Bank and enable **Exclude Active Questions**. Log item IDs and results in the app to inform future skill priorities.
+- **Progress** stores baseline and official scores, completed practice reports, and exportable local records. New timed reports show time spent on each question while it was selected in the practice view. Enter a total or a known section score. Question feedback is saved in the browser and can be exported separately.
+
+## Diagnostics and flexible practice
+
+- The Reading and Writing lab has a 12-question diagnostic, practice by skill and cause, explanations for each choice on targeted drills, and independent follow-up questions.
+- The Practice coach can combine fresh Math and Reading and Writing questions around recent trouble spots.
+- Selected Math and Reading and Writing lessons collect a first written step and gradually remove prompts. Compare your written reasoning with a worked answer. Fresh variants come from a separate bank.
+- Choose 10, 20, or 40 minutes per week-plan session. Move the plan a day when life interrupts, change individual retest dates, and use the dated mistake timeline to see what you reviewed.
+
+## Full-length original rehearsal
+
+Each of two full-length forms contains six module banks and presents four modules per sitting. It uses the public SAT format of two 27-question Reading and Writing modules at 32 minutes each, two 22-question Math modules at 35 minutes each, and a 10-minute break between sections. The timer continues across reloads in the same browser tab. Submitting or timing out locks the current module.
+
+The app chooses a lower- or higher-difficulty second module independently for each section. The practice thresholds are 18 of 25 in Reading and Writing and 14 of 20 in Math. Two trial questions per module are included in the experience and excluded from routing and raw accuracy. Results report 90 scored questions by section and domain and offer worked solutions for all 98 presented questions.
+
+The two second-module paths and their thresholds are app-authored practice rules without psychometric calibration. Use Bluebook for official scaled scores and test readiness. See [SAT structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [College Board scoring](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
+
+Form B uses a separate original question bank. Retakes are labeled as rehearsal. Progress compares two 14-day periods for fresh independent accuracy and timed pace, with question counts. The Desmos course includes regression and equivalent-expression drills. Timed question lists and answer reviews can be filtered by guesses and other answer statuses.
+
+## Private sync and content review
+
+Progress offers opt-in sync on the hosted, signed-in preview. Each account owns one cloud copy. A revision check prevents another device’s update from being overwritten while you merge. Use the device or cloud preference for conflicting edits. Parent and tutor summaries are downloads you choose to share. Score sharing is optional.
+
+Bluebook debrief can fill labeled score fields from a pasted summary. Review the scores before saving. The pasted text stays in the current browser form.
+
+Content review checks item structure, exact duplicate text, and answer formatting. It shows basic local item statistics, saves draft revisions separately from published items, and tracks which feedback reports have been reviewed. Export drafts for repository review.
+
+The hosted Worker is built with `node scripts/build-worker.mjs`. The private-sync table is declared in `drizzle/0000_private_sync.sql`. The local static server still supports device-local practice without a backend.
+
+## Coaching upgrades
+
+Today offers first-step diagnosis and a timed mixed follow-up when recent evidence qualifies. The first-step and mixed-transfer banks cover all 28 tracked skills. It records reasoning and the independent answer before showing a setup. Recurring independent errors can trigger an alternate worked approach. A completed check also offers a second representation, which the student can mark as tried. A supported skill that clears its second timed delayed retest can enter a separately reserved three-question transfer set. Missing, guessing, or leaving the focus question blank schedules another check.
+
+**Accuracy and pacing** offers four-question Module 1-style routines and two matched pacing comparisons for each section. Earlier saved results appear under pair one. The comparison uses raw outcomes and first-visit answer changes. **Precision drills** cover calculator setup, written versus submitted Math answers, and Reading distractors. **Official practice** tracks exposure, links directly to College Board’s question search, and logs up to 30 item IDs and results together. Select the saved filters in College Board. **Weekly review** shows confidence patterns, recent transfer, scores, and a local tutor handoff when repeated errors follow different approaches. **Content review** shows unseen counts by skill, difficulty, and bank purpose.
+
+**Score goal dashboard** uses first, comparable Bluebook sittings to show a goal gap and recent decision evidence. The debrief can fill labeled scores from a text-based PDF or plain text on the device. It asks the student to confirm the imported values and testing conditions before saving. The timed transfer bank includes a later check for systems, nonlinear equations, equivalent expressions, percentages, command of evidence, inferences, boundaries, and transitions.
+
+## Private Cloudflare family deployment
+
+The Cloudflare build uses Firebase email/password sign-in and keeps completed practice in a separate cloud record for each approved account. Use Progress to retry sync or import an existing backup into the signed-in account. The Sites preview keeps its existing sign-in and storage.
+
+1. Create or select a Firebase project. Enable Authentication → Sign-in method → Email/Password. Add the two student accounts in the Firebase console and record their user UIDs. The app has no public sign-up screen, and the Worker grants access only to the configured UIDs with verified email addresses.
+2. Copy `wrangler.family.example.toml` to `wrangler.family.toml`. Set the Firebase project ID and the Cloudflare D1 database ID. Create a dedicated D1 database if needed. For a new or previously provisioned copy, make sure the schema in `drizzle/0000_private_sync.sql` is present before launching.
+3. Build the Cloudflare assets with `npm ci` and `node scripts/build-family.mjs`. Configure the Worker settings `FIREBASE_API_KEY` (the Firebase project's Web API key) and `SAT_ALLOWED_UIDS` (comma-separated Firebase UIDs) as secrets using `npx wrangler secret put NAME --config wrangler.family.toml`. Deploy with `npx wrangler deploy --config wrangler.family.toml`. Keep the config with real project settings out of version control.
+4. Each student can use **Send password reset** to choose their own password. The first sign-in with an unverified email sends a verification link. After verification, sign in again and wait for **Synced**. Test one account on two devices, then sign out and switch accounts on a shared device to check separation.
+
+The **Parent dashboard** is read-only and opens from the configured parent's account. It shows the students’ saved study minutes, streaks, skill priorities, section accuracy trends, comparable Bluebook scores, and upcoming calendar dates. The **Automatic sync** panel shows the last successful cloud save. The app prompts for a local backup after a week of unsynced changes, or weekly when using the device-only build.
+
+In results, **Why was my answer wrong?** is available on supported original questions with a saved first wrong answer. Record confidence and wait for sync. The tutor uses the selected answer to choose a reviewed Socratic hint. The worked solution appears after **Reveal worked answer**.
+
+For a new Cloudflare deployment, apply both SQL migrations and configure `SAT_PARENT_UID`, `SAT_STUDENT_UIDS`, and optional `SAT_STUDENT_LABELS` in addition to the login allowlist. The example configuration binds Cloudflare Workers AI. The tutor can still deliver reviewed hints when the model is unavailable.
+
+If the preview already has study history, export a backup there and import it from the matching student's Cloudflare account. Unfinished practice stays in its original browser tab.

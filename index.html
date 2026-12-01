@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>SAT Practice Coach</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./src/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#app">Skip to content</a>
+  <header class="site-header">
+    <div class="shell topbar">
+      <a class="brand" href="#today"><span class="brand-mark" aria-hidden="true"><span class="external-arrow"></span></span><span>SAT Practice Coach</span></a>
+      <nav aria-label="Main">
+        <a href="#today">Today</a>
+        <a href="#practice">Practice</a>
+        <a href="#learn">Learn</a>
+        <a href="#log">Mistake log</a>
+        <a href="#progress">Progress</a>
+      </nav>
+    </div>
+  </header>
+  <div id="workspace" class="shell">
+    <main id="app" class="content" tabindex="-1">
+      <noscript>Enable JavaScript to open the study coach.</noscript>
+    </main>
+    <aside id="calculator-dock" class="card" aria-labelledby="calculator-title" hidden></aside>
+  </div>
+  <dialog id="question-feedback" class="card" aria-labelledby="feedback-title">
+    <h2 id="feedback-title">Report a question issue</h2>
+    <p class="muted small">Your report stays in this browser. Export it from Progress to share it.</p>
+    <form id="question-feedback-form">
+      <label class="field">What happened?
+        <select name="category" required autofocus></select>
+      </label>
+      <label class="field">Details (optional)
+        <textarea name="note" maxlength="500" rows="3"></textarea>
+      </label>
+      <div class="actions"><button class="btn primary" type="submit">Save feedback</button>
+        <button class="btn quiet" type="button" id="cancel-feedback">Cancel</button></div>
+      <p class="form-error" role="alert" hidden></p>
+    </form>
+  </dialog>
+  <div id="notice" class="notice" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,35 @@
+import { accuracyItems } from './accuracy-practice.mjs';
+import { adaptiveItems } from './adaptive.mjs';
+import { coachItems } from './coach-items.mjs';
+import { dailyPractice } from './daily-bank.mjs';
+import { calculatorItems } from './desmos-course.mjs';
+import { addHardChoiceReasons } from './hard-choice-reasons.mjs';
+import { hardMathItems } from './hard-math-module.mjs';
+import { expandedPractice } from './hard-skill-practice.mjs';
+import { lessonItems } from './lessons.mjs';
+import { methodRepairItems } from './math-method-repair.mjs';
+import { readingPractice } from './mock-reading.mjs';
+import { mockItems } from './mock.mjs';
+import { pacingItems } from './pacing.mjs';
+import { precisionItems } from './precision-drills.mjs';
+import { questions } from './questions.mjs';
+import { readingClinicItems, readingDiagnostic, readingTransfer } from './reading-clinic.mjs';
+import { readingModules } from './reading-modules.mjs';
+import { proofGuided, proofRetests } from './reading-proof.mjs';
+import { diagnosisItems, mixedTransferItems } from './skill-lab.mjs';
+import { teachingItems } from './teaching.mjs';
+
+export const questionBank = [...new Set([
+  ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,
+  ...mockItems, ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems,
+  ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems,
+  ...diagnosisItems, ...mixedTransferItems, ...accuracyItems, ...precisionItems,
+])].map(addHardChoiceReasons);
+
+export const questionById = Object.fromEntries(questionBank.map(item => [item.id, item]));
+
+export function wrongChoiceReason(item, response) {
+  if (!item.choices || !/^\d+$/.test(response)) return undefined;
+  const index = Number(response);
+  return index === item.answer ? undefined : item.choiceReasons?.[index];
+}

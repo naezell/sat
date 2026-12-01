@@ -1,0 +1,13 @@
+{
+  "name": "sat-practice-coach",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8000 --bind 127.0.0.1",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "pdfjs-dist": "5.6.205"
+  }
+}
