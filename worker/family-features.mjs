@@ -1,9 +1,8 @@
 import { questionById, wrongChoiceReason } from '../src/question-bank.mjs';
 import { unpackProgress } from '../src/sync-storage.mjs';
-import { emptyState, localDate, addDays, bluebookTrend, grade, skills, validateState } from '../src/model.mjs';
-import { studySnapshot, rankDailySkills } from '../src/daily-session.mjs';
-import { practiceProgress } from '../src/practice-progress.mjs';
-import { calendarSummary, calendarTasks } from '../src/official-cadence.mjs';
+import { emptyState, localDate, addDays, grade, skills, validateState } from '../src/model.mjs';
+import { parentSummary } from '../src/parent-summary.mjs';
+export { parentSummary };
 import { privateJson } from './family-auth.mjs';
 
 export const progressOwner = (env, uid) => 'firebase:' + env.FIREBASE_PROJECT_ID + ':' + uid;
@@ -13,24 +12,8 @@ const tutorDailyLimit = 12;
 
 async function savedProgress(env, uid) {
   const saved = await env.DB.prepare('SELECT data FROM sat_sync WHERE owner_id = ?').bind(progressOwner(env, uid)).first();
-  return saved?.data && saved.data !== 'null' ? validateState(await unpackProgress(saved.data)) : emptyState();
-}
-
-export function parentSummary(state, today) {
-  const grouped = practiceProgress(state.attempts, today);
-  const summary = calendarSummary(state, today, Date.now());
-  const checks = state.calendarChecks ?? {};
-  return {
-    study: studySnapshot(state, today), sections: grouped.sections,
-    bluebook: bluebookTrend(state.scores).filter(row => row.date <= today).slice(-6)
-      .map(({ date, math, reading, total }) => ({ date, math, reading, total })),
-    skills: rankDailySkills(state.attempts, today).filter(row => row.errors).slice(0, 3).map(row => skills[row.skill].label),
-    sat: summary.target,
-    deadlines: calendarTasks(summary.target).filter(task => task.due >= today &&
-      !checks[summary.target + '/' + task.id]?.checked).slice(0, 5).map(({ title, due }) => ({ title, due })),
-    practice: summary.nextTest?.date,
-    debrief: summary.pendingReview?.debriefDue,
-  };
+  const raw = saved?.data ? await unpackProgress(saved.data) : null;
+  return { state: raw ? validateState(raw) : emptyState(), savedAt: raw?.syncSavedAt ?? null };
 }
 
 export async function parentResponse(request, env, account) {
@@ -43,9 +26,10 @@ export async function parentResponse(request, env, account) {
   const students = [...new Set(approvedIds(env.SAT_STUDENT_UIDS))]
     .filter(uid => uid !== account.uid && allowed.has(uid)).slice(0, 2);
   const labels = approvedIds(env.SAT_STUDENT_LABELS);
-  return privateJson({ students: await Promise.all(students.map(async (uid, index) => ({
-    name: labels[index] ?? 'Student ' + (index + 1), ...parentSummary(await savedProgress(env, uid), today),
-  }))) });
+  return privateJson({ students: await Promise.all(students.map(async (uid, index) => {
+    const { state, savedAt } = await savedProgress(env, uid);
+    return { name: labels[index] ?? 'Student ' + (index + 1), ...parentSummary(state, today, savedAt) };
+  })) });
 }
 
 const moves = {
@@ -99,7 +83,7 @@ export async function tutorResponse(request, env, account) {
   if (typeof input?.id !== 'string' || input.id.length > 80 || !['hint', 'solution'].includes(input.step)) {
     return privateJson({ error: 'Choose a saved answer.' }, 400);
   }
-  const attempt = tutorAttempt(await savedProgress(env, account.uid), input.id);
+  const attempt = tutorAttempt((await savedProgress(env, account.uid)).state, input.id);
   if (!attempt) return privateJson({ error: 'Save your answer and confidence, then wait for sync. The tutor supports selected original practice questions.' }, 409);
   const { item, choice, row } = attempt;
   const owner = progressOwner(env, account.uid);

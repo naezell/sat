@@ -9,7 +9,9 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
   if (!db) return reply({ error: 'Private storage is unavailable.' }, 503);
   if (request.method === 'GET') {
     const saved = await db.prepare('SELECT revision, data FROM sat_sync WHERE owner_id = ?').bind(owner).first();
-    return reply(saved ? { revision: saved.revision, state: await unpackProgress(saved.data) } : { revision: 0, state: null });
+    const raw = saved ? await unpackProgress(saved.data) : null;
+    const state = raw ? validateState(raw) : null;
+    return reply({ revision: saved?.revision ?? 0, state });
   }
   if (request.method !== 'PUT') return reply({ error: 'Method unavailable.' }, 405);
   if (request.headers.get('origin') !== new URL(request.url).origin ||
@@ -36,7 +38,7 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
   const { revision, state } = payload ?? {};
   if (!Number.isSafeInteger(revision) || revision < 0) return reply({ error: 'Invalid revision.' }, 400);
   let data;
-  try { data = JSON.stringify(state === null && revision > 0 ? null : validateState(state)); }
+  try { data = JSON.stringify(state === null && revision > 0 ? null : { ...validateState(state), syncSavedAt: new Date().toISOString() }); }
   catch { return reply({ error: 'Invalid practice records.' }, 400); }
 
   data = await packProgress(data);
