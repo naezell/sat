@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditBank, reservedOverlap } from '../src/content-quality.mjs';
-import { dailyPractice } from '../src/daily-bank.mjs';
+import { dailyPractice, freshHardPractice } from '../src/daily-bank.mjs';
 import { hardReadingDepth } from '../src/hard-reading-depth.mjs';
-import { freshHardPractice } from '../src/hard-skill-practice.mjs';
 import { mockItems } from '../src/mock.mjs';
 import { emptyState, skills } from '../src/model.mjs';
 import { questionFigure } from '../src/question-figures.mjs';
@@ -16,7 +15,7 @@ test('new Hard Reading and Writing questions deepen four skills without using th
   const ids = new Set(hardReadingDepth.map(item => item.id));
   const earlier = dailyPractice.filter(item => !ids.has(item.id));
   const active = dailyPractice.filter(item => item.level === 'Hard' && skills[item.skill].section === 'Reading and Writing');
-  assert.equal(active.length, 183);
+  assert.equal(active.length, 201);
   assert.equal(active.filter(item => ids.has(item.id)).length, 32);
   assert.deepEqual(reservedOverlap({ batch: hardReadingDepth, earlier, mocks: mockItems }).filter(row => row.groups.includes('batch')), []);
   for (const [skill, items] of Object.entries(grouped)) {
@@ -49,7 +48,7 @@ test('each evidence item renders accessible chart values and its keyed claim mat
     assert.match(markup, /scope="row"/);
   }
   assert.deepEqual(rows.map(row => row.choices[row.answer]), [
-    'Attendance rose 19 percentage points at schools without direct service and six points at schools with it.',
+    'Attendance rose 19 percentage points at the school without direct service and six points at the school with it.',
     'Removing the coating lowered the reading for rough samples and raised it for smooth samples.',
     'Plans fell from 140 to 120, but their share grew from 35% to 40%.',
     'The first 200-rpm increase gains 7 grams per minute, while the last 200-rpm increase gains only 1.',

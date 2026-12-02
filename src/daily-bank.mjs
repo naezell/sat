@@ -1,3 +1,6 @@
+import { hardCoverageMath } from './hard-coverage-math.mjs';
+import { hardCoverageReading } from './hard-coverage-reading.mjs';
+import { practiceExposure } from './daily-session.mjs';
 import { calibrationMath, calibrationReading, evidencePractice, syntaxPractice } from './calibration-practice.mjs';
 import { addDailyChoiceReasons } from './daily-choice-reasons.mjs';
 import { adaptiveItems } from './adaptive.mjs';
@@ -20,4 +23,19 @@ export const dailyPractice = [
   ...pacingItems,
   ...precisionItems.filter(item => item.mode === 'entry'),
   ...rotationQuestions, ...calibrationMath, ...calibrationReading, ...evidencePractice, ...syntaxPractice,
+  ...hardCoverageMath, ...hardCoverageReading,
 ].filter(item => !item.guided && !item.reserved).map(addDailyChoiceReasons);
+
+export const hardPracticeSkills = [...new Set(dailyPractice.filter(item => item.level === 'Hard').map(item => item.skill))];
+
+export function freshHardPractice(state, skill) {
+  const seen = practiceExposure(state);
+  const items = [];
+  for (const item of dailyPractice) {
+    if (item.level !== 'Hard' || item.skill !== skill || seen.has(item.id.toLowerCase())) continue;
+    items.push(item);
+    seen.add(item.id.toLowerCase());
+    if (items.length === 4) break;
+  }
+  return items;
+}

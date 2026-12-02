@@ -43,6 +43,31 @@ test('readiness compares first, completed sittings before the official SAT and d
   assert.deepEqual(state.scores.find(row => row.id === 'official').testDay, testDayDetails({ issues: ['stuck'], section: 'math' }));
 });
 
+test('section comparison counts every eligible sitting and uses only its associated debrief notes', () => {
+  const scores = [
+    sitting('a', 'Bluebook Test 7', '2026-11-01', 760, 750),
+    sitting('b', '8', '2026-11-10', 770, 740),
+    sitting('c', '9', '2026-11-15', 750, 750),
+    { id: 'official', date: '2026-11-26', source: 'official', total: null, math: 740, reading: null },
+    sitting('after', '10', '2026-11-28', 760, 760),
+  ];
+  const attempt = (date, form, skill, module, outcome, question, slow = false) => ({
+    date, ref: `Bluebook · ${form}, ${module}, Q${question}`, skill, outcome, slow,
+  });
+  const attempts = [
+    attempt('2026-11-01', '07', 'systems', 'Math Module 2', 'guess', 4),
+    attempt('2026-11-01', 'Test 7', 'systems', 'Math Module 2', 'miss', 5),
+    attempt('2026-11-15', '9', 'central', 'Reading and Writing Module 1', 'correct', 1, true),
+    attempt('2026-11-28', '10', 'systems', 'Math Module 2', 'guess', 1),
+  ];
+  const { matched, sections } = testDayReport({ ...emptyState(), scores, attempts }, today);
+  assert.equal(matched.length, 3);
+  assert.deepEqual(sections.map(row => [row.count, row.low, row.high]), [[3, -30, -10], [0, null, null]]);
+  assert.deepEqual(sections[0].focus, { skill: 'systems', count: 2 });
+  assert.equal(sections[0].guesses, 1);
+  assert.equal(sections[1].pace, 1);
+});
+
 test('one unverifiable sitting on a form cannot be turned into a benchmark by retaking it', () => {
   const state = validateState({ ...emptyState(), scores: [
     sitting('first', '07', '2026-11-01', 740, 740, ['first']),

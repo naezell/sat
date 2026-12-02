@@ -36,12 +36,12 @@ const form = [
     ['members’', 'The questions belong to multiple members. Write the plural noun members and add an apostrophe.'],
     ['member’s', 'The possessive here is singular, but the committee has three members.'],
     ['members', 'The plain plural does not indicate that the questions belong to the members.'],
-    ['member', 'The singular noun disagrees with three and fails to mark possession.']]],
+    ['members’s', 'The plural noun already ends in s, so its possessive takes only an apostrophe.']]],
   ['The archive has letters from the engineer and from her younger sister. Unlike ____ which often explain how measurements were taken, the engineer’s letters mostly report the numerical results of those measurements.', [
     ['her sister’s letters,', 'This compares the engineer’s letters with her sister’s letters and sets off the nonessential which clause.'],
     ['her younger sister,', 'This compares the letters to a person and makes which refer to the sister.'],
     ['her sister’s account,', 'The plural verb explain requires a plural antecedent here.'],
-    ['her sister’s letters', 'The comma after taken closes a nonessential clause. It needs a matching comma before which.']]],
+    ['her sister’s letters;', 'A semicolon cannot introduce the modifying clause beginning with which.']]],
   ['The only explanations that the investigators regarded as credible ____ those in which surface moisture altered both readings in the same direction. All other proposals required a change in one reading only.', [
     ['were', 'The main subject is the plural noun explanations. The relative clause intervenes between that subject and its verb.'],
     ['was', 'The singular was does not agree with explanations.'],
@@ -52,9 +52,9 @@ const form = [
     ['had fallen', 'Past perfect needs an endpoint in the past, but the interval extends to this year.'],
     ['will fall', 'The sentence reports two summers that have already occurred.'],
     ['was falling', 'The subject is plural, and the sentence counts two completed occurrences.']]],
-  ['The historian credits both the village assemblies, which granted the leases, and the clerk, who recorded ____ with making the agreement enforceable. Neither group could have made the agreement effective by acting alone.', [
+  ['The historian credits both the village assemblies, which granted the leases, and the clerk, who recorded ____ with making the agreement enforceable. Neither the assemblies nor the clerk could have made the agreement effective alone.', [
     ['them,', 'Them refers to the plural leases. The comma closes who recorded them.'],
-    ['it,', 'The intended objects of recorded are the plural leases. The singular agreement occurs later and denotes the broader arrangement.'],
+    ['their,', 'The possessive determiner their needs a following noun. Here the verb needs the standalone object pronoun them.'],
     ['them', 'A comma is needed to close the nonessential clause before with.'],
     ['they,', 'The verb recorded needs an object, so the object form them is required.']]],
   ['Although the latest system can identify minor changes in oxygen levels, the older instruments proved better at ____ that had occurred before the researchers arrived. Both systems remain in use during the winter season.', [
@@ -116,7 +116,7 @@ const synthesis = [
     ['M’s advantage shows that photos improve both photographic and live identification.', 'There are no data on live identification.'],
     ['The two groups took different tests, so M’s higher score cannot be compared.', 'Both were assessed using new photos.']]],
   ['Notes: The first chair weighed 11 kg and held up to 150 kg. The redesign weighed eight kg and held up to 140 kg. The team specifies a minimum capacity of 135 kg.', 'Which choice best explains why the redesign meets the requirement despite changing capacity?', [
-    ['The redesign weighs three kg less, and its 140-kg capacity still exceeds the 135-kg minimum.', 'It acknowledges the benefit and compares the new capacity with the required minimum.'],
+    ['Although capacity fell from 150 kg to 140 kg, the redesign still exceeds the 135-kg minimum.', 'It acknowledges the drop and compares the new capacity with the required minimum.'],
     ['The redesign meets the requirement because its capacity rose by 10 kg.', 'Its capacity fell from 150 to 140 kg.'],
     ['The redesign needs to regain 10 kg of capacity to meet the minimum.', 'The revised capacity is already five kg above the minimum.'],
     ['The redesign is eight kg lighter and meets the old 150-kg capacity.', 'Eight kg is the new weight, and the revised capacity is 140 kg.']]],
@@ -159,7 +159,7 @@ const connections = [
     ['Its suggestion that the footpaths had identifiable locations.', 'Surveyed status supports location. The uncertainty concerns accessibility.'],
     ['Its conclusion that surveyors worked late in a dry summer.', 'That fact appears in the second text and is compatible with the map existing.']]],
   ['Text 1: Apartment residents used to negotiate individually with landlords about hallway repairs. After a tenants’ committee started collecting reports, the number of distinct complaints forwarded to the landlord fell even as more residents submitted reports. Text 2: A parent council first forwarded every family’s note separately. When it started grouping notes about the same pickup delay, the council could still report how many families had raised each issue.', 'Which principle is illustrated by both texts?', [
-    ['Consolidating reports about the same issue can reduce the number of items forwarded while retaining evidence of wider participation.', 'Both groups can distinguish the number of concerns forwarded from the number of people who reported them.'],
+    ['Consolidating reports about the same issue can reduce the number of items forwarded while preserving information about how many people contributed.', 'Both groups can distinguish the number of concerns forwarded from the number of people who reported them.'],
     ['Combining reports necessarily reduces the number of people willing to participate.', 'Participation rose in the first text, and the second gives no evidence of a decline.'],
     ['Grouping reports can raise participation only when people agree on a single solution.', 'The texts describe grouping descriptions of problems without requiring agreement on remedies.'],
     ['Separate reports give decision makers better estimates of participation than grouped reports can.', 'The second group continued to report a count of the families supporting each entry.']]],
@@ -272,7 +272,7 @@ const words = [
     ['acerbic', 'Acerbic describes the biting accusation, not the respectful greeting.'],
     ['evasive', 'The greeting does not conceal or sidestep the accusation that follows.'],
     ['perfunctory', 'The description emphasizes conspicuous respect. It gives no indication that the greeting was merely routine.']]],
-  ['The manuscript has no signature, but the editor’s initial enthusiasm for attributing it to Salgado grew more ____ after she discovered that two contemporaries used the same distinctive abbreviations.', [
+  ['The manuscript has no signature, but the editor’s initial endorsement of an attribution to Salgado became more ____ after she discovered that two contemporaries used the same distinctive abbreviations.', [
     ['qualified', 'The observation creates a reason to temper what was initially a stronger attribution.'],
     ['emphatic', 'Evidence that others used the abbreviations weakens rather than strengthens certainty.'],
     ['detached', 'The concern is confidence in attribution, not the editor’s emotional distance.'],
@@ -286,7 +286,7 @@ const words = [
     ['discernible', 'A straightedge makes an otherwise hard-to-see deviation detectable across the length.'],
     ['negligible', 'The passage distinguishes how easily the bow can be observed from how serious it is.'],
     ['rectifiable', 'The straightedge reveals the bow without indicating that it can be fixed.'],
-    ['cumulative', 'The bow becomes visible across the length, but the text gives no process by which it accumulated.']]],
+    ['symmetrical', 'The comparison reveals the bow but says nothing about its symmetry.']]],
 ].map(([passage, choices]) => [passage, wordsPrompt, choices]);
 
 const transitions = [
@@ -308,7 +308,7 @@ const transitions = [
   ['The original survey classified each field by how recently it had been planted. Its successor kept those labels but recorded when each field had last been flooded. ____ the two surveys differed partly in the environmental history recorded, even where their planting classifications agreed.', 'Which choice gives the most logical transition?', [
     ['Put another way,', 'The final sentence restates the contrast between shared planting labels and the added flooding measure.'],
     ['By comparison with later surveys,', 'The sentence reexpresses a comparison between the two surveys already described. It introduces no later survey.'],
-    ['In particular,', 'The final sentence generalizes the existing example rather than adding a more specific detail.'],
+    ['For a different reason,', 'The final sentence restates the preceding comparison without offering a new reason.'],
     ['Despite this difference,', 'The final sentence states the same difference rather than describing something that held despite it.']]],
   ['The earliest published plans gloss over how guests entered the assembly hall. The architect’s private notebooks repeatedly redraw the entrance steps. ____ those notebooks devote almost no space to the roof, which occupies several pages of the published plans.', 'Which choice gives the most logical transition?', [
     ['By contrast,', 'The notebooks give the entrance more attention and the roof less attention than the published plans.'],

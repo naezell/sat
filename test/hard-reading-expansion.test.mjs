@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditBank, reservedOverlap } from '../src/content-quality.mjs';
-import { dailyPractice } from '../src/daily-bank.mjs';
+import { dailyPractice, freshHardPractice } from '../src/daily-bank.mjs';
 import { dailyMix } from '../src/daily-session.mjs';
 import { hardReadingExpansion } from '../src/hard-reading-expansion.mjs';
-import { freshHardPractice } from '../src/hard-skill-practice.mjs';
 import { mockItems } from '../src/mock.mjs';
 import { emptyState, grade, skills } from '../src/model.mjs';
 import { questionById } from '../src/question-bank.mjs';
