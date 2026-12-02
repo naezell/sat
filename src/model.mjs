@@ -213,12 +213,12 @@ export function validateState(data) {
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && !record.repeated && ['linear', 'grammar'].includes(record.readingOrder) &&
         inRange(record.orderBlank, 0, record.total) ? { readingOrder: record.readingOrder, orderBlank: record.orderBlank } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b', 'hard'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
-      ...(['hard-math', 'reading-diagnostic', 'balanced-diagnostic', 'recovery-sprint', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
+      ...(['hard-math', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
       ...(record.accuracy && ['routine', 'usual', 'flagged', 'recovery'].includes(record.accuracy.form) &&
         ['math', 'reading'].includes(record.accuracy.section) && ['blank', 'recovered', 'reversed'].every(k =>
           inRange(record.accuracy[k], 0, record.total)) ? { accuracy: {
@@ -344,7 +344,7 @@ export function validateState(data) {
     ...(data.accuracyOrder && typeof data.accuracyOrder === 'object' ? { accuracyOrder: Object.fromEntries(
       Object.entries(data.accuracyOrder).filter(([key, val]) => ['math', 'reading'].includes(key) && [0, 1].includes(val))) } : {}),
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
-      typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer|proof-guided|proof-retest)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
+      typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer|proof-guided|proof-retest|reasoning)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
     ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
     ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => ['a', 'b', 'b3', 'hard'].includes(form)))] } : {}),
     ...(questionFeedback ? { questionFeedback } : {}),

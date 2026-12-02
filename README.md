@@ -105,3 +105,11 @@ For a new Cloudflare deployment, apply both SQL migrations and configure `SAT_PA
 If the preview already has study history, export a backup there and import it from the matching student's Cloudflare account. Unfinished practice stays in its original browser tab.
 
 Practice → **Practice recurring mistakes** adds six worked examples and guided exercises across both sections. A completed exercise schedules a fresh timed check. Test-day readiness highlights issues repeated in the same section and module across independent sittings, and shows results from two fresh recovery forms per section when completed.
+
+## Progress checks and demo profiles
+
+Under **Practice → Two-section progress checks**, take the baseline, then complete the follow-up after one or two weeks. Each form uses four Reading and Writing questions and four Math questions with a shared 12-minute timer. The questions stay outside ordinary practice. The comparison shows raw accuracy, unanswered items, and time spent on questions from the first completed fresh sitting. Opening a form uses its fresh exposure. Resume the saved draft to complete that sitting.
+
+**Learn** includes evidence and distractor exercises for Central ideas and details, Text structure and purpose, and Words in context. Each sequence moves from selecting evidence and rejecting a near miss to answering a fresh question independently of prompts.
+
+The parent dashboard shows a next action, recent successful timed transfer checks, and the last dated cloud save. Older records acquire a date on the next successful write. The **Reading and Writing demo** and **Math demo** links open separate browser profiles with synthetic records. Reset affects the current demo profile.

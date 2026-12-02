@@ -1,3 +1,7 @@
+import { demoProfiles, demoStudent } from './demo-students.mjs';
+import { parentSummary } from './parent-summary.mjs';
+import { progressCheckReport, progressForms } from './progress-checks.mjs';
+import { reasoningItems } from './reading-reasoning.mjs';
 import { mistakePatterns } from './mistake-patterns.mjs';
 import { dailyReason, fitDailySession, minutesByStep, quickDebriefNotes, sessionMinutes } from './daily-coaching.mjs';
 import { mockAudit, mockBlueprintUrl } from './mock-audit.mjs';
@@ -69,8 +73,11 @@ import { coachSections, repairCues, repairCandidates, coachQueue, selectCoachChe
 import { coachItems } from './coach-items.mjs';
 import { usesLessonHints, lessonHints, revealLessonHint } from './guided-hints.mjs';
 
-const familyAccount = await setupFamilyAccount();
-const accountKey = key => familyAccount ? key + ':' + encodeURIComponent(familyAccount.uid) : key;
+const requestedDemo = new URLSearchParams(location.search).get('demo');
+const demo = Object.hasOwn(demoProfiles, requestedDemo) ? requestedDemo : null;
+const familyAccount = demo ? null : await setupFamilyAccount();
+const demoSuffix = demo ? ':demo:' + demo : '';
+const accountKey = key => demo ? key + demoSuffix : familyAccount ? key + ':' + encodeURIComponent(familyAccount.uid) : key;
 const dataKey = accountKey('sat-practice-coach-v1');
 const runKey = accountKey('sat-practice-coach-active-v1');
 const reviewItems = [...questions, ...readingPractice, ...expandedPractice];
@@ -78,6 +85,8 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const specs = {
+  'progress-baseline': { title: 'Progress baseline', seconds: 12 * 60 },
+  'progress-followup': { title: 'Progress follow-up', seconds: 12 * 60 },
   'balanced-diagnostic': { title: 'Two-section diagnostic', seconds: 17 * 60 },
   'recovery-sprint': { title: 'Flag-and-return recovery sprint', timed: true },
   diagnostic: { title: 'Math diagnostic', seconds: 19 * 60 },
@@ -117,7 +126,7 @@ const calculatorDock = createCalculatorDock(document.querySelector('#calculator-
   syncCalculator();
   root.querySelector('[data-action=test-calculator]')?.focus();
 });
-let state = emptyState();
+let state = demo ? validateState(demoStudent(demo, localDate())) : emptyState();
 let run;
 let result;
 let editing;
@@ -570,13 +579,23 @@ async function loadParentReport() {
 
 function parentView() {
   const intro = heading('Parent dashboard', 'Read-only summaries from each student’s last cloud save.');
-  if (!familyAccount?.parent) return intro + '<p>Parent access is required.</p>';
-  if (!parentReport && !parentLoading && !parentError) queueMicrotask(loadParentReport);
+  if (!demo && !familyAccount?.parent) return intro + '<p>Parent access is required.</p>';
+  if (!demo && !parentReport && !parentLoading && !parentError) queueMicrotask(loadParentReport);
+  const students = demo ? Object.entries(demoProfiles).map(([profile, name]) => ({
+    name, ...parentSummary(profile === demo ? state : demoStudent(profile, localDate()), localDate(),
+      new Date(Date.now() - (profile === 'math' ? 9 : 1) * 86400000).toISOString()),
+  })) : parentReport;
   const accuracy = record => record.total ? `${record.correct}/${record.total} (${Math.round(100 * record.correct / record.total)}%)` : 'No data';
-  return intro + `<div class="actions">${action('refresh-family-report','Refresh summaries')}</div>
-    ${parentError ? `<p role="alert">${esc(parentError)}</p>` : !parentReport ? '<p role="status">Loading student summaries…</p>' : ''}
-    <div class="grid">${(parentReport ?? []).map(student => `<section class="card"><h2>${esc(student.name)}</h2>
+  return intro + `<div class="actions">${demo ? '' : action('refresh-family-report','Refresh summaries')}
+      <a href="?demo=reading#today">Reading and Writing demo</a><a href="?demo=math#today">Math demo</a></div>
+    ${parentError ? `<p role="alert">${esc(parentError)}</p>` : !students ? '<p role="status">Loading student summaries…</p>' : ''}
+    <div class="grid">${(students ?? []).map(student => `<section class="card"><h2>${esc(student.name)}</h2>
       <p><strong>${student.study.minutes}/${student.study.goal} minutes</strong> this week · ${student.study.streak}-day streak</p>
+      <p><strong>Next action</strong> · ${esc(student.next)}</p>
+      <p class="muted small">${student.savedAt ? 'Last cloud save · ' + dateTimeLabel(student.savedAt) : 'Waiting for a dated cloud save.'}
+        ${student.stale ? ' · Over 7 days ago.' : ''}</p>
+      <h3>Skills that held up on a fresh timed check</h3>
+      <p>${student.held?.length ? student.held.map(esc).join(' · ') : 'No successful transfer checks recorded this week.'}</p>
       <h3>Independent practice accuracy</h3>
       ${student.sections.map(row => `<p>${esc(row.section)} · ${accuracy(row.current)} last 14 days · ${accuracy(row.previous)} prior 14 days</p>`).join('')}
       <h3>Bluebook practice scores</h3>
@@ -856,6 +875,23 @@ function adaptiveView() {
     </section>`;
 }
 
+function progressChecksCard() {
+  const rows = progressCheckReport(state);
+  const started = state.runs.some(row => row.kind === 'progress-baseline');
+  return `<section class="card"><h2>Two-section progress checks</h2>
+    <p>Each form has four Reading and Writing and four Math questions with a shared 12-minute timer.
+      Start with the baseline and take the follow-up after one or two weeks of practice.</p>
+    <div class="actions">${rows.map(({ kind, opened }) => kind === 'progress-followup' && !started ? '' :
+      action(kind, opened ? 'Rehearse ' + (kind === 'progress-baseline' ? 'baseline' : 'follow-up') : specs[kind].title)).join('')}</div>
+    ${rows.some(row => row.run) ? `<div class="table-wrap"><table>
+      <thead><tr><th scope="col">First sitting</th><th scope="col">Section</th><th scope="col">Correct</th><th scope="col">Blank</th><th scope="col">Question time</th></tr></thead>
+      <tbody>${rows.flatMap(({kind, run: finished, sections}) => finished ? sections.map(row => `<tr>
+        <th scope="row">${specs[kind].title} · ${dateLabel(finished.date)}</th><td>${row.section}</td>
+        <td>${row.correct}/${row.count}</td><td>${row.blank}</td><td>${row.seconds === null ? '—' : row.seconds + ' s'}</td></tr>`) : []).join('')}</tbody></table></div>
+      <p class="muted small">These short checks report raw results. Use Bluebook for scaled scores.</p>` : ''}
+    </section>`;
+}
+
 function practiceView() {
   if (run?.kind === 'mock' && mockStages[run.stage].key === 'break') return breakView();
   if (run) return quizView();
@@ -869,6 +905,7 @@ function practiceView() {
         ${available ? action('practice-mistake-pattern', 'Work through this pattern', '', `data-id="${pattern.id}"`) :
           '<a href="#today">See your review queue</a>'}</li>`;
     }).join('')}</ul></details>
+  ${progressChecksCard()}
   <h2 class="section-heading">Skills to revisit</h2>
   <section class="card">${queueList(getReviews(state.attempts, state.retestDates))}</section>
   <div class="grid speed-panel">
@@ -1476,6 +1513,8 @@ function learnView() {
       <p><strong>Prevention cue</strong> · ${esc(lesson.cue)}</p><div class="actions">
       ${action('lesson', 'Start guided practice', 'primary', `data-skill="${activeLesson}"`)}
       ${teachingActions(activeLesson)}
+      ${reasoningItems.some(item => item.skill === activeLesson) ?
+        action('reasoning-lesson', 'Practice evidence and distractors', '', `data-skill="${activeLesson}"`) : ''}
       ${lesson.graph ? action('show-graph', 'Try the interactive graph', '', `data-id="${lesson.graph}"`) : ''}</div></section>
       <h2 class="section-heading">Delayed retest</h2><section class="card">${queueList(reviews.filter(review => review.skill === activeLesson))}</section>`;
   }
@@ -2300,7 +2339,7 @@ function quizView() {
   const orderPosition = run.orderSequence?.indexOf(run.index) ?? run.index;
   const title = run.accuracy ? accuracyForms[run.accuracy.form] : run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title :
     run.readingForm ? spec.title + ' · Form ' + run.readingForm.toUpperCase() : spec.title;
-  const scaffold = run.kind === 'clinic' ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
+  const scaffold = run.kind === 'clinic' && item.reasoningStage === undefined ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
   const subtitle = run.readingOrder === 'grammar' ? 'Start with grammar, transitions, and notes. Next takes you back to the earlier questions after that pass. You can jump to any question.' :
     run.readingOrder === 'linear' ? 'Start at question 1 and use your usual linear order.' : run.kind === 'clinic' ? 'Write your reasoning, check it against the solution, then try a fresh variant.' : run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
     calculator ? (review ? 'Choose a method, answer, and compare with the worked approach.' :
@@ -2331,7 +2370,14 @@ function quizView() {
     ${comparing ? `<p class="speed-guidance"><strong>Use ${esc(strategyLabels[run.strategies[item.id]])} on this question.</strong></p>` : ''}
     ${practiceCopy(item, notes)}
     ${scaffold ? `<p class="speed-guidance">${esc(scaffold)}</p>` : ''}
-    ${adaptive?.mode === 'setup' || run.kind === 'clinic' ? `<label class="field adaptive-field">${run.kind === 'clinic' ? 'Show your first step or the evidence you used' : 'Write your equation or setup'}
+    ${item.reasoningStage === 0 ? `<label class="field">Which phrase does the most work in supporting your answer?
+      <select name="reasoning-evidence" ${first ? 'disabled' : ''}><option value="">Choose a phrase</option>
+      ${(item.id.endsWith('01') ? [1, 0] : [0, 1]).map(index => `<option value="${index}" ${run.evidence?.[item.id] === String(index) ? 'selected' : ''}>${esc(item.evidence[index])}</option>`).join('')}</select></label>` : ''}
+    ${item.reasoningStage === 0 || item.reasoningStage === 1 || (item.reasoningStage === undefined &&
+      (adaptive?.mode === 'setup' || run.kind === 'clinic')) ? `<label class="field adaptive-field">${item.reasoningStage === 0 ?
+        'Why does this option fall short? “' + esc(item.closest) + '”' :
+        item.reasoningStage === 1 ? 'Quote a phrase and explain why the closest wrong answer falls short.' :
+        run.kind === 'clinic' ? 'Show your first step or the evidence you used' : 'Write your equation or setup'}
       <textarea name="adaptive-work" maxlength="250" ${first ? 'readonly' : ''}>${esc(run.work[item.id])}</textarea></label>` : ''}
     ${adaptive?.mode === 'pacing' || calculator ? `<label class="field adaptive-field">Method used<select name="adaptive-strategy" ${locked ? 'disabled' : ''}>
       <option value="">Choose a method</option>${options(strategyLabels, run.strategies[item.id])}</select></label>` : ''}
@@ -2355,6 +2401,8 @@ function quizView() {
     <p>${esc(locked ? item.explanation : tip || 'Your first answer is saved. Retry on your own or reveal a hint.')}</p>
     ${locked && run.kind === 'clinic' && run.work?.[item.id] ? `<p><strong>Your first step</strong> · ${esc(run.work[item.id])}</p>
       <p>Compare your step with the worked solution and identify where your reasoning differed.</p>` : ''}
+    ${locked && item.evidence ? `<p><strong>Key evidence</strong> · ${esc(item.evidence[0])}</p>
+      <p><strong>Why the close choice falls short</strong> · ${esc(item.rejection)}</p>` : ''}
     ${locked && first ? selectedChoiceFeedback(item, first.answer) : ''}
     ${locked && item.methodTip ? `<p><strong>Method tip</strong> · ${esc(item.methodTip)}</p>` : ''}</div>` : ''}
     <div class="actions">
@@ -2653,6 +2701,11 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   const balancedScreen = kind === 'balanced-diagnostic';
   const recovery = kind === 'recovery-sprint' ? recoverySet(state, skill) : null;
   const guidedClinic = kind === 'clinic';
+  const reasoning = guidedClinic && proof === 'reasoning';
+  const progressForm = Object.hasOwn(progressForms, kind) ? progressForms[kind] : null;
+  if (kind === 'progress-followup' && !state.runs.some(row => row.kind === 'progress-baseline')) {
+    return flash('Finish the baseline before taking the follow-up.');
+  }
   const transfer = kind === 'transfer';
   const mixedFollowup = kind === 'mixed-transfer';
   const [accuracySection, accuracyForm, rawAccuracyRound] = kind === 'accuracy-trial' ? String(skill).split(':') : [];
@@ -2688,6 +2741,8 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     const readingItems = pick(readingDiagnostic, ['central', 'words', 'boundaries', 'synthesis', 'connections', 'inferences']);
     items = [...readingItems, ...mathItems];
   }
+  else if (progressForm) items = progressForm;
+  else if (reasoning) items = reasoningItems.filter(item => item.skill === skill);
   else if (recovery) items = recovery.items;
   else if (guidedClinic || transfer) items = freshTeachingItems(state, skill, transfer)
     .filter(item => !proof || item.id.startsWith('read-proof-guided-')).slice(0, 3);
@@ -2760,7 +2815,9 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     try { write({ ...state, retestOpened: [...(state.retestOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
-  if (coachCheckRun || kind === 'warm-up') {
+  const progressRepeated = progressForm && progressForm.some(item =>
+    state.coachOpened?.includes(item.id) || state.attempts.some(row => row.ref === item.id));
+  if (coachCheckRun || kind === 'warm-up' || (progressForm && !progressRepeated)) {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
@@ -2784,8 +2841,9 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     ...(accuracy || recovery ? { accuracy: accuracy ?? { form: 'recovery', section: skill } } : {}),
     ...(kind === 'retest' || mixedFollowup ? { targetSkill: skill } : {}),
     ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen || balancedScreen || recovery || mix ? { repeated } : {}),
+    ...(progressForm ? { repeated: progressRepeated } : {}),
     ...(dailyStep ? { dailyStep: dailyStepKey(dailyStep) } : {}),
-    ...(guidedClinic ? { work: {}, ...(proof ? { proof } : {}), ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
+    ...(guidedClinic ? { work: {}, ...(proof === true ? { proof } : {}), ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {}, mockForm, mockRevision, repeated } : {}),
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
@@ -2832,7 +2890,9 @@ function check() {
   const answer = run.answers[item.id]?.trim();
   if (!answer) return flash('Enter your answer before checking.');
   if (!run.firstAttempts[item.id]) {
-    if ((run.adaptive?.mode === 'setup' || run.kind === 'clinic') && !run.work[item.id]?.trim()) return flash('Write your setup before checking.');
+    if (item.reasoningStage === 0 && !run.evidence?.[item.id]) return flash('Choose a supporting phrase before checking.');
+    if ((run.adaptive?.mode === 'setup' || (run.kind === 'clinic' && item.reasoningStage !== 2)) &&
+        !run.work[item.id]?.trim()) return flash('Write your reasoning before checking.');
     if (!run.certainty[item.id]) return flash('Choose your confidence before checking.');
     run.firstAttempts[item.id] = { answer, confidence: run.certainty[item.id] };
     if (run.walkStage === 'retest') {
@@ -2964,7 +3024,7 @@ function finish() {
     ...(completed.readingOrder && !completed.repeated ? {
       readingOrder: completed.readingOrder, orderBlank: scored.filter(item => item.outcome === 'skipped').length,
     } : {}),
-    ...(['daily-mix', 'balanced-diagnostic', 'recovery-sprint'].includes(completed.kind) ? { repeated: completed.repeated } : {}),
+    ...(['daily-mix', 'balanced-diagnostic', 'recovery-sprint', 'progress-baseline', 'progress-followup'].includes(completed.kind) ? { repeated: completed.repeated } : {}),
     correct: scored.filter(entry => entry.outcome === 'correct' || entry.outcome === 'guess').length,
     flagged: scored.filter(entry => completed.flagged[entry.question]).length,
     flaggedCorrect: scored.filter(entry => completed.flagged[entry.question] &&
@@ -3164,6 +3224,7 @@ root.addEventListener('input', event => {
     root.querySelector('.test-copy').style.setProperty('--reader-position', value + '%');
   }
   else if (name === 'certainty') run.certainty[item] = value;
+  else if (name === 'reasoning-evidence') (run.evidence ??= {})[item] = value;
   else if (name === 'adaptive-work' && run.work) run.work[item] = value;
   else if (name === 'adaptive-strategy' && run.strategies) run.strategies[item] = value;
   else return;
@@ -3605,6 +3666,7 @@ root.addEventListener('click', event => {
     document.getElementById(id)?.scrollIntoView({ block: 'start' });
     return;
   }
+  if (type === 'reasoning-lesson') return start('clinic', skill, undefined, false, '', 'reasoning');
   if (Object.hasOwn(specs, type)) {
     if (type === 'mock' && !run && !window.confirm('Start the 2 hour 24 minute mock now?')) return;
     return start(type, skill, undefined, button.dataset.coach === 'true', button.dataset.cause, button.dataset.proof === 'true');
@@ -4130,6 +4192,23 @@ root.addEventListener('submit', event => {
   }
 });
 
+if (demo) {
+  const banner = document.createElement('aside');
+  banner.className = 'shell family-account';
+  banner.setAttribute('aria-label', 'Demo mode');
+  banner.innerHTML = `<strong>Demo · ${esc(demoProfiles[demo])}</strong> <a href="#family">Demo parent view</a>
+    <a href="?demo=${demo === 'math' ? 'reading' : 'math'}#today">Switch demo student</a>
+    <button class="btn quiet" type="button">Reset demo</button> <a href="./">Exit demo</a>`;
+  banner.querySelector('button').addEventListener('click', () => {
+    for (const storage of [localStorage, sessionStorage]) {
+      for (const key of Object.keys(storage)) {
+        if (key.startsWith('sat-') && key.endsWith(demoSuffix)) storage.removeItem(key);
+      }
+    }
+    location.reload();
+  });
+  root.before(banner);
+}
 render();
 if (familyAccount) {
   scheduleFamilySync = createFamilySync(familyAccount, () => state, next => {
