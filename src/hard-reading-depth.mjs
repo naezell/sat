@@ -4,10 +4,10 @@ const chart = (type, title, headers, rows) => ({ type, title, headers, rows,
   description: 'The chart plots the measurements described in the passage.' });
 
 const evidence = [
-  ['A transit analyst thinks a late bus improved attendance at two schools, with a larger improvement among schools that previously had no direct service. The table shows the percentage of evening students attending every session.', 'Which comparison supports that claim?', [
-    ['Attendance rose 19 percentage points at schools without direct service and six points at schools with it.', 'The changes are 73 − 54 and 81 − 75.'],
-    ['Attendance ended eight points higher at schools with direct service.', 'Final levels alone do not tell which group improved more.'],
-    ['Attendance rose 27 percentage points at schools without direct service.', 'Twenty-seven compares one group’s starting rate with the other group’s ending rate.'],
+  ['A transit analyst thinks a late bus improved attendance at two schools, with a larger improvement at the school that previously had no direct service. The table shows the percentage of evening students attending every session.', 'Which comparison supports that claim?', [
+    ['Attendance rose 19 percentage points at the school without direct service and six points at the school with it.', 'The changes are 73 − 54 and 81 − 75.'],
+    ['Attendance ended eight points higher at the school with direct service.', 'Final levels alone do not tell which group improved more.'],
+    ['Attendance rose 27 percentage points at the school without direct service.', 'Twenty-seven compares one group’s starting rate with the other group’s ending rate.'],
     ['Both groups improved by the same amount because both ended above 70%.', 'Crossing a threshold gives no information about the size of the improvement.']],
     table('Evening attendance by prior service', ['Prior service', 'Before (%)', 'After (%)'], [['No direct service', 54, 73], ['Direct service', 75, 81]])],
   ['In a collection of mineral samples, technicians measured the signal from a sensor before and after removing a clear coating. A researcher claims the coating made readings higher on rough surfaces but lower on smooth surfaces.', 'Which result supports the claim?', [
@@ -40,7 +40,7 @@ const evidence = [
     ['Afternoon visits about doubled in compost beds.', 'Afternoon visits increased from 26 to 30, far less than twice as many.'],
     ['Compost beds got more daytime visits than untreated beds.', 'The total comparison leaves the distribution of the increase unspecified.']],
     table('Native bee visits by observation period', ['Beds', 'Morning', 'Afternoon'], [['Untreated', 18, 26], ['Compost', 34, 30]])],
-  ['A historian argues that a new ticket system redistributed museum visitors toward two smaller rooms, but that the redistribution was uneven. Counts include all visitors present at one of the sampled rooms at comparable hours.', 'Which statement best supports that interpretation?', [
+  ['A historian argues that a new ticket system shifted the distribution of visitor counts toward two smaller rooms, but that the gains were uneven. Counts include all visitors present at one of the sampled rooms at comparable hours.', 'Which statement best supports that interpretation?', [
     ['The Print Room gained 24 visitors and the Coin Room gained six as the main gallery lost 30, leaving the combined count unchanged.', 'The changes sum to zero, and the rooms receiving more visitors gained different amounts.'],
     ['The main gallery’s decline is evidence that the three rooms together lost 30 visitors.', 'The smaller rooms’ gains offset the decline.'],
     ['Both smaller rooms gained exactly 15 visitors.', 'Their actual gains are 24 and six.'],
@@ -149,7 +149,7 @@ const connections = [
     ['It measures how accurately people remember the labels while passing through the exhibits.', 'The assessment happened a week later and focused on associated ideas.'],
     ['It establishes which exhibit names were easier to say immediately after a visit.', 'That question concerns immediate recall of names, the task in Text 1.']]],
   ['Text 1: A town built three outdoor chess tables to encourage residents to use a park longer. Visitors stayed longer on days when players brought pieces. Text 2: Our park added permanent pieces but also painted the boards differently after the first season. Later visitors often stopped because they recognized the distinctive patterns from the road.', 'Which question would help distinguish the contributions described in the two texts?', [
-    ['How long do visits last when pieces are equally available but board visibility differs?', 'Holding piece availability constant helps isolate visibility.'],
+    ['How often do visitors stop when pieces are equally available but board visibility differs?', 'Holding piece availability constant helps isolate visibility.'],
     ['How many players own pieces anywhere in the town?', 'Private ownership would not isolate the effect of visibility on visits.'],
     ['How long does the paint take to dry after application?', 'Drying time does not address use or visibility after installation.'],
     ['What rules do the visitors use when playing a full game?', 'Playing rules cannot isolate why people stop or stay.']]],

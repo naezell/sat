@@ -1,8 +1,9 @@
+import { dailyPractice, freshHardPractice } from '../src/daily-bank.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyState, grade, getReviews, skills, validateState } from '../src/model.mjs';
 import { figureItems } from '../src/figure-practice.mjs';
-import { expandedPractice, freshHardPractice, hardSkillItems } from '../src/hard-skill-practice.mjs';
+import { expandedPractice, hardSkillItems } from '../src/hard-skill-practice.mjs';
 import { questionFigure, figureIssues } from '../src/question-figures.mjs';
 import { statisticalClaimsItems, statisticalClaimsLesson } from '../src/statistics-practice.mjs';
 import { auditBank, reservedOverlap } from '../src/content-quality.mjs';
@@ -135,6 +136,6 @@ test('timed fresh sets share exposure with Today and never pick reserved questio
   const mixed = dailyMix([...coachItems, ...expandedPractice], seen, ['circles', 'evidence']);
   assert.ok(mixed.items.some(item => item.figure));
   assert.ok(mixed.items.every(item => !item.guided && !set.slice(0, 3).includes(item)));
-  const exhaust = { ...state, coachOpened: expandedPractice.map(item => item.id) };
+  const exhaust = { ...state, coachOpened: dailyPractice.map(item => item.id) };
   assert.deepEqual(freshHardPractice(exhaust, 'evidence'), []);
 });

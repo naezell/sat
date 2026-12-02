@@ -77,17 +77,21 @@ export function recentIndependentAccuracy(attempts, today = localDate()) {
   return counts;
 }
 
+export function practiceExposure(state) {
+  return new Set([
+    ...state.attempts.map(row => row.ref), ...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
+    ...(state.labOpened ?? []), ...(state.pilotOpened ?? []), ...(state.calculatorSeen ?? []),
+    ...(state.walkthrough?.openedRetests ?? []),
+  ].map(ref => ref.trim().toLowerCase()));
+}
+
 function dailyCandidates(bank, state, today) {
   const accuracy = recentIndependentAccuracy(state.attempts, today);
   const mastery = Object.fromEntries(dailySections.map(section => {
     const { correct, total } = accuracy[section].Medium;
     return [section, total === difficultyWindow && correct / total >= masteryAccuracy];
   }));
-  const seen = new Set([
-    ...state.attempts.map(row => row.ref), ...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
-    ...(state.labOpened ?? []), ...(state.pilotOpened ?? []), ...(state.calculatorSeen ?? []),
-    ...(state.walkthrough?.openedRetests ?? []),
-  ].map(ref => ref.trim().toLowerCase()));
+  const seen = practiceExposure(state);
   const eligible = bank.filter(item => !item.guided && !item.reserved &&
     (item.level !== 'Easy' || !mastery[skills[item.skill].section]));
   const candidates = [...new Map(eligible.map(item => [item.id.toLowerCase(), item])).values()];

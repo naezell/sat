@@ -100,9 +100,3 @@ export const hardSkillItems = [
 ];
 
 export const expandedPractice = [...figureItems, ...hardSkillItems, ...thinSkillItems];
-
-export function freshHardPractice(state, skill) {
-  const seen = new Set([...(state.coachOpened ?? []), ...(state.retestOpened ?? []),
-    ...state.attempts.map(row => row.ref.trim().toLowerCase())]);
-  return expandedPractice.filter(item => item.level === 'Hard' && item.skill === skill && !seen.has(item.id)).slice(0, 4);
-}

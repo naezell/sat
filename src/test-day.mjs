@@ -1,5 +1,6 @@
-import { addDays, bluebookTrend } from './model.mjs';
+import { addDays, bluebookTrend, skills } from './model.mjs';
 
+import { bluebookFormKey, isDebriefPacing } from './bluebook-debrief.mjs';
 import { qualifies } from './test-day-details.mjs';
 
 const sectionScore = (row, section) => row?.[section] ?? (Number.isInteger(row?.total) &&
@@ -20,23 +21,46 @@ export function testDayReport(state, today) {
     .sort((a, b) => b.date.localeCompare(a.date))[0];
   // Pair a real sitting only with earlier full benchmarks within the preceding six weeks.
   const matched = official ? verified.filter(row => row.date < official.date && row.date >= addDays(official.date, -42))
-    .slice(-2).reverse().map(row => ({ row, differences: compare(official, row) })) : [];
-  const debrief = [official, ...scores.filter(row => row.source === 'bluebook').reverse()
-    .sort((a, b) => b.date.localeCompare(a.date))].filter(row => row?.testDay?.issues.length)
-    .sort((a, b) => b.date.localeCompare(a.date))[0];
+    .reverse().map(row => ({ row, differences: compare(official, row) })) : [];
+  const matchedForms = new Set(matched.map(({ row }) => row.date + '/' + bluebookFormKey(row.form)));
+  const notes = state.attempts.filter(note => {
+    const form = note.ref.match(/^bluebook\s*[·:]\s*(.+?),/i)?.[1];
+    return form && matchedForms.has(note.date + '/' + bluebookFormKey(form));
+  });
+  const sections = ['math', 'reading'].map(key => {
+    const section = key === 'math' ? 'Math' : 'Reading and Writing';
+    const differences = matched.map(pair => pair.differences[key]).filter(Number.isInteger);
+    const records = notes.filter(note => skills[note.skill]?.section === section);
+    const pace = records.filter(isDebriefPacing).length;
+    const guesses = records.filter(note => note.outcome === 'guess').length;
+    const missed = new Map();
+    for (const note of records.filter(note => note.outcome === 'miss' || note.outcome === 'guess')) {
+      missed.set(note.skill, (missed.get(note.skill) ?? 0) + 1);
+    }
+    const focus = [...missed].sort((a, b) => b[1] - a[1])[0];
+    return { key, section, count: differences.length, pace, guesses,
+      low: differences.length ? Math.min(...differences) : null,
+      high: differences.length ? Math.max(...differences) : null,
+      focus: focus ? { skill: focus[0], count: focus[1] } : null };
+  });
+  const relevant = official ? [official, ...matched.map(pair => pair.row)] : recent;
+  const debrief = relevant.find(row => row.testDay?.issues.some(issue => issue !== 'none'));
   const reported = debrief?.testDay.section;
   const differences = matched[0]?.differences;
   const section = ['math', 'reading'].includes(reported) ? reported :
     differences?.math < 0 && (differences.reading === null || differences.math < differences.reading) ? 'math' :
     differences?.reading < 0 && (differences.math === null || differences.reading < differences.math) ? 'reading' : '';
+  const priority = sections.find(row => row.key === section);
   const issues = debrief?.testDay.issues ?? [];
   const cue = issues.includes('device') ? 'Run Bluebook’s device and exam setup before your next rehearsal.' :
     issues.includes('stuck') || issues.includes('rushed') ? 'Use a recovery sprint to rehearse moving on, returning, and checking the answer you changed.' :
     issues.includes('focus') ? 'Rehearse both sections in one sitting, with the scheduled break, and note the first module where focus faded.' :
     issues.includes('nerves') ? 'Before the next timed rehearsal, choose a brief reset and one first move you can return to if you get stuck.' :
+    priority?.pace ? 'Try a timed recovery sprint and compare how many questions you answer on the second pass.' :
+    priority?.focus ? `Practice ${skills[priority.focus.skill].label.toLowerCase()}, then try fresh official questions under a timer.` :
     matched.length ? 'Review the section results and choose one recurring mistake to check again on fresh official questions.' :
     'Take an unused Bluebook form under test-day conditions and save the result.';
-  return { official, recent, matched, atGoal: recent.length === 2 && recent.every(row => row.total >= state.goal),
+  return { official, recent, matched, sections, atGoal: recent.length === 2 && recent.every(row => row.total >= state.goal),
     excluded: scores.filter(row => row.source === 'bluebook').length - verified.length, section, cue };
 }
 

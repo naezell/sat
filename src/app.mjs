@@ -8,13 +8,13 @@ import { restoreRun } from './active-run.mjs';
 import { methodNames, nextMethodLab } from './math-method-lab.mjs';
 import { questionBank as qualityBanks, questionById as quizById, wrongChoiceReason } from './question-bank.mjs';
 import { syncCapacity, syncCapacityWarning } from './sync-storage.mjs';
-import { dailyPractice } from './daily-bank.mjs';
+import { dailyPractice, freshHardPractice, hardPracticeSkills } from './daily-bank.mjs';
 import { mountPushSettings } from './push-settings.mjs';
 import { wordQueue } from './word-review.mjs';
 import { backupReminder } from './backup-status.mjs';
 import { createFamilySync, setupFamilyAccount, familyRequest } from './family-client.mjs';
 import { figureItems } from './figure-practice.mjs';
-import { expandedPractice, freshHardPractice, hardSkillItems } from './hard-skill-practice.mjs';
+import { expandedPractice, hardSkillItems } from './hard-skill-practice.mjs';
 import { questionFigure } from './question-figures.mjs';
 import { bankFilters, batchProgress, bluebookCalendar, calendarSummary, calendarTasks, checkpointRecord,
   finishCheckpoint, nextHardBatch, satDates, satTarget } from './official-cadence.mjs';
@@ -907,7 +907,7 @@ function practiceView() {
 }
 
 function hardSkillCard() {
-  const supported = [...new Set(expandedPractice.map(item => item.skill))];
+  const supported = hardPracticeSkills;
   const counts = Object.fromEntries(supported.map(skill => [skill, freshHardPractice(state, skill).length]));
   const choices = Object.fromEntries(supported.filter(skill => counts[skill]).map(skill => [skill, skills[skill].label]));
   return `<section class="card speed-panel"><h2>Targeted Hard practice</h2>
@@ -1613,7 +1613,12 @@ function testDayPanel(today) {
       <thead><tr><th scope="col">Practice form</th><th scope="col">Total</th><th scope="col">Math</th><th scope="col">Reading and Writing</th></tr></thead>
       <tbody>${benchmark.matched.map(({ row, differences }) => `<tr><th scope="row">${esc(row.form)} · ${dateLabel(row.date)}</th>
       <td>${points(differences.total)}</td><td>${points(differences.math)}</td><td>${points(differences.reading)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small">Compares verified forms from the six weeks before the official sitting. These are observed differences.</p>` :
+      <p class="muted small">${benchmark.matched.length} verified Bluebook ${benchmark.matched.length === 1 ? 'sitting' : 'sittings'} in the six weeks before ${dateLabel(benchmark.official.date)}. App rehearsals report raw results and timing.</p>
+      <ul class="line-list">${benchmark.sections.map(row => `<li><strong>${row.section}</strong>
+        <p>${row.count ? `${row.low === row.high ? points(row.low) : points(row.low) + ' to ' + points(row.high)} points across ${row.count} comparable ${row.count === 1 ? 'sitting' : 'sittings'}.` : 'Add section scores to compare this section.'}</p>
+        ${row.pace || row.guesses || row.focus ? `<p>Matched Bluebook notes: ${row.pace} pacing, ${row.guesses} guessed${row.focus ? `. Focus skill: ${esc(skills[row.focus.skill].label)} (${row.focus.count} missed or guessed).` : '.'}</p>` :
+          '<p class="muted small">No question-level pacing, guesses, or misses logged for these sittings.</p>'}
+        </li>`).join('')}</ul>` :
       '<p class="muted small">A gap appears after an official sitting with a verified Bluebook benchmark in the previous six weeks.</p>'}
     ${benchmark.excluded ? `<p class="muted small">${benchmark.excluded} other Bluebook ${benchmark.excluded === 1 ? 'entry stays' : 'entries stay'} in score history.</p>` : ''}
     <div class="actions"><a class="btn primary" href="#debrief">Log a Bluebook sitting</a><a class="btn" href="#progress">Log or edit an official score</a></div>
