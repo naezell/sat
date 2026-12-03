@@ -4,7 +4,7 @@ import { grade, skills, getReviews, emptyState, validateState } from '../src/mod
 import { questions } from '../src/questions.mjs';
 import { readingPractice } from '../src/mock-reading.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos } from '../src/lessons.mjs';
-import { mockForms, mockItems, mockSections, mockStages, isTrial, routeModule, mockBreakdown } from '../src/mock.mjs';
+import { mockBank, mockForms, mockItems, mockSections, mockStages, isTrial, routeModule, mockBreakdown } from '../src/mock.mjs';
 
 const answer = item => String(item.answer);
 
@@ -59,8 +59,9 @@ test('independently derived keys agree for all 66 mock Math items and 21 starter
       (27-1)*(43-19)/6, 7+4*5, 7-2, '9/2'],
   };
   for (const [key, values] of Object.entries(expected)) {
-    assert.equal(values.length, mockForms[key].length);
-    for (const [index, item] of mockForms[key].entries()) {
+    const oldBank = mockBank('a', 3)[key];
+    assert.equal(values.length, oldBank.length);
+    for (const [index, item] of oldBank.entries()) {
       const strict = item.choices?.[item.answer] ?? item.answer;
       if (typeof strict === 'number' || typeof values[index] === 'number') {
         assert.ok(Math.abs(Number(strict)-Number(values[index])) < 1e-8, item.id);

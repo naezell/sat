@@ -15,7 +15,7 @@ test('new Hard Reading and Writing questions deepen four skills without using th
   const ids = new Set(hardReadingDepth.map(item => item.id));
   const earlier = dailyPractice.filter(item => !ids.has(item.id));
   const active = dailyPractice.filter(item => item.level === 'Hard' && skills[item.skill].section === 'Reading and Writing');
-  assert.equal(active.length, 201);
+  assert.equal(active.length, 213);
   assert.equal(active.filter(item => ids.has(item.id)).length, 32);
   assert.deepEqual(reservedOverlap({ batch: hardReadingDepth, earlier, mocks: mockItems }).filter(row => row.groups.includes('batch')), []);
   for (const [skill, items] of Object.entries(grouped)) {

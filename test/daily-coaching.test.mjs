@@ -50,15 +50,15 @@ test('test-day diagnosis groups distinct forms by section and module and compare
 });
 
 test('rebuilt Form B preserves legacy question IDs and protects fresh testing and focused checks', () => {
-  assert.equal(mockRevision, 3);
+  assert.equal(mockRevision, 4);
   const prior = [1, 2].flatMap(version => Object.values(mockBank('b', version)).flat());
-  const current = Object.values(mockBank('b')).flat();
+  const current = Object.values(mockBank('b', 3)).flat();
   assert.equal(current.length, 147);
   assert.ok(current.every(row => !prior.some(old => old.id === row.id)));
   assert.ok(prior.every(row => mockById[row.id]));
-  assert.ok(Object.entries(mockBank('b')).filter(([key]) => key.startsWith('math')).every(([, bank]) =>
+  assert.ok(Object.entries(mockBank('b', 3)).filter(([key]) => key.startsWith('math')).every(([, bank]) =>
     bank.filter(row => !row.choices).length === 6));
-  const groups = Object.fromEntries(Object.entries(mockBank('b')));
+  const groups = Object.fromEntries(Object.entries(mockBank('b', 3)));
   assert.deepEqual(reservedOverlap(groups), []);
   const patterns = Object.values(mistakePatterns);
   assert.equal(patterns.length, 6);
@@ -81,7 +81,7 @@ test('rebuilt Math module answer keys match separate arithmetic checks', () => {
       (14**2)-2*33, 4-(-1), '3/7', 61*3-8, '50% through 52%', 200*(45/75)**2, Math.sqrt(15+25+9), '12/13'],
   };
   for (const [name, answers] of Object.entries(expected)) {
-    const items = mockBank('b')[name];
+    const items = mockBank('b', 3)[name];
     assert.equal(items.length, answers.length);
     for (const [index, item] of items.entries()) {
       const key = item.choices ? item.choices[item.answer] : item.answer;

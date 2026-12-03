@@ -1,3 +1,5 @@
+import { unseenQuestionFamilies } from './question-families.mjs';
+import { practiceExposure } from './daily-session.mjs';
 import { mistakePatterns } from './mistake-patterns.mjs';
 import { readingFollowups } from './reading-followups.mjs';
 import { transferVariants } from './transfer-variants.mjs';
@@ -147,14 +149,13 @@ export function diagnosisPriority(state, today, preferred) {
   });
 }
 
-export function transferSet(state, distractors, skill) {
+export function transferSet(state, distractors, skill, lookup = {}) {
   if (!skills[skill]) return [];
-  const [target] = labAvailable(mixedTransferItems, state, skill);
-  const unavailable = new Set([...(state.coachOpened ?? []), ...(state.labOpened ?? []),
-    ...state.attempts.map(row => row.ref.trim().toLowerCase())]);
+  const exposure = practiceExposure(state);
+  const [target] = unseenQuestionFamilies(labAvailable(mixedTransferItems, state, skill), exposure, lookup);
   const domain = skills[skill].domain;
-  const other = distractors.filter(item => skills[item.skill].section === skills[skill].section &&
-    skills[item.skill].domain !== domain && !unavailable.has(item.id));
+  const other = unseenQuestionFamilies(distractors.filter(item => skills[item.skill].section === skills[skill].section &&
+    skills[item.skill].domain !== domain), exposure, lookup);
   const first = other[0];
   const second = first && other.find(item => skills[item.skill].domain !== skills[first.skill].domain);
   return target && first && second ? [first, target, second] : [];
