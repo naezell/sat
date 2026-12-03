@@ -115,3 +115,11 @@ Under **Practice → Two-section quick checks**, take the baseline, then complet
 The parent dashboard shows a next action, recent successful timed transfer checks, and the last dated cloud save. Older records acquire a date on the next successful write. The **Reading and Writing demo** and **Math demo** links open separate browser profiles with synthetic records. Reset affects the current demo profile.
 
 Delayed mastery checks filter known question families, including numeric variants, while ordinary practice can still use those variants. The readiness report links a possible cause for the score gap to one fresh check. Score imports keep the spring 2027 Science Practices and Foundations reporting value separate from the SAT total and section scores.
+
+## Adaptive mastery pilot
+
+Open **Today → Mastery Map** and enable the pilot. Adaptive Mix selects up to ten fresh questions across Math and Reading and Writing. A Weak-Spot Sprint focuses on one skill. The five-minute Desmos and vocabulary options use the existing banks. The daily mixed step uses Adaptive Mix while the pilot is on.
+
+Mastery tiers describe independent practice evidence. Bluebook and official SAT results are the scaled benchmarks. The rating uses authored difficulty labels and ranks available items around a soft expected-accuracy target. Due checks share the existing retest queue. Turning off the pilot restores the standard daily mix. Checks already earned stay scheduled.
+
+Family sync continues to save attempts and revision history. The optional `GET /api/skill-mastery` projection is scoped to the signed-in account. Apply `drizzle/0003_skill_mastery_state.sql` to create the D1 cache before deploying. Parent summaries show mastery for students who enable the pilot.

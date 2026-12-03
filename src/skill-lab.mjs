@@ -145,7 +145,7 @@ export function diagnosisPriority(state, today, preferred) {
     // A previously offered approach must be tried on new questions before another is recommended.
     const last = rows.findLastIndex(row => row.diagnosis);
     const evidence = rows.slice(last + 1).filter(row => row.fresh && !row.guided && !row.trial && ['miss', 'guess'].includes(row.outcome));
-    return evidence.length >= 2 && (labAvailable(diagnosisItems, state, skill).length || alternateCandidate(state, skill));
+    return (evidence.length >= 2 || evidence.some(row => row.outcome === 'miss' && [2, 3].includes(row.masteryReviewDays))) && (labAvailable(diagnosisItems, state, skill).length || alternateCandidate(state, skill));
   });
 }
 

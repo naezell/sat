@@ -1,3 +1,4 @@
+import { masteryProjection } from './mastery.mjs';
 import { questionById, wrongChoiceReason } from '../src/question-bank.mjs';
 import { unpackProgress } from '../src/sync-storage.mjs';
 import { emptyState, localDate, addDays, grade, skills, validateState } from '../src/model.mjs';
@@ -11,9 +12,9 @@ const approvedIds = text => String(text ?? '').split(',').map(value => value.tri
 const tutorDailyLimit = 12;
 
 async function savedProgress(env, uid) {
-  const saved = await env.DB.prepare('SELECT data FROM sat_sync WHERE owner_id = ?').bind(progressOwner(env, uid)).first();
+  const saved = await env.DB.prepare('SELECT data, revision FROM sat_sync WHERE owner_id = ?').bind(progressOwner(env, uid)).first();
   const raw = saved?.data ? await unpackProgress(saved.data) : null;
-  return { state: raw ? validateState(raw) : emptyState(), savedAt: raw?.syncSavedAt ?? null };
+  return { state: raw ? validateState(raw) : emptyState(), savedAt: raw?.syncSavedAt ?? null, revision: saved?.revision ?? 0 };
 }
 
 export async function parentResponse(request, env, account) {
@@ -27,8 +28,9 @@ export async function parentResponse(request, env, account) {
     .filter(uid => uid !== account.uid && allowed.has(uid)).slice(0, 2);
   const labels = approvedIds(env.SAT_STUDENT_LABELS);
   return privateJson({ students: await Promise.all(students.map(async (uid, index) => {
-    const { state, savedAt } = await savedProgress(env, uid);
-    return { name: labels[index] ?? 'Student ' + (index + 1), ...parentSummary(state, today, savedAt) };
+    const { state, savedAt, revision } = await savedProgress(env, uid);
+    const mastery = state.masteryEnabled ? await masteryProjection(env.DB, progressOwner(env, uid), { state, revision }, today) : undefined;
+    return { name: labels[index] ?? 'Student ' + (index + 1), ...parentSummary(state, today, savedAt, mastery) };
   })) });
 }
 

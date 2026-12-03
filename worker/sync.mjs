@@ -4,7 +4,7 @@ import { validateState } from '../src/model.mjs';
 const headers = { 'cache-control': 'no-store', 'content-type': 'application/json' };
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
 
-export async function handleSync(request, db, owner = request.headers.get('oai-authenticated-user-id')) {
+export async function handleSync(request, db, owner = request.headers.get('oai-authenticated-user-id'), onSave) {
   if (!owner) return reply({ error: 'Sign in to your private SAT preview to sync.' }, 401);
   if (!db) return reply({ error: 'Private storage is unavailable.' }, 503);
   if (request.method === 'GET') {
@@ -37,11 +37,11 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
   } catch { return reply({ error: 'Invalid sync data.' }, 400); }
   const { revision, state } = payload ?? {};
   if (!Number.isSafeInteger(revision) || revision < 0) return reply({ error: 'Invalid revision.' }, 400);
-  let data;
-  try { data = JSON.stringify(state === null && revision > 0 ? null : { ...validateState(state), syncSavedAt: new Date().toISOString() }); }
+  let snapshot;
+  try { snapshot = state === null && revision > 0 ? null : validateState(state); }
   catch { return reply({ error: 'Invalid practice records.' }, 400); }
 
-  data = await packProgress(data);
+  const data = await packProgress(JSON.stringify(snapshot ? { ...snapshot, syncSavedAt: new Date().toISOString() } : null));
   if (new TextEncoder().encode(data).length > syncStorageLimit) {
     return reply({ error: 'Your records exceed the sync size limit. Export a local backup.' }, 413);
   }
@@ -50,6 +50,7 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
       .bind(owner, data).run() :
     await db.prepare('UPDATE sat_sync SET data = ?, revision = revision + 1 WHERE owner_id = ? AND revision = ?')
       .bind(data, owner, revision).run();
-  return result.meta.changes === 1 ? reply({ revision: revision + 1 }) :
-    reply({ error: 'Another device updated these records. Load its version or merge your changes and retry.' }, 409);
+  if (result.meta.changes !== 1) return reply({ error: 'Another device updated these records. Load its version or merge your changes and retry.' }, 409);
+  await onSave?.({ revision: revision + 1, state: snapshot });
+  return reply({ revision: revision + 1 });
 }

@@ -120,3 +120,25 @@ test('automatic sync preserves other devices’ edits and merges newly written r
   assert.equal(combined.goal, 1550);
   assert.equal(combined.weeklyGoal, 200);
 });
+
+test('mastery endpoint uses the signed-in account and requires GET', async t => {
+  t.mock.method(globalThis, 'fetch', mockFirebase());
+  const owners = [];
+  const DB = { prepare: () => ({ bind: owner => ({
+    first: async () => {
+      owners.push(owner);
+      return { revision: 3, data: JSON.stringify(emptyState()) };
+    },
+  }) }) };
+  const get = (uid, account, method = 'GET') => worker.fetch(new Request(host + '/api/skill-mastery', {
+    method, headers: { ...(uid ? { cookie: '__Host-sat-id=' + token(uid) } : {}), 'x-sat-account': account },
+  }), { ...env, DB });
+  assert.equal((await get(null, 'student-a')).status, 401);
+  assert.equal((await get('student-b', 'student-a')).status, 401);
+  assert.equal((await get('student-a', 'student-a', 'PUT')).status, 405);
+  const data = await (await get('student-a', 'student-a')).json();
+  assert.equal(data.revision, 3);
+  assert.equal(Object.keys(data.skills).length, 29);
+  assert.equal(owners.length, 1);
+  assert.ok(owners[0].endsWith(':student-a'));
+});

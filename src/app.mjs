@@ -1,3 +1,5 @@
+import { buildAdaptiveMix } from './adaptive-mix.mjs';
+import { classifyAttempt, deriveSkillMastery, masteryLabels } from './skill-mastery.mjs';
 import { unseenQuestionFamilies } from './question-families.mjs';
 import { demoProfiles, demoStudent } from './demo-students.mjs';
 import { parentSummary } from './parent-summary.mjs';
@@ -86,6 +88,9 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const specs = {
+  'mastery-mix': { title: 'Adaptive Mix', timed: true },
+  'mastery-sprint': { title: 'Weak-Spot Sprint', timed: true },
+  'mastery-desmos': { title: 'Five-minute Desmos practice', seconds: 300 },
   'progress-baseline': { title: 'Quick check · Baseline', seconds: 12 * 60 },
   'progress-followup': { title: 'Quick check · Follow-up', seconds: 12 * 60 },
   'balanced-diagnostic': { title: 'Two-section diagnostic', seconds: 17 * 60 },
@@ -276,7 +281,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'calendar', 'vocabulary', 'family'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'calendar', 'vocabulary', 'family', 'mastery'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -319,6 +324,13 @@ function reviewSet(skill) {
     ...reviewItems.filter(item => item.skill === skill),
   ], prior.map(row => row.ref), quizById);
   if (!targets.length) return [];
+  if (state.masteryEnabled) {
+    const mastery = currentMastery()[skill];
+    const latest = state.attempts.findLast(row => row.skill === skill && row.masteryReviewDays === 1);
+    const preferred = mastery?.tier === 'exam_ready' ? 'Hard' : latest?.level;
+    const match = targets.findIndex(item => item.level === preferred);
+    if (match > 0) targets.unshift(...targets.splice(match, 1));
+  }
   // One new target per visit preserves a different target for the second delayed check.
   const otherSkills = new Set();
   const seen = new Set(prior.map(entry => entry.ref.trim().toLowerCase()));
@@ -584,10 +596,12 @@ function parentView() {
   const intro = heading('Parent dashboard', 'Read-only summaries from each student’s last cloud save.');
   if (!demo && !familyAccount?.parent) return intro + '<p>Parent access is required.</p>';
   if (!demo && !parentReport && !parentLoading && !parentError) queueMicrotask(loadParentReport);
-  const students = demo ? Object.entries(demoProfiles).map(([profile, name]) => ({
-    name, ...parentSummary(profile === demo ? state : demoStudent(profile, localDate()), localDate(),
-      new Date(Date.now() - (profile === 'math' ? 9 : 1) * 86400000).toISOString()),
-  })) : parentReport;
+  const students = demo ? Object.entries(demoProfiles).map(([profile, name]) => {
+    const preview = profile === demo ? state : demoStudent(profile, localDate());
+    return { name, ...parentSummary(preview, localDate(),
+      new Date(Date.now() - (profile === 'math' ? 9 : 1) * 86400000).toISOString(),
+      preview.masteryEnabled ? currentMastery() : undefined) };
+  }) : parentReport;
   const accuracy = record => record.total ? `${record.correct}/${record.total} (${Math.round(100 * record.correct / record.total)}%)` : 'No data';
   return intro + `<div class="actions">${demo ? '' : action('refresh-family-report','Refresh summaries')}
       <a href="?demo=reading#today">Reading and Writing demo</a><a href="?demo=math#today">Math demo</a></div>
@@ -606,6 +620,12 @@ function parentView() {
         `<li>${dateLabel(score.date)} · ${score.total} total · Math ${score.math ?? '—'} · Reading and Writing ${score.reading ?? '—'}</li>`).join('')}</ul>` : '<p>No comparable Bluebook scores yet.</p>'}
       <h3>Top skills to work on</h3>
       ${student.skills.length ? `<ol>${student.skills.map(skill => `<li>${esc(skill)}</li>`).join('')}</ol>` : '<p>More independent practice will establish priorities.</p>'}
+      ${student.mastery ? `<h3>Mastery Map</h3><ul>${Object.entries(student.mastery.counts).map(([tier, count]) =>
+        `<li>${esc(masteryLabels[tier])} · ${count}</li>`).join('')}</ul>
+        ${student.mastery.traps.length ? `<p>Recurring high-confidence misses · ${student.mastery.traps.map(row =>
+          esc(row.label) + ' (' + row.count + ')').join(' · ')}</p>` : ''}
+        ${student.mastery.upcoming.length ? `<ul>${student.mastery.upcoming.map(row =>
+          `<li>${esc(row.label)} · ${dateLabel(row.due)}</li>`).join('')}</ul>` : ''}` : ''}
       <h3>Upcoming dates</h3><p>Target SAT · ${dateLabel(student.sat)}</p>
       ${student.practice ? `<p>Next Bluebook practice · ${dateLabel(student.practice)}</p>` : ''}
       ${student.debrief ? `<p>Bluebook debrief due · ${dateTimeLabel(student.debrief)}</p>` : ''}
@@ -677,6 +697,34 @@ function dailyStatus(today = localDate()) {
   return { due, ranked, saved, plan, step, diagnosisOpen, resting, taper, budget };
 }
 
+let masterySnapshot;
+function currentMastery(today = localDate()) {
+  if (!masterySnapshot || masterySnapshot.state !== state || masterySnapshot.today !== today) {
+    masterySnapshot = { state, today, rows: deriveSkillMastery(state, today, quizById) };
+  }
+  return masterySnapshot.rows;
+}
+
+function masteryView() {
+  const rows = currentMastery();
+  const intro = heading('Mastery Map', 'See which skills you can solve independently and which are ready for a fresh check.');
+  return intro + `<div class="actions"><a href="#today">Back to Today</a>
+    ${action('mastery-toggle', state.masteryEnabled ? 'Turn off adaptive pilot' : 'Enable adaptive pilot')}</div>
+    ${state.masteryEnabled ? `<section class="card"><h2>Choose a practice session</h2>
+      <div class="actions">${action('mastery-mix', 'Adaptive Mix · Up to 10 questions', 'primary')}
+      ${action('mastery-desmos', 'Five-minute Desmos practice')} ${action('start-vocabulary', 'Five-minute Vocabulary review')}</div>
+      <form id="mastery-sprint"><label class="field">Weak-Spot Sprint
+      <select name="skill">${options(Object.fromEntries(Object.entries(skills).map(([key, row]) => [key, row.label])),
+        rankDailySkills(state.attempts, localDate()).find(row => row.errors)?.skill)}</select></label>
+      <button class="btn" type="submit">Start up to four fresh questions</button></form></section>` : ''}
+    ${['Reading and Writing', 'Math'].map(section => `<section class="card"><h2>${section}</h2>
+      <div class="table-wrap"><table><thead><tr><th scope="col">Skill</th><th scope="col">Practice evidence</th>
+      <th scope="col">Independent attempts</th><th scope="col">Next check</th></tr></thead>
+      <tbody>${Object.entries(rows).filter(([key]) => skills[key].section === section).map(([key, row]) =>
+        `<tr><th scope="row">${esc(skills[key].label)}</th><td>${esc(masteryLabels[row.tier])}</td>
+        <td>${row.attemptCount}</td><td>${row.nextRetestDueAt ? dateLabel(row.nextRetestDueAt) : '—'}</td></tr>`).join('')}</tbody></table></div></section>`).join('')}`;
+}
+
 function startDailySession() {
   if (run) {
     run.dailyResume = true;
@@ -691,7 +739,7 @@ function startDailySession() {
     if (!saved) write({ ...state, dailyPlan: plan });
   } catch (error) { return flash(error.message); }
   if (step.kind === 'vocab') return startVocabulary();
-  const kind = { retest: 'retest', focus: 'lesson', mixed: 'daily-mix' }[step.kind];
+  const kind = { retest: 'retest', focus: 'lesson', mixed: state.masteryEnabled ? 'mastery-mix' : 'daily-mix' }[step.kind];
   start(kind, step.skill, undefined, false, '', false, step);
   window.scrollTo(0, 0);
   if (page() === 'practice' && run) root.querySelector('#prompt')?.focus({ preventScroll: true });
@@ -733,6 +781,7 @@ function todayView() {
     row.ref.startsWith('Bluebook · '));
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
   return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
+    <div class="actions"><a href="#mastery">Mastery Map</a></div>
     <div class="hero">
       <section class="hero-main"><h2>${paused ? 'Planned rest day' : complete ? 'Today’s session is complete' : 'Your daily session'}</h2>
       <p class="muted">${paused ? 'Your study streak is protected. Any due reviews stay in your queue.' : complete ? 'Come back tomorrow for a new session.' : esc(nextDescription)}</p>
@@ -2399,6 +2448,8 @@ function quizView() {
         action('start-review-pass', 'Start review pass', 'quiet')}</div>` : ''}
     ${run.kind === 'method-lab' ? `<p class="speed-guidance">Try ${esc(methodNames[item.method])}.</p>` : ''}
     ${comparing ? `<p class="speed-guidance"><strong>Use ${esc(strategyLabels[run.strategies[item.id]])} on this question.</strong></p>` : ''}
+    ${run.kind === 'mastery-desmos' ? '<p class="muted small">Use the calculator to check your setup and answer.</p>' : ''}
+    ${run.masteryRoles?.[item.id] === 'stretch' ? '<p class="muted small"><strong>Stretch question.</strong> If you get stuck, review your first step afterward. You’ll get another chance on a fresh question.</p>' : ''}
     ${practiceCopy(item, notes)}
     ${scaffold ? `<p class="speed-guidance">${esc(scaffold)}</p>` : ''}
     ${item.reasoningStage === 0 ? `<label class="field">Which phrase does the most work in supporting your answer?
@@ -2443,6 +2494,8 @@ function quizView() {
         ${action('next', 'Next question', 'primary', orderPosition + 1 === run.items.length ? 'disabled' : '')}
         ${action('flag', run.flagged[item.id] ? 'Remove flag' : 'Flag for review', '', `aria-pressed="${Boolean(run.flagged[item.id])}"`)}
         ${action('guess', 'Mark as a guess', 'quiet', `aria-pressed="${run.certainty[item.id] === 'low'}"`)}
+        ${run.masteryRoles || (run.kind === 'retest' && state.masteryEnabled) ? action('medium-confidence', 'Mark medium confidence', 'quiet',
+          `aria-pressed="${run.certainty[item.id] === 'medium'}"`) : ''}
         ${!mock ? action('high-confidence', 'Mark high confidence', 'quiet', `aria-pressed="${run.certainty[item.id] === 'high'}"`) : ''}`}
       ${progressive && shown < availableHints.length ? action('next-lesson-hint', shown ? 'Show next hint' : 'Show a hint') : ''}
       ${progressive ? action('show-lesson-solution', 'Show solution', 'quiet') : ''}
@@ -2696,7 +2749,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView, mastery: masteryView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   if (familyAccount) mountPushSettings(root.querySelector('#push-settings'), familyAccount.uid);
@@ -2746,7 +2799,15 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     { form: accuracyForm, section: accuracySection, round: accuracyRound } : null;
   const accuracyOrder = accuracy && accuracyForm !== 'routine' ?
     { ...state.accuracyOrder, [accuracySection]: state.accuracyOrder?.[accuracySection] ?? Math.floor(Math.random() * 2) } : state.accuracyOrder;
-  const coachCheckRun = ['coach-check', 'coach-mix', 'daily-mix', 'hard-skill'].includes(kind);
+  const masteryRun = ['mastery-mix', 'mastery-sprint'].includes(kind);
+  if ((masteryRun || kind === 'mastery-desmos') && !state.masteryEnabled) return navigate('mastery');
+  const today = localDate();
+  const dueReviews = kind === 'mastery-mix' ? dailyDue(state, today) : [];
+  const dueItems = dueReviews.flatMap(row => reviewSet(row.skill).filter(item => item.skill === row.skill).slice(0, 1));
+  const mixPlan = masteryRun ? buildAdaptiveMix(dailyPractice, state, currentMastery(today), quizById,
+    dueItems, rankDailySkills(state.attempts, today).slice(0, 6).map(row => row.skill),
+    kind === 'mastery-sprint' ? skill : undefined) : null;
+  const coachCheckRun = ['coach-check', 'coach-mix', 'daily-mix', 'hard-skill'].includes(kind) || masteryRun;
   const mix = kind === 'daily-mix' ? dailyMix(dailyPractice, state,
     state.dailyPlan?.steps.filter(step => step.kind === 'focus').map(step => step.skill) ?? []) : null;
   const repeated = recovery ? recovery.repeated : balancedScreen ? state.runs.some(row => row.kind === kind) ||
@@ -2785,6 +2846,8 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     const warm = dailyMix(dailyPractice.filter(item => item.level !== 'Hard'), state, []);
     items = warm.repeated ? [] : warm.items.slice(0, 5);
   }
+  else if (mixPlan) items = mixPlan.map(row => row.item);
+  else if (kind === 'mastery-desmos') items = remainingCalculatorQuestions('mixed').slice(0, 3);
   else if (mix) items = mix.items;
   else if (kind === 'hard-skill') items = freshHardPractice(state, skill);
   else if (kind === 'coach-mix') items = selectCrossSection(coachItems, state.attempts,
@@ -2873,6 +2936,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     ...(kind === 'retest' || mixedFollowup ? { targetSkill: skill } : {}),
     ...(readingForm ? { readingForm, repeated } : hardMath || readingScreen || balancedScreen || recovery || mix ? { repeated } : {}),
     ...(progressForm ? { repeated: progressRepeated } : {}),
+    ...(mixPlan ? { masteryRoles: Object.fromEntries(mixPlan.map(row => [row.item.id, row.role])) } : {}),
     ...(dailyStep ? { dailyStep: dailyStepKey(dailyStep) } : {}),
     ...(guidedClinic ? { work: {}, ...(proof === true ? { proof } : {}), ...(Object.hasOwn(causes, focusCause) ? { focusCause } : {}) } : {}),
     ...(kind === 'mock' ? { stage: 0, routes: {}, mockForm, mockRevision, repeated } : {}),
@@ -3012,20 +3076,21 @@ function finish() {
   leavePaceQuestion(completed, Date.now());
   const timed = runIsTimed(completed);
   const mocks = completed.kind === 'mock' ? mockSections(completed.routes, completed.mockForm, completed.mockRevision ?? 1) : [];
+  const sequenceAt = Date.now();
   const pool = mocks.length ? mocks.flatMap(module =>
     module.items.map(item => ({ id: item.id, trial: isTrial(module.key, item.id, completed.mockForm, completed.mockRevision ?? 1), key: module.key }))) :
     completed.items.map(id => ({ id, trial: false, key: 'session' }));
   const review = completed.kind === 'retest' ? getReviews(state.attempts.filter(row => row.date <= completed.date), state.retestDates)
     .find(row => row.skill === completed.targetSkill && row.due <= completed.date) : undefined;
   const seen = new Set(state.attempts.map(row => row.ref.trim().toLowerCase()));
-  const items = pool.map(({ id, trial, key }) => {
+  const items = pool.map(({ id, trial, key }, index) => {
     const item = quizById[id];
     const first = completed.firstAttempts[id];
     const answer = timed ? (completed.answers[id] ?? '').trim() : first?.answer ?? '';
     const certainty = first?.confidence ?? completed.certainty[id] ?? 'unknown';
     const outcome = !answer ? 'skipped' : !grade(item, answer) ? 'miss' : certainty === 'low' ? 'guess' : 'correct';
     const pace = timed ? replayForItem(completed, item, key, Boolean(completed.accuracy && completed.accuracy.form !== 'recovery')) : undefined;
-    return {
+    const attempt = {
       question: id, answer, id: completed.id + '-' + id, date: completed.date, ref: id,
       skill: item.skill, level: item.level, confidence: certainty, outcome, timed, fresh: !completed.repeated,
       slow: Boolean(completed.flagged[id]), cause: '', cue: '', step: '',
@@ -3041,7 +3106,24 @@ function finish() {
       response: answer,
       initialResponse: timed ? (completed.firstPass[id] ?? '').trim() : (first?.answer ?? '').trim(),
       ...(mocks.length ? { trial } : {}),
+      sequenceAt: sequenceAt + index,
     };
+    const masteryRole = completed.masteryRoles?.[id];
+    const dueReview = masteryRole === 'retest' ? getReviews(state.attempts, state.retestDates)
+      .find(row => row.skill === item.skill && row.due <= completed.date) : review?.skill === item.skill ? review : undefined;
+    if (state.masteryEnabled && (masteryRole || (completed.kind === 'retest' && dueReview))) {
+      const quality = classifyAttempt(attempt);
+      if (dueReview && quality?.kind === 'clean') {
+        attempt.masteryRetest = true;
+        attempt.reviewPass = dueReview.stage;
+      } else if (quality) {
+        delete attempt.reviewPass;
+        const days = { fragile: 1, miss: 3, high_miss: 2 }[quality.kind];
+        if (days) attempt.masteryReviewDays = days;
+        else if (item.level === 'Hard' && currentMastery()[item.skill]?.tier !== 'verified_hard') attempt.masteryReviewDays = 3;
+      }
+    }
+    return attempt;
   });
   const scored = items.filter(item => !item.trial);
   const accuracyMetrics = completed.accuracy ? summarizeReplay(items) : undefined;
@@ -3697,6 +3779,11 @@ root.addEventListener('click', event => {
     document.getElementById(id)?.scrollIntoView({ block: 'start' });
     return;
   }
+  if (type === 'mastery-toggle') {
+    try { write({ ...state, masteryEnabled: !state.masteryEnabled }); render(); }
+    catch (error) { flash(error.message); }
+    return;
+  }
   if (type === 'reasoning-lesson') return start('clinic', skill, undefined, false, '', 'reasoning');
   if (Object.hasOwn(specs, type)) {
     if (type === 'mock' && !run && !window.confirm('Start the 2 hour 24 minute mock now?')) return;
@@ -3785,13 +3872,13 @@ root.addEventListener('click', event => {
     if (run.flagged[current]) run.flagsAt[current] = run.answers[current] ?? '';
     storeRun();
     render();
-  } else if (type === 'guess' || type === 'high-confidence') {
+  } else if (['guess', 'medium-confidence', 'high-confidence'].includes(type)) {
     const current = run.items[run.index];
-    const confidenceLevel = type === 'guess' ? 'low' : 'high';
+    const confidenceLevel = type === 'guess' ? 'low' : type === 'medium-confidence' ? 'medium' : 'high';
     if (run.certainty[current] === confidenceLevel) delete run.certainty[current];
     else run.certainty[current] = confidenceLevel;
     storeRun();
-    for (const [control, level] of [['guess', 'low'], ['high-confidence', 'high']]) {
+    for (const [control, level] of [['guess', 'low'], ['medium-confidence', 'medium'], ['high-confidence', 'high']]) {
       root.querySelector(`[data-action="${control}"]`)?.setAttribute('aria-pressed', String(run.certainty[current] === level));
     }
     const navigator = root.querySelector('#test-navigator');
@@ -3873,6 +3960,12 @@ root.addEventListener('submit', event => {
       refreshTutor(form.dataset.id);
       flash('Confidence saved. Wait for Synced before opening the hint.');
     } catch (error) { flash(error.message); }
+    return;
+  }
+  if (form.id === 'mastery-sprint') {
+    event.preventDefault();
+    const skill = new FormData(form).get('skill');
+    if (Object.hasOwn(skills, skill)) start('mastery-sprint', skill);
     return;
   }
   if (form.id === 'hard-skill-form') {
