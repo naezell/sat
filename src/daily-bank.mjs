@@ -1,3 +1,4 @@
+import { advancedReading } from './advanced-reading.mjs';
 import { hardCoverageMath } from './hard-coverage-math.mjs';
 import { hardCoverageReading } from './hard-coverage-reading.mjs';
 import { practiceExposure } from './daily-session.mjs';
@@ -23,7 +24,7 @@ export const dailyPractice = [
   ...pacingItems,
   ...precisionItems.filter(item => item.mode === 'entry'),
   ...rotationQuestions, ...calibrationMath, ...calibrationReading, ...evidencePractice, ...syntaxPractice,
-  ...hardCoverageMath, ...hardCoverageReading,
+  ...hardCoverageMath, ...hardCoverageReading, ...advancedReading,
 ].filter(item => !item.guided && !item.reserved).map(addDailyChoiceReasons);
 
 export const hardPracticeSkills = [...new Set(dailyPractice.filter(item => item.level === 'Hard').map(item => item.skill))];

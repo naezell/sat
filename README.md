@@ -67,7 +67,7 @@ The app chooses a lower- or higher-difficulty second module independently for ea
 
 The two second-module paths and their thresholds are app-authored practice rules without psychometric calibration. Use Bluebook for official scaled scores and test readiness. See [SAT structure](https://satsuite.collegeboard.org/sat/whats-on-the-test/structure) and [College Board scoring](https://satsuite.collegeboard.org/scores/what-scores-mean/how-scores-calculated).
 
-Rebuilt Form B uses 147 new questions across its six module banks. Earlier Form B runs remain available as rehearsals. Retakes of the new form are also rehearsal. Content review compares the domain blueprint, item formats, difficulty labels, shared families, and available timing evidence for each route. Progress compares two 14-day periods for fresh independent accuracy and timed pace, with question counts. The Desmos course includes regression and equivalent-expression drills. Timed question lists and answer reviews can be filtered by guesses and other answer statuses.
+The revised forms group Reading and Writing by the published sequence and order Math by editorial difficulty. Each module includes Easy, Medium, and Hard questions. The revised forms reuse some previously released questions. Earlier Form B runs remain available as rehearsals. Retakes of the new form are also rehearsal. Content review compares the domain blueprint, item formats, difficulty labels, shared families, and available timing evidence for each route. Progress compares two 14-day periods for fresh independent accuracy and timed pace, with question counts. The Desmos course includes regression and equivalent-expression drills. Timed question lists and answer reviews can be filtered by guesses and other answer statuses.
 
 ## Private sync and content review
 
@@ -108,8 +108,10 @@ Practice → **Practice recurring mistakes** adds six worked examples and guided
 
 ## Progress checks and demo profiles
 
-Under **Practice → Two-section progress checks**, take the baseline, then complete the follow-up after one or two weeks. Each form uses four Reading and Writing questions and four Math questions with a shared 12-minute timer. The questions stay outside ordinary practice. The comparison shows raw accuracy, unanswered items, and time spent on questions from the first completed fresh sitting. Opening a form uses its fresh exposure. Resume the saved draft to complete that sitting.
+Under **Practice → Two-section quick checks**, take the baseline, then complete the follow-up after one or two weeks. Each form uses four Reading and Writing questions and four Math questions with a shared 12-minute timer. The questions stay outside ordinary practice. The comparison shows raw accuracy, unanswered items, and time spent on questions from the first completed fresh sitting. Opening a form uses its fresh exposure. Resume the saved draft to complete that sitting.
 
 **Learn** includes evidence and distractor exercises for Central ideas and details, Text structure and purpose, and Words in context. Each sequence moves from selecting evidence and rejecting a near miss to answering a fresh question independently of prompts.
 
 The parent dashboard shows a next action, recent successful timed transfer checks, and the last dated cloud save. Older records acquire a date on the next successful write. The **Reading and Writing demo** and **Math demo** links open separate browser profiles with synthetic records. Reset affects the current demo profile.
+
+Delayed mastery checks filter known question families, including numeric variants, while ordinary practice can still use those variants. The readiness report links a possible cause for the score gap to one fresh check. Score imports keep the spring 2027 Science Practices and Foundations reporting value separate from the SAT total and section scores.

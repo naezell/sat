@@ -5,7 +5,10 @@ const pdfWorker = '../node_modules/pdfjs-dist/build/pdf.worker.min.mjs';
 
 export function readBluebookSummary(text) {
   const normalized = String(text).replace(/\r/g, '').replace(/\u2013|\u2014/g, '-');
-  const reported = parseScoreSummary(normalized);
+  // Spring 2027 reports can include a separate 65–95 science score. Keep the
+  // auxiliary label/value out of the three SAT score fields.
+  const satText = normalized.replace(/^[ \t]*(?:\d{2}[ \t]+)?Science Practices and Foundations(?:[ \t]+score)?(?:[ \t]*[:=]?[ \t]*(?:\n[ \t]*)?\d{2})?[ \t]*$/gim, '');
+  const reported = parseScoreSummary(satText);
   const scoreLabels = {
     total: 'total(?: SAT)? score|SAT total|total',
     math: 'math(?: section)?(?: score)?',
@@ -16,7 +19,7 @@ export function readBluebookSummary(text) {
     const after = new RegExp(`^(?:${label})[ \\t]*[:=-]?[ \\t]*(?:\\n[ \\t]*)?(${number})[ \\t]*$`, 'gim');
     const before = new RegExp(`^[ \\t]*(${number})[ \\t]+(?:${label})[ \\t]*$`, 'gim');
     const range = key === 'total' ? [400, 1600] : [200, 800];
-    const candidates = [...normalized.matchAll(after), ...normalized.matchAll(before)].map(match => Number(match[1]))
+    const candidates = [...satText.matchAll(after), ...satText.matchAll(before)].map(match => Number(match[1]))
       .filter(value => value >= range[0] && value <= range[1] && value % 10 === 0);
     const distinct = [...new Set(candidates)];
     if (distinct.length === 1) reported[key] = String(distinct[0]);

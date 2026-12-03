@@ -19,7 +19,7 @@ export function parentSummary(state, today, savedAt = null) {
       due ? 'Complete the fresh retest for ' + skills[due.skill].label.toLowerCase() + '.' :
       focus ? 'Practice ' + skills[focus.skill].label.toLowerCase() + ' on fresh questions.' :
       state.runs.some(row => row.kind === 'progress-baseline') ? 'Continue the next recommended practice on Today.' :
-      'Start the two-section progress baseline.',
+      'Start the two-section baseline quick check.',
     savedAt, stale: Number.isFinite(age) && age > 7 * 86400000,
     study: studySnapshot(state, today), sections: grouped.sections,
     bluebook: bluebookTrend(state.scores).filter(row => row.date <= today).slice(-6)

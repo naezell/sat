@@ -235,7 +235,7 @@ export function validateState(data) {
       ...(['intersections', 'systems', 'tables', 'choice', 'mixed', 'regression', 'identity'].includes(record.calculatorTopic) ? { calculatorTopic: record.calculatorTopic } : {}),
       ...(mock ? { mock: { reading: record.mock.reading, math: record.mock.math },
         ...(record.mockForm === 'a' || record.mockForm === 'b' ? { mockForm: record.mockForm } : {}),
-        ...([2, 3].includes(record.mockRevision) ? { mockRevision: record.mockRevision } : {}),
+        ...([2, 3, 4].includes(record.mockRevision) ? { mockRevision: record.mockRevision } : {}),
         ...(record.repeated === true ? { repeated: true } : {}) } : {}),
       ...(record.kind === 'adaptive' && adaptive ? { adaptive: { skill: record.adaptive.skill, mode: record.adaptive.mode } } : {}),
     };
@@ -346,7 +346,7 @@ export function validateState(data) {
     ...(Array.isArray(data.pilotOpened) ? { pilotOpened: [...new Set(data.pilotOpened.filter(id =>
       typeof id === 'string' && /^(read-(?:diagnostic|clinic|transfer|proof-guided|proof-retest|reasoning)-[0-9]{2}|teach-[a-z]+-[1-6])$/.test(id)))] } : {}),
     ...(overrides ? { retestDates: overrides.map(({ skill, stage, original, date }) => ({ skill, stage, original, date })) } : {}),
-    ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => ['a', 'b', 'b3', 'hard'].includes(form)))] } : {}),
+    ...(Array.isArray(data.mockOpened) ? { mockOpened: [...new Set(data.mockOpened.filter(form => ['a', 'a4', 'b', 'b3', 'b4', 'hard'].includes(form)))] } : {}),
     ...(questionFeedback ? { questionFeedback } : {}),
     ...(data.hardMathOpened === true ? { hardMathOpened: true } : {}),
     ...(Array.isArray(data.coachOpened) ? { coachOpened: [...new Set(data.coachOpened.filter(id =>
