@@ -48,7 +48,7 @@ export const diagnosisItems = [
       'Fabric reduced loss from 21% to 9% for small planters and from 23% to 17% for large ones.',
       'Covered small planters and covered large planters lost the same amount of water.'], 2,
     'Compare the reduction separately for each size. The team predicts a larger drop for small planters.',
-    'Choice C shows a 12-point drop for small planters and a 6-point drop for large ones.',
+    'The fabric reduced water loss by 12 percentage points in small planters and 6 in large planters, supporting the claim.',
     'Both B and C have all four measurements. B gives drops of 5 and 10, which reverse the predicted direction. C preserves the direction.'),
   reading('inferences-1', 'inferences',
     'In a survey, a library branch with evening tutoring reported more student visitors than another branch of similar size. The first branch also stayed open two hours later. The survey did not record whether students attended tutoring.',

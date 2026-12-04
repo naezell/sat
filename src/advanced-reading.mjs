@@ -1,6 +1,7 @@
 const meaning = word => `As used in the text, what does “${word}” most nearly mean?`;
 const compare = 'Where would the authors most likely disagree?';
 const evidence = 'Which result best supports the researcher’s claim?';
+const claimEvidence = 'Which result best supports the claim?';
 
 // The first choice is keyed in the source. Rotation preserves its associated rationale.
 const items = [
@@ -55,11 +56,11 @@ const items = [
   ['connections', 'Text 1: When the school introduced music stands, rehearsal breaks grew shorter. Stands let players keep their scores organized while moving chairs, which plausibly explains the change. Text 2: With the new stands came a rule that chairs had to be arranged before the break. The time savings may reflect moving that work outside the recorded break.', compare,
     ['Whether shorter breaks demonstrate that the stands made setup faster', 'Whether the rehearsal breaks were shorter', 'Whether players read scores in rehearsal', 'Whether moving chairs takes any time'],
     ['The second distinguishes reduced measured break time from reduced total setup time.', 'Both take the shorter breaks as a given.', 'Neither disputes the presence of scores.', 'Both interpretations allow for time spent arranging chairs.']],
-  ['evidence', 'A librarian predicts that adding a search filter helps patrons find an item when its title is unknown, without substantially changing the success rate when its title is known.', evidence,
+  ['evidence', 'A librarian predicts that adding a search filter helps patrons find an item when its title is unknown, without substantially changing the success rate when its title is known.', claimEvidence,
     ['With a filter, success rose 18 points for unknown titles and two points for known titles.', 'The highest success was achieved for known titles using the filter.', 'Known-title searches gained 18 points, while unknown-title searches gained two.', 'Without the filter, the gap between groups was 18 points.'],
     ['Compare filter with no filter within each title condition.', 'The highest final rate does not establish which group gained most.', 'The gains are reversed.', 'The no-filter gap is 84 − 55, or 29 points.'],
     ['Successful searches (%)', ['Title status', 'No filter', 'Filter'], [['Unknown', 55, 73], ['Known', 84, 86]]]],
-  ['evidence', 'A museum educator predicts that practice identifying architectural features benefits students more on unfamiliar buildings than on examples they have already seen. Scores before and after practice were recorded for each type of building.', evidence,
+  ['evidence', 'A museum educator predicts that practice identifying architectural features benefits students more on unfamiliar buildings than on examples they have already seen. Scores before and after practice were recorded for each type of building.', claimEvidence,
     ['Scores for unfamiliar buildings gained 15 points while scores for familiar buildings gained six.', 'Final scores for familiar buildings exceeded final scores for unfamiliar buildings.', 'The score gap between building types widened by nine points.', 'Unfamiliar buildings gained more total correct answers regardless of how many students were tested.'],
     ['The gains are 69 − 54 and 81 − 75.', 'Final scores are not pre-to-post gains.', 'The gap fell from 21 points to 12 points.', 'Percentages alone cannot establish the total number of answers without denominators.'],
     ['Correct feature identifications (%)', ['Building', 'Before', 'After'], [['Unfamiliar', 54, 69], ['Familiar', 75, 81]]]],
