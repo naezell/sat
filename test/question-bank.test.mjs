@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditBank } from '../src/content-quality.mjs';
+import { mockBank, mockRevision } from '../src/mock.mjs';
 import { questionBank, questionById, wrongChoiceReason } from '../src/question-bank.mjs';
 
 test('every multiple-choice practice item in the app passes the full choice-explanation audit', () => {
@@ -18,6 +19,20 @@ test('every multiple-choice practice item in the app passes the full choice-expl
       if (index !== item.answer) assert.equal(wrongChoiceReason(item, String(index)), item.choiceReasons[index], item.id);
     }
   }
+});
+
+test('item explanations and choice reasons identify options by content', () => {
+  const items = new Set(questionBank);
+  for (let revision = 1; revision <= mockRevision; revision++) {
+    for (const form of ['a', 'b']) {
+      for (const item of Object.values(mockBank(form, revision)).flat()) items.add(item);
+    }
+  }
+  const position = /\b(?:first|second|third|fourth|last)\s+(?:statement|option|finding|choice|answer)\b|\bchoice\s+[A-D]\b/i;
+  const hits = [...items].flatMap(item => [item.explanation, ...(item.choiceReasons ?? [])]
+    .filter(reason => position.test(reason))
+    .map(reason => `${item.id}: ${reason}`));
+  assert.deepEqual([...new Set(hits)], []);
 });
 
 test('shared mock variants and the two-choice precision drills resolve reasons after answer shuffling', () => {

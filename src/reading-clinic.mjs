@@ -53,7 +53,7 @@ const distractorNotes = [
   ['The passage does not show how the two changes interacted.', 'The library did not track whether returners read the reminder.', 'The timing data do not show an increase in fees.'],
   ['A comma alone creates a comma splice.', 'The conjunction and its clause should not be split by that comma.', 'Leaving the boundary unmarked creates a run-on.'],
   ['Will keep moves the action into the future.', 'Has been keeping ties the action to the present.', 'Keeps uses present time for a completed past context.'],
-  ['The second record was added to the first.', 'The sentence does not give an earlier event.', 'The second finding does not contradict the first.'],
+  ['The second record was added to the first.', 'The sentence does not give an earlier event.', 'The findings about busy times and entrance use complement each other.'],
   ['This compares weight capacity.', 'This gives a shared feature unrelated to folding speed.', 'This gives the time for only one table.'],
 ];
 for (const [index, item] of readingClinicItems.entries()) {
