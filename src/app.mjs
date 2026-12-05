@@ -50,6 +50,8 @@ import { questions } from './questions.mjs';
 import { lessons, lessonItems, nextLessonChecks, graphDemos, plotGraph } from './lessons.mjs';
 import { readingPractice } from './mock-reading.mjs';
 import { pacingItems } from './pacing.mjs';
+import { desmosCoachLessons } from './desmos-coach-bank.mjs';
+import { reviewDesmosDrill } from './desmos-coach.mjs';
 import { desmosCourse, calculatorItems, freshCalculatorItems, calculatorMethodStats } from './desmos-course.mjs';
 import { firstSession, walkthroughPhase, walkthroughReason, advanceWalkthrough, pickWalkRetest } from './walkthrough.mjs';
 import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
@@ -140,6 +142,7 @@ let prefillSkill;
 let activeLesson;
 let activeGraph;
 let calculatorTopic;
+let desmosDrill;
 let adaptiveFocus;
 let showAdaptive = false;
 let speedExercise;
@@ -1037,7 +1040,68 @@ function remainingCalculatorQuestions(topic) {
   return freshCalculatorItems(topic, [...state.attempts, ...exposed]);
 }
 
+function desmosInstruction(text) {
+  return text.split(/(`[^`]+`|\*\*[^*]+\*\*)/g).map(part => {
+    if (part.startsWith('`') && part.endsWith('`')) return `<code>${esc(part.slice(1, -1))}</code>`;
+    if (part.startsWith('**') && part.endsWith('**')) return `<strong>${esc(part.slice(2, -2))}</strong>`;
+    return esc(part);
+  }).join('');
+}
+
+function desmosDrillView() {
+  const { lessonIndex, difficulty, result: feedback } = desmosDrill;
+  const lesson = desmosCoachLessons[lessonIndex];
+  const drill = lesson.drills[difficulty];
+  const responseField = drill.choices
+    ? `<fieldset><legend>Final answer</legend><div class="line-list">${drill.choices.map((choice, index) =>
+      `<label class="choice"><input type="radio" name="response" value="${index}" required> <span>${'ABCD'[index]}. ${esc(choice)}</span></label>`).join('')}</div></fieldset>`
+    : '<label class="field">Final answer<input name="response" maxlength="20" autocomplete="off" required></label>';
+  return `${heading('Desmos Coach', difficulty ? 'Harder Module 2 drill' : 'Standard Module 1 drill')}
+    <div class="actions course-nav">${action('calculator-home', 'Back to Desmos course', 'quiet')}
+    ${officialButton('satDesmos', 'Open SAT Desmos')}</div>
+    <section class="card"><p class="prompt">${esc(drill.prompt)}</p>
+    ${feedback ? `<div class="feedback"><h2 id="desmos-drill-feedback" tabindex="-1">${feedback.correct ? 'Correct' : 'Check your answer'}</h2>
+      <p><strong>Your answer</strong> · ${esc(drill.choices ? `${'ABCD'[Number(feedback.response)]}. ${drill.choices[Number(feedback.response)]}` : feedback.response)}</p>
+      <details><summary>Your ${feedback.method === 'hand' ? 'hand shortcut' : 'Desmos lines'}</summary><pre class="desmos-submitted-work">${esc(feedback.setup)}</pre></details>
+      ${feedback.notes.map(note => `<p>${esc(note)}</p>`).join('')}
+      <h3>${esc(lesson.title)}</h3><p>${desmosInstruction(drill.solution)}</p>
+      <p><strong>Quick check</strong> · ${desmosInstruction(lesson.trap)}</p>
+      <div class="actions">
+      ${difficulty === 0 ? action('desmos-coach-start', 'Try a harder variation', 'primary', `data-index="${lessonIndex}" data-id="hard"`) : ''}
+      ${lessonIndex + 1 < desmosCoachLessons.length
+        ? action('desmos-coach-start', 'Next skill', '', `data-index="${lessonIndex + 1}"`)
+        : action('calculator-home', 'Finish and return to the course', 'primary')}
+      </div></div>` : `<form id="desmos-coach-form">
+      <label class="field">Method<select name="method" required><option value="">Choose your method</option>
+        <option value="desmos">Desmos</option><option value="hand">Mental math or hand algebra</option></select></label>
+      <label class="field">Exact Desmos lines or hand shortcut
+        <textarea name="setup" rows="4" maxlength="1500" required></textarea></label>
+      ${responseField}
+      <div class="actions"><button class="btn primary" type="submit">Check answer and setup</button></div></form>`}
+    </section>`;
+}
+
+function desmosCoachCourseView() {
+  return `<section class="card course-highlight"><h2>Desmos Coach</h2>
+    <p>Try one problem at a time. Enter your calculator lines or hand shortcut and your final answer to see the worked setup.</p>
+    <div class="actions">${action('desmos-coach-start', 'Start Desmos Coach', 'primary', 'data-index="0"')}
+      ${officialButton('satDesmos', 'Open SAT Desmos')}</div></section>
+    <section class="card"><details><summary>Browse all 16 techniques</summary>
+      <p>Practice in the College Board version of Desmos. Keep Graphing mode open to reuse its definitions.
+      Check Degrees or Radians under the wrench. Applicable regressions use automatic Log mode.</p>
+      ${desmosCoachLessons.map((lesson, index) => `<details>
+        <summary>${esc(lesson.title)}</summary>
+        <p><strong>When to use it</strong> · ${desmosInstruction(lesson.trigger)}</p>
+        <p><strong>Calculator input</strong> · ${desmosInstruction(lesson.input)}</p>
+        <p><strong>Quick check</strong> · ${desmosInstruction(lesson.trap)}</p>
+        <p><strong>When to skip Desmos</strong> · ${desmosInstruction(lesson.skip)}</p>
+        <div class="actions">${action('desmos-coach-start', 'Try standard drill', '', `data-index="${index}"`)}
+          ${action('desmos-coach-start', 'Try harder drill', '', `data-index="${index}" data-id="hard"`)}</div>
+      </details>`).join('')}</details></section>`;
+}
+
 function calculatorView() {
+  if (desmosDrill) return desmosDrillView();
   const lesson = calculatorTopic && desmosCourse[calculatorTopic];
   if (lesson) {
     const count = remainingCalculatorQuestions(calculatorTopic).length;
@@ -1059,6 +1123,7 @@ function calculatorView() {
   const done = state.runs.filter(entry => entry.kind === 'calc-mix').length;
   return `${heading('Desmos speed course', 'Learn the calculator moves, practice them, and decide when algebra is quicker.')}
     <div class="actions course-nav"><a class="btn quiet" href="#speed">Speed Coach</a></div>
+    ${desmosCoachCourseView()}
     <section class="card course-highlight"><h2>Timed mixed practice</h2>
       <p class="muted">Six original questions in 10 minutes. Record the method you used for each question. The report shows your accuracy and average time by method.</p>
       ${done ? `<p class="muted small">Completed timed sets · ${done}</p>` : ''}
@@ -3768,7 +3833,20 @@ root.addEventListener('click', event => {
     window.scrollTo(0, 0);
     return;
   }
+  if (type === 'desmos-coach-start') {
+    const lessonIndex = Number(index);
+    if (index == null || !Number.isInteger(lessonIndex) || !desmosCoachLessons[lessonIndex]) return;
+    calculatorTopic = undefined;
+    desmosDrill = { lessonIndex, difficulty: id === 'hard' ? 1 : 0 };
+    navigate('desmos');
+    const title = root.querySelector('h1');
+    title?.setAttribute('tabindex', '-1');
+    title?.focus();
+    window.scrollTo(0, 0);
+    return;
+  }
   if (type === 'calculator-home') {
+    desmosDrill = undefined;
     calculatorTopic = undefined;
     navigate('desmos');
     window.scrollTo(0, 0);
@@ -3937,6 +4015,24 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'desmos-coach-form') {
+    event.preventDefault();
+    if (!desmosDrill || desmosDrill.result) return;
+    const fields = new FormData(form);
+    const setup = String(fields.get('setup') ?? '').trim();
+    const response = String(fields.get('response') ?? '').trim();
+    const method = fields.get('method');
+    const lesson = desmosCoachLessons[desmosDrill.lessonIndex];
+    const drill = lesson.drills[desmosDrill.difficulty];
+    if (!setup || !response || !['desmos', 'hand'].includes(method)) {
+      return flash('Choose your method and enter both your setup and final answer.');
+    }
+    if (drill.choices && !drill.choices.some((_, index) => String(index) === response)) return;
+    desmosDrill.result = { method, setup, response, ...reviewDesmosDrill(lesson, desmosDrill.difficulty, method, setup, response) };
+    render();
+    root.querySelector('#desmos-drill-feedback')?.focus();
+    return;
+  }
   if (form.id === 'word-review-form') {
     event.preventDefault();
     const next = vocabDue()[0];
