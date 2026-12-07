@@ -33,6 +33,7 @@ function forms([site, person, resource, topic], index) {
   const level = 'Hard';
   const item = (skill, pattern, prompt, answer, explanation, figure) => ({
     id: `depth-${skill}-${n}-${pattern}`, skill, level, prompt, answer, explanation, ...(figure ? { figure } : {}),
+    family: `depth-${skill}-${pattern}`,
   });
   const choiceItem = (pattern, prompt, correct, wrong, explanation, figure) => {
     const answer = (index + pattern) % 4;

@@ -1,4 +1,6 @@
 import { hardMathDepth } from './hard-math-depth.mjs';
+import { focusedLessonItems } from './focused-lessons.mjs';
+import { playbookMethodItems } from './test-playbook.mjs';
 import { reasoningItems } from './reading-reasoning.mjs';
 import { progressForms } from './progress-checks.mjs';
 import { mistakePatterns } from './mistake-patterns.mjs';
@@ -26,7 +28,7 @@ import { diagnosisItems, mixedTransferItems } from './skill-lab.mjs';
 import { teachingItems } from './teaching.mjs';
 
 export const questionBank = [...new Set([
-  ...hardMathDepth, ...reasoningItems, ...Object.values(progressForms).flat(), ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,
+  ...hardMathDepth, ...focusedLessonItems, ...playbookMethodItems, ...reasoningItems, ...Object.values(progressForms).flat(), ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,
   ...mockItems, ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems,
   ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems,
   ...diagnosisItems, ...Object.values(mistakePatterns).map(row => row.check), ...mixedTransferItems, ...accuracyItems, ...precisionItems, ...methodLabItems, ...recoveryItems,

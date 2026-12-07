@@ -155,6 +155,7 @@ export function validateState(data) {
       ...(['desmos', 'entry', 'distractor'].includes(record.precision) ? { precision: record.precision } : {}),
       ...(cleanText(record.assignmentId, 80) ? { assignmentId: cleanText(record.assignmentId, 80) } : {}),
       ...(record.transferCheck === true ? { transferCheck: true } : {}),
+      ...(record.focusedCheck === true ? { focusedCheck: true } : {}),
       ...(record.trial === true ? { trial: true } : {}),
       ...(inRange(record.hintsUsed, 1, 2) ? { hintsUsed: record.hintsUsed } : {}),
       ...(validDate(record.repairedOn) && record.repairedOn >= record.date ? { repairedOn: record.repairedOn } : {}),
