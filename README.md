@@ -132,7 +132,7 @@ Family sync continues to save attempts and revision history. The optional `GET /
 
 ## Targeted lessons and test-day playbook
 
-Open **Learn → Step-by-step lessons** for percentages, conditional probability, inference scope, and comparisons in evidence. **Try it first** checks the first move. **Walk me through it** gives a worked example and practice on that move. **Change one thing** asks you to solve two cases before showing how one detail changes the reasoning.
+Open **Learn → Step-by-step lessons** for percentages, conditional probability, inference scope, and comparisons in evidence. **Start lesson** checks the first move and offers help when you get stuck. Draft lessons can be resumed from Learn or Today in the same browser. After the full practice problem, **Change one thing** asks you to solve two cases before showing how one detail changes the reasoning.
 
 Solving the full practice problem opens a correction check in **Today** after two days. The first clean timed pass schedules a different check five days later. Both checks use reserved questions about the same reasoning step and appear in a mix. **Correction checks** shows the evidence from each pass.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { focusedLessons, focusedLessonItems } from '../src/focused-lessons.mjs';
-import { answerFocusedQuestion, focusedApplicationAttempt, focusedProgress, focusedQuestion, nextFocusedQuestion, startFocusedLesson } from '../src/focused-learning.mjs';
+import { answerFocusedQuestion, focusedApplicationAttempt, focusedProgress, focusedQuestion, nextFocusedQuestion, restoreFocusedLesson, startFocusedLesson } from '../src/focused-learning.mjs';
 import { dailyPractice } from '../src/daily-bank.mjs';
 import { emptyState, validateState } from '../src/model.mjs';
 import { questionById } from '../src/question-bank.mjs';
@@ -94,4 +94,13 @@ test('the learner gets another application after a miss and all exact checks sta
   const statisticalClaims = dailyPractice.filter(item => item.skill === 'statisticalClaims' && item.level === 'Hard');
   assert.equal(statisticalClaims.length, 64);
   assert.equal(distinctQuestionFamilies(statisticalClaims).length, 4);
+});
+
+test('a saved contrast draft restores the exact unanswered case after reload', () => {
+  const first = correct(startFocusedLesson('inferences', 'contrast', []));
+  const restored = restoreFocusedLesson(JSON.parse(JSON.stringify(first)));
+  assert.deepEqual(restored.answers, first.answers);
+  assert.equal(focusedQuestion(restored), focusedLessons.inferences.contrast[1]);
+  assert.equal(restoreFocusedLesson({ ...first, application: 99 }), null);
+  assert.equal(restoreFocusedLesson({ ...first, answers: ['4'] }), null);
 });
