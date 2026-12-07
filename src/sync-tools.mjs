@@ -61,7 +61,7 @@ export function syncDifferences(device, cloud) {
     }
     for (const id of cloudRows.keys()) if (!deviceRows.has(id)) differences.cloudOnly++;
   }
-  for (const field of ['bluebookCheckpoints', 'calendarChecks', 'restDays']) {
+  for (const field of ['bluebookCheckpoints', 'calendarChecks', 'restDays', 'goal', 'mathGoal']) {
     if (JSON.stringify(device[field] ?? null) !== JSON.stringify(cloud[field] ?? null)) differences.different++;
   }
   return differences;

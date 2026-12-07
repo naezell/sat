@@ -52,7 +52,9 @@ export function calendarTasks(target) {
 
 export function bluebookCalendar(state, target) {
   const saved = new Map((state.bluebookCheckpoints ?? []).filter(row => row.target === target).map(row => [row.scheduled, row]));
-  return [91, 70, 49, 28, 7].map(offset => {
+  const legacy = saved.has(addDays(target, -7));
+  const finalSpots = legacy ? (saved.has(addDays(target, -14)) ? [14, 7] : [7]) : [14];
+  return [91, 70, 49, 28, ...finalSpots].map(offset => {
     const date = addDays(target, -offset);
     const record = saved.get(date);
     return { date, record, debriefDue: record ? record.finishedAt + dayMs : null };

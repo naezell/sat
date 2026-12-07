@@ -79,7 +79,7 @@ test('reading skills have distinct delayed checks and a future timed check follo
   const [first, second] = nextLessonChecks(lessonItems.filter(item => !item.guided), used, skill);
   assert.notEqual(first.id, second.id);
   assert.equal(getReviews(used)[0].due, '2026-12-28');
-  used.push(attempt('check', '2026-12-29', { skill, ref: first.id, timed: true }));
+  used.push(attempt('check', '2026-12-29', { skill, ref: first.id, timed: true, reviewPass: 1 }));
   assert.equal(getReviews(used)[0].due, '2027-01-03');
   assert.equal(nextLessonChecks(lessonItems.filter(item => !item.guided), used, skill)[0].id, second.id);
 });

@@ -1,5 +1,6 @@
+import { familyFreshAttempts } from './question-families.mjs';
 import { allocatedFocus, weekStart } from './study-allocation.mjs';
-import { addDays, attemptFreshness, getReviews, localDate, skills } from './model.mjs';
+import { addDays, attemptFreshness, getReviews, localDate, passedRetest, skills } from './model.mjs';
 
 export const defaultWeeklyGoal = 180;
 // College Board publishes domain-level shares, not individual skill frequencies.
@@ -63,16 +64,19 @@ const difficultyLevels = ['Easy', 'Medium', 'Hard'];
 const difficultyWindow = 20;
 const masteryAccuracy = .85;
 
-export function recentIndependentAccuracy(attempts, today = localDate()) {
+export function recentIndependentAccuracy(attempts, today = localDate(), lookup) {
   const counts = Object.fromEntries(dailySections.map(section => [section,
-    Object.fromEntries(difficultyLevels.map(level => [level, { total: 0, correct: 0 }]))]));
-  const recent = attemptFreshness(attempts.filter(row => row.date <= today)).reverse();
+    Object.fromEntries(difficultyLevels.map(level => [level, { total: 0, correct: 0, promotion: 0 }]))]));
+  const recent = familyFreshAttempts(attemptFreshness(attempts.filter(row => row.date <= today)), lookup).reverse();
   for (const row of recent) {
     if (!independent(row) || !['correct', 'guess', 'miss'].includes(row.outcome)) continue;
     const tally = counts[skills[row.skill]?.section]?.[row.level];
     if (!tally || tally.total === difficultyWindow) continue;
     tally.total++;
     tally.correct += Number(row.outcome !== 'miss');
+    // Older results can still count when they were timed and have no recorded confidence.
+    tally.promotion += Number(row.outcome === 'correct' && row.confidence !== 'low' &&
+      (['medium', 'high'].includes(row.confidence) || row.timed));
   }
   return counts;
 }
@@ -86,10 +90,11 @@ export function practiceExposure(state) {
 }
 
 function dailyCandidates(bank, state, today) {
-  const accuracy = recentIndependentAccuracy(state.attempts, today);
+  const lookup = Object.fromEntries(bank.map(item => [item.id, item]));
+  const accuracy = recentIndependentAccuracy(state.attempts, today, lookup);
   const mastery = Object.fromEntries(dailySections.map(section => {
-    const { correct, total } = accuracy[section].Medium;
-    return [section, total === difficultyWindow && correct / total >= masteryAccuracy];
+    const { promotion, total } = accuracy[section].Medium;
+    return [section, total === difficultyWindow && promotion / total >= masteryAccuracy];
   }));
   const seen = practiceExposure(state);
   const eligible = bank.filter(item => !item.guided && !item.reserved &&
@@ -211,7 +216,7 @@ export function recoveredQuestions(attempts, today) {
     if (row.outcome === 'miss') {
       pending.push(row.date);
       misses.set(row.skill, pending);
-    } else if (row.reviewPass && row.outcome === 'correct' && row.confidence !== 'low' && pending[0] < row.date) {
+    } else if (row.reviewPass && passedRetest(row) && pending[0] < row.date) {
       pending.shift();
       recovered++;
     }

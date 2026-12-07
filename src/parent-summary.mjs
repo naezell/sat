@@ -1,3 +1,6 @@
+import { marchPriorities } from './march-priorities.mjs';
+import { questionById } from './question-bank.mjs';
+import { scoreBenchmarks } from './score-benchmarks.mjs';
 import { masteryLabels } from './skill-mastery.mjs';
 import { bluebookTrend, getReviews, skills } from './model.mjs';
 import { studySnapshot, rankDailySkills } from './daily-session.mjs';
@@ -11,11 +14,14 @@ export function parentSummary(state, today, savedAt = null, mastery) {
   const checks = state.calendarChecks ?? {};
   const due = getReviews(state.attempts, state.retestDates).find(row => row.due <= today);
   const needsWork = rankDailySkills(state.attempts, today).filter(row => row.errors);
-  const focus = needsWork[0];
+  const { correction, focus } = marchPriorities(state, today, questionById);
+  const official = scoreBenchmarks(state.scores, today).official;
   const held = [...new Set(weeklyReview(state, today).transfer.filter(row => row.held).map(row => skills[row.skill].label))];
   const age = Date.now() - Date.parse(savedAt);
   return {
     held,
+    focus: focus.slice(0, state.study?.minutes === 10 ? 1 : 2),
+    ...(official ? { official: { date: official.date, total: official.total, math: official.math, reading: official.reading } } : {}),
     ...(mastery ? { mastery: {
       counts: Object.fromEntries(Object.keys(masteryLabels).map(tier => [tier, Object.values(mastery).filter(row => row.tier === tier).length])),
       traps: Object.entries(mastery).filter(([, row]) => row.highMisses >= 2).sort((a, b) => b[1].highMisses - a[1].highMisses)
@@ -24,7 +30,10 @@ export function parentSummary(state, today, savedAt = null, mastery) {
     } } : {}),
     next: summary.pendingReview ? 'Finish the Bluebook debrief.' :
       due ? 'Complete the fresh retest for ' + skills[due.skill].label.toLowerCase() + '.' :
-      focus ? 'Practice ' + skills[focus.skill].label.toLowerCase() + ' on fresh questions.' :
+      correction?.status === 'repair' ? 'Review a recent mistake in ' + skills[correction.entry.skill].label.toLowerCase() + '.' :
+      correction?.status === 'held' ? 'Check ' + skills[correction.entry.skill].label.toLowerCase() + ' on official practice.' :
+      focus[0]?.skill ? 'Practice ' + skills[focus[0].skill].label.toLowerCase() + ' on fresh questions.' :
+      focus[0]?.domain ? 'Take a short section diagnostic to narrow the score report’s domain signal.' :
       state.runs.some(row => row.kind === 'progress-baseline') ? 'Continue the next recommended practice on Today.' :
       'Start the two-section baseline quick check.',
     savedAt, stale: Number.isFinite(age) && age > 7 * 86400000,

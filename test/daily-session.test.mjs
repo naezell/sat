@@ -93,9 +93,9 @@ test('difficulty evidence uses the latest 20 independent first answers per secti
     attempt('rw', 'evidence', 'correct', { level: 'Medium' }),
   ];
   assert.deepEqual(recentIndependentAccuracy(attempts, today), {
-    Math: { Easy: { correct: 0, total: 0 }, Medium: { correct: 17, total: 20 }, Hard: { correct: 0, total: 1 } },
+    Math: { Easy: { correct: 0, total: 0, promotion: 0 }, Medium: { correct: 17, total: 20, promotion: 16 }, Hard: { correct: 0, total: 1, promotion: 0 } },
     'Reading and Writing': {
-      Easy: { correct: 1, total: 1 }, Medium: { correct: 1, total: 1 }, Hard: { correct: 0, total: 0 },
+      Easy: { correct: 1, total: 1, promotion: 1 }, Medium: { correct: 1, total: 1, promotion: 1 }, Hard: { correct: 0, total: 0, promotion: 0 },
     },
   });
 });
@@ -149,7 +149,7 @@ test('gap uses the latest entered Bluebook split, ignores other sources and does
 
 test('each independent fresh retest pass can recover one earlier miss on the same skill', () => {
   const old = { date: '2026-11-27' };
-  const pass = { reviewPass: 1 };
+  const pass = { reviewPass: 1, timed: true };
   const rows = [
     attempt('miss', 'systems', 'miss', old),
     attempt('miss', 'systems', 'miss', old),
