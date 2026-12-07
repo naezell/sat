@@ -82,7 +82,7 @@ test('guidance schedules a distinct reserved check and cannot complete it', () =
   assert.deepEqual(getReviews([first, another]), [{ skill, due: '2026-11-22', stage: 1 }]);
   const [check] = nextLessonChecks(lessonItems.filter(item => !item.guided), [first, another], skill);
   assert.notEqual(check.id, first.ref);
-  assert.deepEqual(getReviews([first, another, { ...first, id: '3', guided: false, ref: check.id, date: '2026-11-23' }]),
+  assert.deepEqual(getReviews([first, another, { ...first, id: '3', guided: false, ref: check.id, date: '2026-11-23', timed: true, reviewPass: 1 }]),
     [{ skill, due: '2026-11-28', stage: 2 }]);
 });
 

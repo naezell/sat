@@ -1,3 +1,5 @@
+import { hardMathDepth } from './hard-math-depth.mjs';
+import { distinctQuestionFamilies, unseenQuestionFamilies } from './question-families.mjs';
 import { advancedReading } from './advanced-reading.mjs';
 import { hardCoverageMath } from './hard-coverage-math.mjs';
 import { hardCoverageReading } from './hard-coverage-reading.mjs';
@@ -18,7 +20,7 @@ import { rotationQuestions } from './rotation-questions.mjs';
 // Fixed forms and diagnostics keep their own items. Also exclude dedicated
 // checks, guided items, and clinic prompts that need a special response UI.
 export const dailyPractice = [
-  ...coachItems, ...expandedPractice, ...questions, ...readingPractice,
+  ...hardMathDepth, ...coachItems, ...expandedPractice, ...questions, ...readingPractice,
   ...adaptiveItems.filter(item => !['setup', 'concept', 'reserve'].includes(item.mode)),
   ...calculatorItems.filter(item => item.topic === 'mixed'), ...methodRepairItems.filter(item => item.topic === 'repair'),
   ...pacingItems,
@@ -29,14 +31,9 @@ export const dailyPractice = [
 
 export const hardPracticeSkills = [...new Set(dailyPractice.filter(item => item.level === 'Hard').map(item => item.skill))];
 
-export function freshHardPractice(state, skill) {
-  const seen = practiceExposure(state);
-  const items = [];
-  for (const item of dailyPractice) {
-    if (item.level !== 'Hard' || item.skill !== skill || seen.has(item.id.toLowerCase())) continue;
-    items.push(item);
-    seen.add(item.id.toLowerCase());
-    if (items.length === 4) break;
-  }
-  return items;
+const dailyById = Object.fromEntries(dailyPractice.map(item => [item.id, item]));
+
+export function freshHardPractice(state, skill, lookup = dailyById) {
+  const candidates = dailyPractice.filter(item => item.level === 'Hard' && item.skill === skill);
+  return distinctQuestionFamilies(unseenQuestionFamilies(candidates, practiceExposure(state), lookup)).slice(0, 4);
 }

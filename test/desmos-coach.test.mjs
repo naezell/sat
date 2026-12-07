@@ -37,3 +37,13 @@ test('coach grades fractions and flags setup traps without grading unrecognized 
   assert.match(reviewDesmosDrill(lesson('bracket-regression'), 0, 'desmos', 'x_1=[1...10]\n[4a+3b,5a-2b]~[26,21]', '7').notes[0], /scalar/);
   assert.equal(reviewDesmosDrill(lesson('system'), 1, 'hand', 'different approach', '3.236').correct, true);
 });
+
+test('worked Desmos entries have balanced delimiters and the radical fit is copyable', () => {
+  for (const lesson of desmosCoachLessons) for (const drill of lesson.drills) {
+    assert.equal((drill.solution.match(/`/g) ?? []).length % 2, 0, lesson.id);
+    for (const [, line] of drill.solution.matchAll(/`([^`]+)`/g)) {
+      assert.equal((line.match(/\(/g) ?? []).length, (line.match(/\)/g) ?? []).length, line);
+    }
+  }
+  assert.match(desmosCoachLessons.find(lesson => lesson.id === 'custom-regression').drills[0].solution, /`y_1~a\*sqrt\(x_1\)\+c`/);
+});

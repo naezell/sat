@@ -16,3 +16,26 @@ export function unseenQuestionFamilies(items, references, lookup) {
   return items.filter(item => !exposed.has('id:' + item.id.toLowerCase()) &&
     questionFamilyKeys(item).every(key => !exposed.has(key)));
 }
+
+// Apply to chronological attempts so the first exposure owns the evidence.
+export function familyFreshAttempts(attempts, lookup = {}) {
+  const seen = new Set();
+  return attempts.map(row => {
+    const item = lookup[row.ref.trim().toLowerCase()];
+    if (!item?.prompt) return row;
+    const keys = questionFamilyKeys(item);
+    const fresh = row.fresh && keys.every(key => !seen.has(key));
+    for (const key of keys) seen.add(key);
+    return fresh === row.fresh ? row : { ...row, fresh };
+  });
+}
+
+export function distinctQuestionFamilies(items) {
+  const used = new Set();
+  return items.filter(item => {
+    const keys = questionFamilyKeys(item);
+    const distinct = keys.every(key => !used.has(key));
+    for (const key of keys) used.add(key);
+    return distinct;
+  });
+}

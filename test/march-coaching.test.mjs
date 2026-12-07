@@ -34,9 +34,9 @@ test('matched practice schedules a delayed check only when both questions were a
   const repaired = markMethodPractice(notes, pair, date);
   assert.equal(repaired[0].repairedOn, date);
   assert.equal(getReviews(repaired)[0].due, '2026-12-02');
-  const firstCheck = entry(10, { date: '2026-12-02', outcome: 'correct', ref: 'calc-repair-nonlineareq-3' });
+  const firstCheck = entry(10, { date: '2026-12-02', outcome: 'correct', ref: 'calc-repair-nonlineareq-3', timed: true, reviewPass: 1 });
   assert.equal(getReviews([...repaired, firstCheck])[0].due, '2026-12-07');
-  const secondCheck = entry(11, { date: '2026-12-07', outcome: 'correct', ref: 'calc-repair-nonlineareq-4' });
+  const secondCheck = entry(11, { date: '2026-12-07', outcome: 'correct', ref: 'calc-repair-nonlineareq-4', timed: true, reviewPass: 2 });
   assert.equal(getReviews([...repaired, firstCheck, secondCheck]).length, 0);
 });
 

@@ -138,6 +138,7 @@ export function validateState(data) {
       cause: enumHas(causes, record.cause) ? record.cause : '',
       step: cleanText(record.step, 250), cue: cleanText(record.cue, 250),
       level: levels.includes(record.level) ? record.level : 'Unknown',
+      ...(record.setupShown === true ? { setupShown: true } : {}),
       ...(Number.isSafeInteger(record.sequenceAt) && record.sequenceAt > 0 ? { sequenceAt: record.sequenceAt } : {}),
       ...(record.masteryRetest === true ? { masteryRetest: true } : {}),
       ...([1, 2, 3].includes(record.masteryReviewDays) ? { masteryReviewDays: record.masteryReviewDays } : {}),
@@ -148,6 +149,7 @@ export function validateState(data) {
       ...(validDate(record.alternateReviewedOn) && record.alternateReviewedOn >= record.date && record.diagnosis ?
         { alternateReviewedOn: record.alternateReviewedOn } : {}),
       ...(inRange(record.reviewPass, 1, 2) ? { reviewPass: record.reviewPass } : {}),
+      ...(record.reviewTarget === true ? { reviewTarget: true } : {}),
       ...(['target', 'sign', 'entry', 'boundary', 'scope', 'relationship', 'none'].includes(record.checkIssue) ?
         { checkIssue: record.checkIssue } : {}),
       ...(['desmos', 'entry', 'distractor'].includes(record.precision) ? { precision: record.precision } : {}),
@@ -207,7 +209,7 @@ export function validateState(data) {
       throw new Error('The backup contains an invalid drill result.');
     }
     const [dailyKind, dailySkill, extra] = typeof record.dailyStep === 'string' ? record.dailyStep.split(':') : [];
-    const dailyStep = (record.dailyStep === 'mixed' && record.kind === 'daily-mix') ||
+    const dailyStep = (record.dailyStep === 'mixed' && ['daily-mix', 'mastery-mix'].includes(record.kind)) ||
       (!extra && ((record.kind === 'lesson' && dailyKind === 'focus') || (record.kind === 'retest' && dailyKind === 'retest')) &&
         validStep({ kind: dailyKind, skill: dailySkill }));
     return {
@@ -216,12 +218,12 @@ export function validateState(data) {
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mastery-mix', 'mastery-sprint', 'mastery-desmos', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mastery-mix', 'mastery-sprint', 'mastery-desmos', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab', 'short-check', 'short-study'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && !record.repeated && ['linear', 'grammar'].includes(record.readingOrder) &&
         inRange(record.orderBlank, 0, record.total) ? { readingOrder: record.readingOrder, orderBlank: record.orderBlank } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b', 'hard'].includes(record.readingForm) ?
         { readingForm: record.readingForm, repeated: bool(record.repeated) } : {}),
-      ...(['hard-math', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'daily-mix'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
+      ...(['hard-math', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'daily-mix', 'short-check', 'short-study'].includes(record.kind) ? { repeated: bool(record.repeated) } : {}),
       ...(record.accuracy && ['routine', 'usual', 'flagged', 'recovery'].includes(record.accuracy.form) &&
         ['math', 'reading'].includes(record.accuracy.section) && ['blank', 'recovered', 'reversed'].every(k =>
           inRange(record.accuracy[k], 0, record.total)) ? { accuracy: {
@@ -309,7 +311,7 @@ export function validateState(data) {
       ...(validDate(row.completed) && row.completed >= row.date ? { completed: row.completed } : {}) })) : undefined;
   const bluebookCheckpoints = Array.isArray(data.bluebookCheckpoints) ? data.bluebookCheckpoints.filter(row =>
     validDate(row?.target) && validDate(row.scheduled) && validDate(row.actualDate) && row.actualDate <= row.target &&
-    [91, 70, 49, 28, 7].some(offset => addDays(row.target, -offset) === row.scheduled) &&
+    [91, 70, 49, 28, 14, 7].some(offset => addDays(row.target, -offset) === row.scheduled) &&
     cleanText(row.form, 70) && inRange(row.finishedAt, 1, 253402300799999)).slice(-100).map(row => ({
       target: row.target, scheduled: row.scheduled, actualDate: row.actualDate, form: cleanText(row.form, 70), finishedAt: row.finishedAt,
       ...(inRange(row.debriefedAt, row.finishedAt, 253402300799999) ? { debriefedAt: row.debriefedAt } : {}),
@@ -327,6 +329,8 @@ export function validateState(data) {
     .slice(-2500).map(row => ({ id: row.word + '/' + row.date, word: row.word, date: row.date,
       correct: row.correct, seconds: row.seconds })) : undefined;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(data.mathGoal === null || scaled(data.mathGoal, 200, 800) && scaled(data.goal - data.mathGoal, 200, 800) ?
+      { mathGoal: data.mathGoal } : {}),
     ...(vocabReviews ? { vocabReviews: [...new Map(vocabReviews.map(row => [row.id, row])).values()] } : {}),
     ...(bluebookCheckpoints ? { bluebookCheckpoints: [...new Map(bluebookCheckpoints.map(row =>
       [row.target + '/' + row.scheduled, row])).values()] } : {}),
@@ -376,6 +380,11 @@ export function attemptFreshness(attempts) {
   });
 }
 
+export function passedRetest(attempt) {
+  return attempt.fresh && attempt.timed && attempt.outcome === 'correct' && attempt.confidence !== 'low' &&
+    !attempt.guided && !attempt.trial && !attempt.hintsUsed && !attempt.setupShown;
+}
+
 export function getReviews(attempts, dates = []) {
   const moved = new Map(dates.map(row => [`${row.skill}/${row.stage}/${row.original}`, row.date]));
   const scheduled = (skill, due, stage) => {
@@ -387,35 +396,35 @@ export function getReviews(attempts, dates = []) {
     attempt.repairedOn ? [attempt, { skill: attempt.skill, date: attempt.repairedOn, repairEvent: true }] : [attempt]);
   timeline.sort((a, b) => a.date.localeCompare(b.date) || Number(Boolean(a.repairEvent)) - Number(Boolean(b.repairEvent)));
   for (const attempt of timeline) {
-    if (attempt.outcome === 'skipped' && !attempt.transferCheck) continue;
-    const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null };
+    const previous = bySkill.get(attempt.skill) ?? { evidence: [], review: null, cleared: false };
+    const review = previous.review;
+    const earlier = (date, stage = 1) => {
+      const proposed = scheduled(attempt.skill, date, stage);
+      if (!review || (!review.originalDue && proposed.due < review.due)) previous.review = proposed;
+    };
     if (attempt.repairEvent) {
-      previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
-      bySkill.set(attempt.skill, previous);
-      continue;
-    }
-    const independent = attempt.outcome === 'correct' && attempt.confidence !== 'low' &&
-      !attempt.hintsUsed && !attempt.setupShown && (attempt.masteryReviewDays !== 1);
-    if (attempt.guided && !previous.review) {
-      previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
-    }
-    if (!independent) {
-      previous.evidence = previous.evidence.filter(day => day >= addDays(attempt.date, -21));
-      previous.evidence.push(attempt.date);
-      if (!attempt.masteryReviewDays && (previous.evidence.length >= 2 || previous.review || attempt.transferCheck)) {
-        previous.review = scheduled(attempt.skill, addDays(attempt.date, 2), 1);
-      }
-    } else if (!attempt.guided && previous.review && attempt.date >= previous.review.due) {
-      if (previous.review.stage === 1) {
-        previous.review = scheduled(attempt.skill, addDays(attempt.date, 5), 2);
-      } else {
+      earlier(addDays(attempt.date, 2));
+    } else if (review && attempt.date >= review.due && attempt.reviewPass === review.stage && passedRetest(attempt)) {
+      previous.review = review.stage === 1 ? scheduled(attempt.skill, addDays(attempt.date, 5), 2) : null;
+      if (!previous.review) {
         previous.evidence = [];
-        previous.review = null;
+        previous.cleared = true;
       }
-    }
-    if (attempt.masteryReviewDays && !previous.review?.originalDue) {
-      const proposed = scheduled(attempt.skill, addDays(attempt.date, attempt.masteryReviewDays), 1);
-      if (!previous.review || previous.review.due > proposed.due) previous.review = proposed;
+    } else if (review && attempt.reviewTarget && attempt.date >= review.due && !attempt.reviewPass) {
+      previous.review = scheduled(attempt.skill, addDays(attempt.date, attempt.masteryReviewDays ?? 2), 1);
+    } else {
+      if (attempt.guided) earlier(addDays(attempt.date, 2));
+      const needsWork = ['miss', 'guess', 'help'].includes(attempt.outcome) || attempt.confidence === 'low' ||
+        (attempt.outcome === 'skipped' && attempt.transferCheck);
+      if (needsWork && !attempt.guided && !attempt.hintsUsed && !attempt.setupShown) {
+        previous.evidence = previous.evidence.filter(day => day >= addDays(attempt.date, -21));
+        previous.evidence.push(attempt.date);
+        if (previous.evidence.length >= 2 || previous.cleared || attempt.transferCheck ||
+            (!review && (attempt.outcome === 'guess' || attempt.confidence === 'low'))) {
+          earlier(addDays(attempt.date, attempt.masteryReviewDays ?? 2));
+        }
+      }
+      if (attempt.masteryReviewDays) earlier(addDays(attempt.date, attempt.masteryReviewDays));
     }
     bySkill.set(attempt.skill, previous);
   }

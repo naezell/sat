@@ -61,7 +61,7 @@ test('retest date changes persist and early answers do not skip the new due date
   const initial = { ...emptyState(), attempts: [attempt('first'), attempt('second')] };
   const moved = validateState({ ...initial,
     retestDates: [{ skill: 'systems', stage: 1, original: '2026-12-09', date: '2026-12-12' }] });
-  const correct = attempt('third', { outcome: 'correct', date: '2026-12-09' });
+  const correct = attempt('third', { outcome: 'correct', date: '2026-12-09', timed: true, reviewPass: 1 });
   assert.deepEqual(getReviews([...moved.attempts, correct], moved.retestDates),
     [{ skill: 'systems', stage: 1, due: '2026-12-12', originalDue: '2026-12-09' }]);
   assert.deepEqual(getReviews([...moved.attempts, { ...correct, date: '2026-12-12' }], moved.retestDates),

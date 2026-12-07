@@ -18,13 +18,13 @@ test('review requires distinct problems, ignores guess and repeat as mastery, an
   assert.deepEqual(getReviews(attempts), [{ skill: 'systems', stage: 1, due: '2026-11-23' }]);
   attempts.push(entry('A1', '2026-11-23', { outcome: 'correct' }));
   assert.equal(getReviews(attempts)[0].stage, 1);
-  attempts.push(entry('A3', '2026-11-23', { outcome: 'correct', confidence: 'low' }));
+  attempts.push(entry('A3', '2026-11-23', { outcome: 'correct', confidence: 'low', timed: true, reviewTarget: true }));
   assert.equal(getReviews(attempts)[0].due, '2026-11-25');
-  attempts.push(entry('A4', '2026-11-25', { outcome: 'correct' }));
+  attempts.push(entry('A4', '2026-11-25', { outcome: 'correct', timed: true, reviewPass: 1 }));
   assert.deepEqual(getReviews(attempts), [{ skill: 'systems', stage: 2, due: '2026-11-30' }]);
   attempts.push(entry('A5', '2026-11-25', { outcome: 'correct' }));
   assert.equal(getReviews(attempts)[0].stage, 2);
-  attempts.push(entry('A6', '2026-11-30', { outcome: 'correct' }));
+  attempts.push(entry('A6', '2026-11-30', { outcome: 'correct', timed: true, reviewPass: 2 }));
   assert.deepEqual(getReviews(attempts), []);
 });
 

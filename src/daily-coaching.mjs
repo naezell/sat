@@ -6,13 +6,11 @@ export const minutesByStep = { retest: 5, focus: 8, mixed: 10, 'warm-up': 5, voc
 
 export function fitDailySession(steps, runs, date, budget) {
   const completed = new Set(runs.filter(row => row.date === date).map(row => row.dailyStep));
-  let remaining = budget;
+  let remaining = budget - steps.filter(step => completed.has(dailyStepKey(step)))
+    .reduce((total, step) => total + minutesByStep[step.kind], 0);
   return steps.filter(step => {
     const minutes = minutesByStep[step.kind];
-    if (completed.has(dailyStepKey(step))) {
-      remaining -= minutes;
-      return false;
-    }
+    if (completed.has(dailyStepKey(step))) return false;
     if (remaining < minutes) return false;
     remaining -= minutes;
     return true;

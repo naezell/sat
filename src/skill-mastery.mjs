@@ -1,7 +1,7 @@
 import { addDays, getReviews, skills } from './model.mjs';
 import { questionFamilyKeys } from './question-families.mjs';
 
-export const masteryModelVersion = 1;
+export const masteryModelVersion = 2;
 export const difficulty = { Easy: -1, Medium: 0, Hard: 1 };
 export const masteryLabels = {
   exploring: 'Exploring', building: 'Building', exam_ready: 'Exam Practice Ready', verified_hard: 'Verified on a Delayed Hard Check',

@@ -30,8 +30,8 @@ test('coach queues only independent recent evidence and knows which mistakes wer
 test('repair schedules from the review date and fresh later checks advance both stages', () => {
   const answer = attempt('original', { repairedOn: '2026-12-13', cue: 'Set the other coordinate to zero.' });
   const early = attempt('early', { date: '2026-12-14', outcome: 'correct' });
-  const ready = attempt('fresh1', { date: '2026-12-15', outcome: 'correct', timed: true });
-  const second = attempt('fresh2', { date: '2026-12-20', outcome: 'correct', timed: true });
+  const ready = attempt('fresh1', { date: '2026-12-15', outcome: 'correct', timed: true, reviewPass: 1 });
+  const second = attempt('fresh2', { date: '2026-12-20', outcome: 'correct', timed: true, reviewPass: 2 });
   const exported = validateState({ ...emptyState(), attempts: [answer, early] });
   assert.equal(exported.attempts[0].outcome, 'miss');
   assert.equal(exported.attempts[0].repairedOn, answer.repairedOn);

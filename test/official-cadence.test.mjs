@@ -17,13 +17,13 @@ const day = 86_400_000;
 const scores = { total: 1400, math: 690, reading: 710 };
 const study = testDate => ({ testDate, sessions: 4 });
 
-test('calendar works backward by three weeks from each of the three SAT dates', () => {
+test('calendar spaces early sittings and reserves a final form about two weeks before test day', () => {
   for (const target of [march, may, '2027-06-05']) {
     const state = { ...emptyState(), study: study(target) };
     assert.equal(satTarget(state), target);
     const schedule = bluebookCalendar(state, target);
-    assert.equal(schedule.at(-1).date, addDays(target, -7));
-    for (let index = 1; index < schedule.length; index++) {
+    assert.equal(schedule.at(-1).date, addDays(target, -14));
+    for (let index = 1; index < schedule.length - 1; index++) {
       assert.equal(schedule[index].date, addDays(schedule[index - 1].date, 21));
     }
   }

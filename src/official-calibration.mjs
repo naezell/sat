@@ -1,3 +1,4 @@
+import { familyFreshAttempts } from './question-families.mjs';
 import { addDays, attemptFreshness, skills } from './model.mjs';
 
 const outcomes = ['correct', 'guess', 'miss', 'skipped'];
@@ -19,7 +20,7 @@ export function officialCalibration(state, today, byId) {
   const since = addDays(today, -41);
   const attempts = state.attempts.filter(row => row.date <= today);
   const app = new Map();
-  for (const row of attemptFreshness(attempts).reverse()) {
+  for (const row of familyFreshAttempts(attemptFreshness(attempts), byId).reverse()) {
     const item = byId[row.ref];
     if (!independent(row) || row.assignmentId || !row.timed || !item?.choices || item.skill !== row.skill ||
         item.level !== 'Hard' || row.level !== 'Hard' || row.date < since || !outcomes.includes(row.outcome)) continue;

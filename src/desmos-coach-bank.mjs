@@ -151,7 +151,7 @@ export const desmosCoachLessons = [
       },
       {
         "prompt": "For what c do y=x²+4x+9 and y=2x+c intersect exactly once?",
-        "solution": "**Enter** `y=x^2+2x+9`, `y=c`. Add c as a slider if visualizing the horizontal line. Tap (−1,8) on the parabola, then set c=8. **Answer 8.** The difference expression is (x+1)²+8.",
+        "solution": "**Subtract 2x from both sides of the intersection equation.** Then enter `y=x^2+2x+9` and `y=c`. Add c as a slider if visualizing the horizontal line. Tap (−1,8) on the parabola, then set c=8. **Answer 8.** The difference expression is (x+1)²+8.",
         "answer": 8
       }
     ]
@@ -318,7 +318,7 @@ export const desmosCoachLessons = [
     "drills": [
       {
         "prompt": "The points (0,4), (4,10), (9,13), and (16,16) lie on y=a√x+c. Find the predicted value at x=25.",
-        "solution": "**Enter** the four rows, `y_1~a*sqrt(x_1)+c), `a*sqrt(25)+c`. **Answer 19.** a=3 and c=4 satisfy all rows.",
+        "solution": "**Enter** the four rows, `y_1~a*sqrt(x_1)+c`, `a*sqrt(25)+c`. **Answer 19.** a=3 and c=4 satisfy all rows.",
         "answer": 19
       },
       {
