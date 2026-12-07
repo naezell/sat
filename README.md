@@ -129,3 +129,11 @@ Open **Today → Mastery Map** and enable the pilot. Adaptive Mix selects up to 
 Mastery tiers describe independent practice evidence. Bluebook and official SAT results are the scaled benchmarks. The rating uses authored difficulty labels and ranks available items around a soft expected-accuracy target. Due checks share the existing retest queue. Turning off the pilot restores the standard daily mix. Checks already earned stay scheduled.
 
 Family sync continues to save attempts and revision history. The optional `GET /api/skill-mastery` projection is scoped to the signed-in account. Apply `drizzle/0003_skill_mastery_state.sql` to create the D1 cache before deploying. Parent summaries show mastery for students who enable the pilot.
+
+## Targeted lessons and test-day playbook
+
+Open **Learn → Step-by-step lessons** for percentages, conditional probability, inference scope, and comparisons in evidence. **Try it first** checks the first move. **Walk me through it** gives a worked example and practice on that move. **Change one thing** asks you to solve two cases before showing how one detail changes the reasoning.
+
+Solving the full practice problem opens a correction check in **Today** after two days. The first clean timed pass schedules a different check five days later. Both checks use reserved questions about the same reasoning step and appear in a mix. **Correction checks** shows the evidence from each pass.
+
+Open **Test-day readiness → Test-day playbook** to compare pacing routines in each section and algebra versus Desmos on linear systems and nonlinear equations. Completed paired trials show accuracy, blanks, and time. Consistent results add a rule to the printable playbook.

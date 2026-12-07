@@ -62,6 +62,13 @@ const firstPacingItems = Object.entries(accuracyForms).flatMap(([form], index) =
 export const pacingRounds = [1, 2];
 export const accuracyItems = [...firstPacingItems, ...secondPacingItems];
 
+export function completedPacingPairs(runs, section) {
+  const trials = runs.filter(row => row.accuracy?.section === section && !row.repeated);
+  return pacingRounds.map(round => ['usual', 'flagged'].map(form =>
+    trials.find(row => row.accuracy.form === form && (row.accuracy.round ?? 1) === round)))
+    .filter(([usual, flagged]) => usual && flagged?.accuracy.reviewed);
+}
+
 export function accuracySet(state, form, section, round = 1) {
   if (!pacingRounds.includes(round) || (round === 2 && form === 'routine') || !Object.hasOwn(accuracyForms, form) || !Object.hasOwn(accuracySections, section)) return [];
   // Alternate which matched form gets the coached condition. An account's first choice stays fixed across devices.

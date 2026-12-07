@@ -358,3 +358,9 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 .login-card { max-width: 31rem; margin: 2rem auto; }
 .login-card form { margin-top: 1rem; }
 .login-card .field { margin-bottom: .75rem; }
+
+@media print {
+  body:has(.playbook-page) :is(.site-header, .skip, .no-print, #notice) { display: none; }
+  .playbook-page { color: #000; }
+  .playbook-page .card { box-shadow: none; }
+}

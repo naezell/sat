@@ -1,4 +1,5 @@
 import { methodPairs, methodRepairItems } from './math-method-repair.mjs';
+import { playbookMethodPairs } from './test-playbook.mjs';
 import { grade } from './model.mjs';
 import { endVisit } from './study-plan.mjs';
 
@@ -93,7 +94,7 @@ function median(values) {
 
 export function comparisonResults(items) {
   const byId = new Map(items.map(entry => [entry.question ?? entry.ref, entry]));
-  const pairs = [...comparisonPairs, ...methodPairs].flatMap(ids => {
+  const pairs = [...comparisonPairs, ...methodPairs, ...playbookMethodPairs].flatMap(ids => {
     const pair = ids.map(id => byId.get(id));
     if (!pair.every(Boolean)) return [];
     return [pair[0].strategy === 'desmos' ? pair.reverse() : pair];

@@ -3,6 +3,9 @@ import { classifyAttempt, deriveSkillMastery, masteryLabels } from './skill-mast
 import { hardMathDepth } from './hard-math-depth.mjs';
 import { marchPriorities } from './march-priorities.mjs';
 import { scoreBenchmarks, sectionGoals } from './score-benchmarks.mjs';
+import { focusedLessons } from './focused-lessons.mjs';
+import { answerFocusedQuestion, focusedApplicationAttempt, focusedProgress, focusedQuestion, nextFocusedQuestion, startFocusedLesson } from './focused-learning.mjs';
+import { testDayPlaybook, freshPlaybookPairs, playbookMethodItems } from './test-playbook.mjs';
 import { shortPractice, shortSetMinutes } from './short-practice.mjs';
 import { distinctQuestionFamilies, unseenQuestionFamilies } from './question-families.mjs';
 import { demoProfiles, demoStudent } from './demo-students.mjs';
@@ -38,7 +41,7 @@ import { calibrationBatchRows, officialCalibration, officialTransferSkill } from
 import { officialOutcomes, parseOfficialLog, officialAttempts } from './official-log.mjs';
 import { precisionItems, precisionLabels, precisionResult } from './precision-drills.mjs';
 import { confidencePatterns, weeklyReview, plateauReport, formInventory } from './coach-reports.mjs';
-import { accuracyItems, accuracySet, accuracyForms, accuracySections, pacingRounds, checkIssues } from './accuracy-practice.mjs';
+import { accuracyItems, accuracySet, accuracyForms, accuracySections, pacingRounds, completedPacingPairs, checkIssues } from './accuracy-practice.mjs';
 import { diagnosisItems, mixedTransferItems, labAvailable, diagnosisResult, diagnosisPriority, alternateCandidate, transferSet, pendingTransfer } from './skill-lab.mjs';
 import { proofRetests, unseenProofRetests } from './reading-proof.mjs';
 import { patternLabels, pointLossPatterns, markMethodPractice, markProofPractice } from './march-coaching.mjs';
@@ -146,6 +149,7 @@ let result;
 let editing;
 let prefillSkill;
 let activeLesson;
+let focusedSession;
 let activeGraph;
 let calculatorTopic;
 let desmosDrill;
@@ -291,7 +295,7 @@ function esc(value = '') {
   })[char]);
 }
 
-const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'calendar', 'vocabulary', 'family', 'mastery'];
+const pageNames = ['today', 'practice', 'learn', 'log', 'progress', 'start', 'desmos', 'speed', 'plan', 'coach', 'debrief', 'clinic', 'quality', 'pilot', 'lab', 'accuracy', 'precision', 'weekly', 'official', 'readiness', 'playbook', 'calendar', 'vocabulary', 'family', 'mastery'];
 const page = () => pageNames.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
 const dateLabel = value => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', year: 'numeric',
@@ -314,7 +318,17 @@ const options = (values, value) => Object.entries(values).map(([id, label]) =>
   `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p class="lead">${subtitle}</p></div>`;
 
-function reviewSet(skill) {
+let focusedSnapshot;
+function exactChecks(today = localDate()) {
+  if (focusedSnapshot?.state !== state || focusedSnapshot.today !== today) {
+    const rows = Object.fromEntries(Object.entries(focusedLessons).map(([skill, lesson]) =>
+      [skill, focusedProgress(lesson, state, today, quizById)]));
+    focusedSnapshot = { state, today, rows };
+  }
+  return focusedSnapshot.rows;
+}
+
+function reviewSet(skill, includeFocused = true) {
   const exposure = practiceExposure(state);
   for (const form of state.mockOpened ?? []) {
     if (form !== 'hard') for (const item of Object.values(openedMockBank(form)).flat()) exposure.add(item.id);
@@ -342,7 +356,9 @@ function reviewSet(skill) {
     ...reserved, ...extraReserved,
     ...reviewItems.filter(item => item.skill === skill),
   ], prior.map(row => row.ref), quizById);
-  if (!targets.length) return [];
+  const exact = includeFocused ? exactChecks()[skill] : null;
+  const focusedTarget = exact?.due <= localDate() ? exact.target : null;
+  if (!focusedTarget && !targets.length) return [];
   if (state.masteryEnabled) {
     const mastery = currentMastery()[skill];
     const latest = state.attempts.findLast(row => row.skill === skill && row.masteryReviewDays === 1);
@@ -359,6 +375,11 @@ function reviewSet(skill) {
     otherSkills.add(item.skill);
     return true;
   }).slice(0, 2);
+  if (focusedTarget) {
+    const mix = [...distractors];
+    mix.splice(exact.passes.length ? mix.length : Math.min(1, mix.length), 0, focusedTarget);
+    return mix;
+  }
   if (getReviews(state.attempts, state.retestDates).some(review => review.skill === skill && review.stage === 2)) {
     return [...distractors, targets[0]];
   }
@@ -391,6 +412,7 @@ function queueList(reviews) {
 }
 
 function comparisonChoices(skill) {
+  if (skill?.startsWith('playbook:')) return freshPlaybookPairs(state, skill.slice('playbook:'.length));
   return availableComparisons(state.attempts, state.calculatorSeen ?? [], skill);
 }
 
@@ -804,10 +826,11 @@ function weeklyFocusCard(today, budget) {
         action('retest', 'Start timed check', 'primary', `data-skill="${entry.skill}"`) :
         status === 'held' || status === 'check' && review && !canDailyRetest(entry.skill) ?
           action('start-hard-batch', 'Open official check for this skill', '', `data-skill="${entry.skill}"`) : '';
+    const focused = status === 'repair' && entry.cause !== 'pacing' ? focusedLessons[entry.skill] : null;
     repair = `<p><strong>${esc(skills[entry.skill].label)}</strong> · ${{
-      repair: 'Review this mistake', check: 'Needs a timed check', held: 'Passed on a new question', official: 'Confirmed on official practice',
+      repair: 'Review this mistake', check: 'Needs a timed check', held: 'Passed on a new question', official: 'Passed an official skill batch',
     }[status]}</p><p>${esc(cue)}</p>${review ? `<p class="muted small">Next check · ${dateLabel(review.due)}</p>` : ''}
-      ${next ? `<div class="actions">${next}</div>` : ''}`;
+      ${next || focused ? `<div class="actions">${next}${focused ? action('show-lesson', 'Explore the specific step', '', `data-skill="${focused.skill}"`) : ''}</div>` : ''}`;
   }
   return `<section class="card speed-panel"><h2>${correction ? 'Your next correction' : 'This week’s focus'}</h2>${repair}
     ${selected.length ? `<ul class="line-list">${selected.map(row => row.skill ?
@@ -863,6 +886,7 @@ function todayView() {
       <div><strong>${progress.recovered}</strong><span>Questions recovered</span><small>Earlier misses matched to fresh retest passes</small></div>
     </section>
     ${weeklyFocusCard(today, budget)}
+    ${focusedEvidenceCard(today)}
     ${todayOfficialPlan(today)}
     <div class="actions"><a class="btn" href="#readiness">Test-day readiness</a>
       ${!state.walkthrough && !state.runs.length ? '<a class="btn" href="#start">First-session walkthrough</a>' : ''}</div>
@@ -1260,6 +1284,7 @@ function speedView() {
   const recent = descending(state.runs).filter(entry => ['module', 'reading', 'pacing', 'calc-compare'].includes(entry.kind) ||
     (entry.mock && Object.keys(entry.reviewLeft ?? {}).length)).slice(0, 5);
   return `${heading('Speed Coach', 'Make a good first move, practice a review pass, and see where your time went.')}
+    <div class="actions"><a class="btn" href="#playbook">Test-day playbook</a></div>
     <div class="grid">${Object.entries(speedSections).map(([id, section]) => `<section class="card course-highlight">
       <h2>${section.label}</h2><p class="muted">${section.sprintTime}</p>
       ${state.runs.some(entry => entry.kind === section.sprint) ? '<p class="muted small">This sprint reuses its questions. Use it to rehearse the workflow.</p>' : ''}
@@ -1536,7 +1561,7 @@ function accuracyView() {
   const trial = nextReadingTrial(state);
   const comparison = state.runs.filter(row => row.readingOrder && !row.repeated);
   return `${heading('Accuracy and pacing', 'Use short Module 1-style sets to test your checking and flag-and-return routines.')}
-    <p><a href="#today">Back to Today</a></p>
+    <div class="actions"><a href="#today">Back to Today</a><a href="#playbook">Test-day playbook</a></div>
     <section class="card"><h2>Flag-and-return recovery sprint</h2>
       <p>If a question stalls you, make your best provisional choice or flag it and move on. Once you’ve visited the remaining questions, start the review pass and return to blanks and flags.</p>
       <div class="actions">${Object.entries(accuracySections).map(([key, label]) =>
@@ -1544,9 +1569,7 @@ function accuracyView() {
     <div class="grid speed-panel">
     ${Object.entries(accuracySections).map(([section, label]) => {
       const runs = state.runs.filter(row => row.accuracy?.section === section);
-      const completePairs = pacingRounds.map(round => ['usual', 'flagged'].map(form =>
-        runs.find(row => row.accuracy.form === form && (row.accuracy.round ?? 1) === round)))
-        .filter(([usual, flagged]) => usual && flagged?.accuracy.reviewed);
+      const completePairs = completedPacingPairs(state.runs, section);
       const summaryLine = form => {
         const attempts = completePairs.map(pair => pair[form === 'usual' ? 0 : 1]);
         return `<li>${accuracyForms[form]} · ${attempts.reduce((n,row) => n + row.correct,0)}/${attempts.reduce((n,row) => n + row.total,0)}
@@ -1714,7 +1737,75 @@ function clinicView() {
       <div class="actions">${teachingActions(skill)}${action('show-lesson', 'Open lesson', 'quiet', `data-skill="${skill}"`)}</div></section>`).join('')}</div>`;
 }
 
+function focusedEvidenceCard(today, skill) {
+  const preview = exactChecks(today);
+  const rows = (skill ? [preview[skill]] : Object.values(preview)).filter(row => row?.applied);
+  if (!rows.length) return '';
+  return `<section class="card speed-panel"><h2>Correction checks</h2>
+    <ul class="line-list">${rows.map(({ lesson, due, target, passes }) => `
+      <li><strong>${esc(lesson.title)}</strong>
+        <p>${passes.length === 2 ? 'Held on two fresh timed questions.' :
+          passes.length === 1 ? 'One of two fresh timed checks passed.' : 'Practice completed. A fresh check will test this step.'}</p>
+        ${passes.length ? `<ul class="steps">${passes.map(({ item, date }) =>
+          `<li>${esc(item.checkEvidence)} · ${dateLabel(date)}</li>`).join('')}</ul>` : ''}
+        ${due && target ? due <= today ?
+          `<div class="actions">${action('retest', 'Start a fresh timed check', 'primary', `data-skill="${lesson.skill}"`)}</div>` :
+          `<p class="muted small">Next check · ${dateLabel(due)}</p>` : ''}
+        ${due && !target ? '<p class="muted small">All dedicated check questions have been opened.</p>' : ''}
+      </li>`).join('')}</ul></section>`;
+}
+
+function focusedLessonView() {
+  const session = focusedSession;
+  const lesson = focusedLessons[session.skill];
+  const item = focusedQuestion(session);
+  const header = `${heading(esc(lesson.title), esc(skills[session.skill].label))}
+    ${action('close-focused', 'Back to lesson', 'quiet')}`;
+  if (!item) {
+    return header + `<section class="card speed-task"><h2 tabindex="-1" id="focused-feedback">What changed?</h2>
+      <ol class="steps">${lesson.contrast.map((question, index) => {
+        const response = session.answers[index];
+        return `<li>${passageView(question)}<p>${esc(question.prompt)}</p>
+          <p><strong>Your answer</strong> · ${esc(question.choices[response])}</p>
+          <p><strong>${grade(question, response) ? 'Correct' : 'Correct answer'}</strong> ·
+            ${grade(question, response) ? esc(question.explanation) : esc(question.choices[question.answer])}</p>
+          ${grade(question, response) ? '' : `<p>${esc(question.explanation)}</p>`}</li>`;
+      }).join('')}</ol>
+      <div class="actions">${action('focused-apply', 'Try a full problem', 'primary')}</div></section>`;
+  }
+
+  const contrast = session.phase === 'contrast';
+  const guided = ['step', 'retry'].includes(session.phase);
+  const first = session.phase === 'probe';
+  const applied = session.phase === 'application';
+  const submitted = session.answer !== undefined;
+  const correct = submitted && grade(item, session.answer);
+  const label = contrast ? ['Case 1 of 2', 'Case 2 of 2', 'What made the difference?'][session.answers.length] :
+    first ? 'Choose your first move' : guided ? 'Practice one move' : 'Solve a full problem';
+  return header + `<section class="card speed-task">
+    <h2 tabindex="-1" id="focused-prompt">${label}</h2>
+    ${guided ? `<p>${esc(lesson.cue)}</p><ol class="steps">${lesson.example.map(line => `<li>${esc(line)}</li>`).join('')}</ol>` : ''}
+    ${contrast && session.answers.length ? `<details><summary>Review ${session.answers.length === 1 ? 'case 1' : 'both cases'}</summary>
+      ${lesson.contrast.slice(0, session.answers.length).map(question => `${passageView(question)}<p>${esc(question.prompt)}</p>`).join('')}</details>` : ''}
+    ${passageView(item)}<p class="prompt">${esc(item.prompt)}</p>
+    ${submitted ? `<div class="feedback" id="focused-feedback" role="status" tabindex="-1">
+      <p><strong>${correct ? 'Correct.' : 'Here’s the move to use.'}</strong> ${esc(item.explanation)}</p>
+      ${!correct ? `<p>Correct answer · ${esc(item.choices[item.answer])}</p>` : ''}
+      </div><div class="actions">${applied ?
+        correct ? action('finish-focused', 'See Today', 'primary') :
+          action('start-focused', 'Practice the step again', 'primary', `data-skill="${session.skill}" data-id="step"`) :
+        action('focused-next', correct || session.phase === 'retry' ? 'Try a full problem' :
+          first ? 'Walk me through it' : 'Try a fresh step', 'primary')}</div>
+      ${applied && correct ? focusedEvidenceCard(localDate(), session.skill) : ''}` :
+      `<form id="focused-lesson-form"><fieldset><legend>Your answer</legend>${item.choices.map((choice, index) =>
+        `<label class="choice"><input type="radio" name="answer" value="${index}" required><span>${esc(choice)}</span></label>`).join('')}</fieldset>
+        <div class="actions"><button type="submit" class="btn primary">${contrast ? 'Continue' : 'Check answer'}</button>
+          ${first ? action('start-focused', 'I’m stuck', 'quiet', `data-skill="${session.skill}" data-id="step"`) : ''}</div></form>`}
+  </section>`;
+}
+
 function learnView() {
+  if (focusedSession) return focusedLessonView();
   const lesson = activeLesson && lessons[activeLesson];
   const graph = activeGraph && graphDemos[activeGraph];
   if (graph) return `${heading(graph.title, 'Move the slider, read the graph, then check your answer against the equations.')}
@@ -1735,8 +1826,15 @@ function learnView() {
       ${officialButton('desmos', 'Open Desmos Test Mode')}</aside></div>`;
   if (lesson) {
     const reviews = getReviews(state.attempts, state.retestDates);
+    const focused = focusedLessons[activeLesson];
     return `${heading(lesson.title, lesson.intro)}
       <button class="btn quiet" data-action="learn-home">Back to Learn</button>
+      ${focused ? `<section class="card speed-panel"><h2>${esc(focused.title)}</h2>
+        <p>Try the first move or practice it with an example.</p>
+        <div class="actions">${action('start-focused', 'Try it first', 'primary', `data-skill="${focused.skill}" data-id="probe"`)}
+          ${action('start-focused', 'Walk me through it', '', `data-skill="${focused.skill}" data-id="step"`)}
+          ${action('start-focused', 'Change one thing', '', `data-skill="${focused.skill}" data-id="contrast"`)}</div></section>
+        ${focusedEvidenceCard(localDate(), focused.skill)}` : ''}
       <section class="card"><h2>Worked example</h2><p class="prompt">${esc(lesson.problem)}</p>
       <ol class="steps">${lesson.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>
       <p><strong>Prevention cue</strong> · ${esc(lesson.cue)}</p><div class="actions">
@@ -1754,6 +1852,9 @@ function learnView() {
     <div class="grid-three"><a class="btn" href="#learn" data-action="learn-section" data-id="math-lessons">Math lessons</a>
     <a class="btn" href="#learn" data-action="learn-section" data-id="reading-lessons">Reading and Writing</a>
     <a class="btn" href="#desmos">Desmos speed course</a></div>
+    <section class="card speed-panel"><h2>Step-by-step lessons</h2><div class="actions">
+      ${Object.values(focusedLessons).map(lesson => action('show-lesson', esc(lesson.title), '', `data-skill="${lesson.skill}"`)).join('')}
+    </div></section>
     <h2 class="section-heading" id="math-lessons">Math lessons</h2><div class="grid-three">${cards('Math')}</div>
     <h2 class="section-heading" id="reading-lessons">Reading and Writing lessons</h2><div class="grid-three">${cards('Reading and Writing')}</div>
     <h2 class="section-heading" id="graph-lessons">Desmos practice</h2><div class="grid-three">
@@ -1930,7 +2031,7 @@ function readinessView() {
   const report = readinessReport(state, localDate());
   const next = recommendation('primary');
   return `${heading('Test-day readiness', 'Use fresh Bluebook scores to measure progress and recent mistakes to choose practice.')}
-    <div class="actions"><a href="#today">Back to Today</a> <a href="#debrief">Open Bluebook debrief</a></div>
+    <div class="actions"><a href="#today">Back to Today</a><a class="btn primary" href="#playbook">Test-day playbook</a><a href="#debrief">Open Bluebook debrief</a></div>
     ${testDayPanel(localDate())}
     <div class="grid speed-panel"><section class="card"><h2>Goal · ${state.goal}</h2>
       ${report.latest ? `<dl><dt>Most recent comparable Bluebook score</dt><dd><strong>${report.latest.total}</strong> · ${dateLabel(report.latest.date)}</dd>
@@ -1952,6 +2053,50 @@ function readinessView() {
       </section></div>
     <section class="card speed-panel"><h2>Next assignment</h2><strong>${esc(next.title)}</strong>
       <p>${esc(next.detail)}</p><div class="actions">${next.button}</div></section>`;
+}
+
+function playbookView() {
+  const { pacing, methods } = testDayPlaybook(state);
+  const methodRule = methods.find(row => row.rule);
+  const rules = pacing.filter(row => row.rule).map(row => ({ title: row.label + ' pacing', rule: row.rule }));
+  if (methodRule) rules.push({ title: skills[methodRule.skill].label, rule: methodRule.rule });
+  const showOutcomes = row => row.outcomes.length ?
+    `<ul class="line-list">${row.outcomes.map(line => `<li><strong>${esc(line.label)}</strong> ·
+      ${line.correct}/${line.total} correct${row.skill ? ' without a guess' : ''} · ${line.blank} blank${line.seconds === undefined ? '' :
+        ' · ' + timeOnQuestion(line.seconds) + ' on screen'}</li>`).join('')}</ul>` : '';
+  return `<div class="playbook-page">
+    ${heading('Test-day playbook', 'Compare two ways to work under time. Keep the habits that held up in your practice.')}
+    <div class="actions no-print"><a href="#readiness">Back to test-day readiness</a><a href="#accuracy">Accuracy and pacing</a>
+      ${rules.length ? action('print-playbook', 'Print my playbook', 'quiet') : ''}</div>
+    <section class="card speed-panel"><h2>Your test-day rules</h2>
+      ${rules.length ? `<ul class="line-list">${rules.map(row =>
+        `<li><strong>${esc(row.title)}</strong><p>${esc(row.rule)}</p></li>`).join('')}</ul>` :
+        '<p>Complete paired trials below to see which routines worked for you.</p>'}
+    </section>
+    <div class="grid speed-panel no-print">
+      ${pacing.map(row => {
+        const next = pacingRounds.flatMap(round => (round === 1 ? ['usual', 'flagged'] : ['flagged', 'usual'])
+          .map(form => ({ round, form }))).find(({ form, round }) => accuracySet(state, form, row.section, round).length);
+        return `<section class="card"><h2>${row.label} pacing</h2>
+          <p>${row.paired} of 2 matched pairs completed. Compare your usual pace with flagging a time sink and coming back.</p>
+          ${showOutcomes(row)}
+          ${next ? action('accuracy-trial', 'Start ' + accuracyForms[next.form].toLowerCase(), 'primary',
+            `data-skill="${row.section}:${next.form}:${next.round}"`) : ''}
+          ${!next && !row.rule ? '<p class="muted small">The results leave your pacing choice open. Use a fresh timed module to check your routine.</p>' : ''}
+        </section>`;
+      }).join('')}
+      ${methods.map(row => {
+        const pairs = freshPlaybookPairs(state, row.skill);
+        return `<section class="card"><h2>${esc(skills[row.skill].label)}</h2>
+          <p>${row.paired} of 2 matched pairs completed. Use the assigned method on each problem.</p>
+          ${showOutcomes(row)}
+          ${pairs.length ? action('calc-compare', 'Compare algebra and Desmos', 'primary', `data-skill="playbook:${row.skill}"`) : ''}
+          ${!pairs.length && !row.rule ? '<p class="muted small">The results leave your method choice open.</p>' : ''}
+        </section>`;
+      }).join('')}
+    </div>
+    <p class="muted small no-print">Each rule uses two matched pairs. Mixed results leave the choice open.</p>
+    </div>`;
 }
 
 function debriefQuestion() {
@@ -2119,6 +2264,8 @@ const reservedBanks = {
   'Timed mixed transfer': mixedTransferItems,
   'Delayed lesson checks': lessonItems.filter(item => !item.guided),
   'Delayed adaptive checks': adaptiveItems.filter(item => item.mode === 'reserve'),
+  'Correction checks': Object.values(focusedLessons).flatMap(lesson => lesson.checks),
+  'Playbook comparisons': playbookMethodItems,
 };
 const reservedSet = new Set(Object.values(reservedBanks).flat());
 const mockHistoryIds = new Set([1, 2].flatMap(revision => ['a', 'b'].flatMap(form =>
@@ -2462,6 +2609,7 @@ function coachView() {
 
 function repairView(entry) {
   const item = quizById[entry.ref];
+  const focused = focusedLessons[entry.skill];
   const hasRetry = activeRepair.retry !== undefined;
   const retry = activeRepair.retry;
   const cause = entry.cause || (hadPacingIssue(entry) ? 'pacing' : '');
@@ -2480,6 +2628,8 @@ function repairView(entry) {
         `<p>${esc(entry.ref)}. Reopen the question and work it again before reading its explanation.</p>
          ${officialButton('myPractice', 'Open My Practice')}`}
       ${item ? `<div class="actions">${reportButton(item.id, 'Question review')}${mathTechniqueButton(item.skill)}</div>` : ''}
+      ${focused && (!item || hasRetry) ? `<p><strong>Related lesson</strong> · ${esc(focused.title)}</p>
+        <div class="actions">${action('start-focused', 'Try the first move', '', `data-skill="${focused.skill}" data-id="probe"`)}</div>` : ''}
       ${!item || hasRetry ? `<form id="repair-plan"><h2>What will you change?</h2><div class="fields">
         <label class="field wide">What got in the way?<select name="cause" required><option value="">Choose a reason</option>${options(causes, cause)}</select></label>
         <label class="field wide">First step that went off track<textarea name="step" maxlength="250">${esc(entry.step)}</textarea></label>
@@ -2777,7 +2927,8 @@ function calculatorReport(summary, items) {
       ${comparison.valid ? `<p>Median time on those pairs · <strong>Algebra ${timeOnQuestion(comparison.algebra)}</strong> ·
         <strong>Desmos ${timeOnQuestion(comparison.desmos)}</strong></p>` : ''}
       <p class="muted small">Each pair practices a comparable task. Time includes calculator entry and checking while the question was selected.</p>
-      <div class="actions"><a class="btn" href="#speed">Back to Speed Coach</a></div></section>`;
+      <div class="actions">${items.some(item => item.ref.startsWith('calc-playbook-')) ? '<a class="btn primary" href="#playbook">Back to test-day playbook</a>' : ''}
+        <a class="btn" href="#speed">Back to Speed Coach</a></div></section>`;
   }
   if (!['calc-lesson', 'calc-mix', 'short-check'].includes(summary.kind) || summary.kind === 'short-check' && !items.some(row => row.strategy)) return '';
   const rows = summary.kind === 'short-check' ? methodCheckReport(items) : methodComparison(items);
@@ -2856,6 +3007,7 @@ function resultsView() {
   const nextRepair = result.items.find(item => candidateIds.has(item.id));
   const clinic = result.kind === 'clinic';
   const diagnosticReading = result.kind === 'reading-diagnostic';
+  const focusCheck = result.items.find(row => row.focusedCheck);
   const guided = clinic || result.kind === 'review' || result.kind === 'lesson' || result.kind === 'calc-lesson' || result.kind === 'short-study' ||
     (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
   return `${heading(metrics.title + ' results', metrics.mock ?
@@ -2884,6 +3036,8 @@ function resultsView() {
       <p>${metrics.accuracy.recovered} recovered · ${metrics.accuracy.reversed} changed from correct to wrong · ${metrics.accuracy.blank} final blanks</p>
       <a href="#readiness">Return to test-day readiness</a></section>` : ''}
     ${metrics.accuracy && metrics.accuracy.form !== 'recovery' ? accuracyReviewPanel(result.items.filter(row => row.outcome !== 'correct')) : ''}
+    ${metrics.accuracy && ['usual', 'flagged'].includes(metrics.accuracy.form) ?
+      '<div class="actions"><a class="btn" href="#playbook">Open test-day playbook</a></div>' : ''}
     ${mockReport(metrics, result.items)}
     ${metrics.readingForm || diagnosticReading ? sectionSkillReport('Reading and Writing', result.items, metrics.repeated) : ''}
     ${metrics.kind === 'balanced-diagnostic' ? Object.values(coachSections).map(section =>
@@ -2896,6 +3050,7 @@ function resultsView() {
         'You recognized and solved the focus skill in a fresh, timed mix.' :
         'The focus question still needs work. A fresh check has been added to the review queue.'}</p>
       <a href="#today">See Today</a></section>` : ''}
+    ${focusCheck ? focusedEvidenceCard(localDate(), focusCheck.skill) : ''}
     ${pacingReplay(metrics, result.items)}
     ${practiceInsights(result.items, Boolean(metrics.mock))}
     <h2 class="section-heading">Review answers</h2>
@@ -2947,7 +3102,7 @@ function render() {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView, mastery: masteryView })[route]();
+  root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView, playbook: playbookView, mastery: masteryView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   if (familyAccount) mountPushSettings(root.querySelector('#push-settings'), familyAccount.uid);
@@ -2975,6 +3130,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   }
   const plan = kind === 'adaptive' ? adaptivePlan(state.attempts, localDate(), skill ?? adaptiveFocus) : null;
   const calculator = kind === 'calc-lesson' || kind === 'calc-mix';
+  const playbookComparison = kind === 'calc-compare' && skill?.startsWith('playbook:');
   const comparisons = kind === 'calc-compare' ? comparisonChoices(skill) : null;
   const readingForm = kind === 'reading-module' && Object.hasOwn(readingModules, skill) ? skill : null;
   const hardMath = kind === 'hard-math';
@@ -3013,11 +3169,11 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
   const topic = kind === 'calc-mix' ? 'mixed' : skill;
   let items;
-  const swapMethods = Boolean(comparisons && skill && state.attempts.filter(entry =>
+  const swapMethods = playbookComparison ? Math.random() < .5 : Boolean(comparisons && skill && state.attempts.filter(entry =>
     entry.strategy === 'desmos' && entry.ref.startsWith('calc-repair-')).length % 2);
   if (short) items = shortPractice(dailyPractice, state, quizById, short).items;
   else if (comparisons) items = comparisons.flatMap((pair, index) =>
-    (index % 2 ? [...pair].reverse() : pair).map(id => quizById[id]));
+    (!playbookComparison && index % 2 ? [...pair].reverse() : pair).map(id => quizById[id]));
   else if (calculator) items = remainingCalculatorQuestions(topic);
   else if (kind === 'adaptive') items = plan?.items ?? [];
   else if (mockForm) items = mockBank(mockForm).reading1;
@@ -3056,7 +3212,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   else if (walkStage === 'retest') {
     const item = pickWalkRetest(walkRetests, state.attempts, skill, state.walkthrough.openedRetests);
     items = item ? [item] : [];
-  } else if (kind === 'review' || kind === 'retest') items = skills[skill] ? reviewSet(skill) : [];
+  } else if (kind === 'review' || kind === 'retest') items = skills[skill] ? reviewSet(skill, kind === 'retest') : [];
   else if (kind === 'lesson') items = lessonItems.filter(item => item.skill === skill && item.guided);
   else items = selectItems(questions, kind, state.attempts, skill);
   if (!items.length) {
@@ -3110,7 +3266,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   }
   const progressRepeated = progressForm && progressForm.some(item =>
     state.coachOpened?.includes(item.id) || state.attempts.some(row => row.ref === item.id));
-  if ((short && !short.rehearse) || coachCheckRun || kind === 'warm-up' || (progressForm && !progressRepeated)) {
+  if ((short && !short.rehearse) || coachCheckRun || playbookComparison || kind === 'warm-up' || (progressForm && !progressRepeated)) {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
@@ -3142,8 +3298,10 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     ...(kind === 'mock' ? { stage: 0, routes: {}, mockForm, mockRevision, repeated } : {}),
     ...(walkStage ? { walkStage } : {}),
     ...(calculator ? { calculatorTopic: topic, strategies: {} } : {}),
-    ...(comparisons ? { strategies: Object.fromEntries(comparisons.flatMap(([first, second]) =>
-      [[first, swapMethods ? 'desmos' : 'algebra'], [second, swapMethods ? 'algebra' : 'desmos']])) } : {}),
+    ...(comparisons ? { strategies: Object.fromEntries(comparisons.flatMap(([first, second], index) => {
+      const desmosFirst = swapMethods !== Boolean(playbookComparison && index % 2);
+      return [[first, desmosFirst ? 'desmos' : 'algebra'], [second, desmosFirst ? 'algebra' : 'desmos']];
+    })) } : {}),
     ...(plan ? { adaptive: { skill: plan.skill, mode: plan.mode }, work: {}, strategies: {} } : {}),
   };
   storeRun();
@@ -3309,6 +3467,9 @@ function finish() {
       sequenceAt: sequenceAt + index,
     };
     const masteryRole = completed.masteryRoles?.[id];
+    if (item.checkEvidence && (masteryRole === 'retest' || completed.kind === 'retest') && independentFamilies.has(id)) {
+      attempt.focusedCheck = true;
+    }
     const dueReview = masteryRole === 'retest' || completed.kind === 'retest' && item.skill === completed.targetSkill ?
       reviews.get(item.skill) : undefined;
     if (dueReview && independentFamilies.has(id)) {
@@ -3745,6 +3906,35 @@ root.addEventListener('click', event => {
     return openDiagnosis(mistakePatterns[id].skill, false, id);
   }
   if (type === 'daily-start') return startDailySession();
+  if (type === 'print-playbook') return window.print();
+  if (type === 'start-focused') {
+    if (run) {
+      flash('Resume or end the active practice first.');
+      return navigate('practice');
+    }
+    const session = startFocusedLesson(skill, id, state.attempts);
+    if (!session) return;
+    focusedSession = session;
+    activeLesson = skill;
+    activeGraph = undefined;
+    navigate('learn');
+    root.querySelector('#focused-prompt')?.focus();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (type === 'close-focused' || type === 'finish-focused') {
+    focusedSession = undefined;
+    return navigate(type === 'close-focused' ? 'learn' : 'today');
+  }
+  if (focusedSession && (type === 'focused-next' || type === 'focused-apply')) {
+    const next = type === 'focused-apply' && focusedSession.phase === 'contrast' && !focusedQuestion(focusedSession) ?
+      { ...focusedSession, phase: 'application' } : nextFocusedQuestion(focusedSession);
+    if (!next) return;
+    focusedSession = next;
+    render();
+    root.querySelector('#focused-prompt')?.focus();
+    return;
+  }
   if (type === 'start-vocabulary') return startVocabulary();
   if (type === 'vocab-next') {
     vocabFeedback = undefined;
@@ -4063,6 +4253,7 @@ root.addEventListener('click', event => {
   } else if (type === 'show-lesson' && Object.hasOwn(lessons, skill)) {
     activeLesson = skill;
     activeGraph = undefined;
+    focusedSession = undefined;
     navigate('learn');
     window.scrollTo(0, 0);
   } else if (type === 'show-graph' && Object.hasOwn(graphDemos, id)) {
@@ -4195,6 +4386,24 @@ root.addEventListener('click', event => {
 
 root.addEventListener('submit', event => {
   const form = event.target;
+  if (form.id === 'focused-lesson-form') {
+    event.preventDefault();
+    if (!focusedSession) return;
+    const next = answerFocusedQuestion(focusedSession, new FormData(form).get('answer'));
+    if (!next) return;
+    try {
+      if (next.phase === 'application') {
+        const attempt = focusedApplicationAttempt(focusedSession, next, state.attempts, uid(), localDate(), Date.now());
+        if (attempt) write({ ...state, attempts: [...state.attempts, attempt] });
+      }
+    } catch (error) {
+      return flash(error.message);
+    }
+    focusedSession = next;
+    render();
+    (root.querySelector('#focused-feedback') ?? root.querySelector('#focused-prompt'))?.focus();
+    return;
+  }
   if (form.id === 'desmos-coach-form') {
     event.preventDefault();
     if (!desmosDrill || desmosDrill.result) return;
