@@ -11,6 +11,18 @@ export function startFocusedLesson(skill, mode, attempts) {
   return { skill, phase: mode, answers: [], application: Math.max(0, application) };
 }
 
+export function restoreFocusedLesson(value) {
+  if (!value || !Object.hasOwn(focusedLessons, value.skill) ||
+      !['probe', 'step', 'retry', 'application', 'contrast'].includes(value.phase)) return null;
+  const lesson = focusedLessons[value.skill];
+  const { skill, phase, application, answers, answer, followUp } = value;
+  const validChoice = choice => typeof choice === 'string' && /^[0-3]$/.test(choice);
+  if (!Number.isInteger(application) || !lesson.applications[application] ||
+      !Array.isArray(answers) || answers.length > lesson.contrast.length ||
+      !answers.every(validChoice) || (answer !== undefined && (!validChoice(answer) || phase === 'contrast'))) return null;
+  return { skill, phase, application, answers, answer, followUp: phase === 'contrast' && followUp === true };
+}
+
 export function focusedQuestion(session) {
   const lesson = focusedLessons[session.skill];
   if (session.phase === 'contrast') return lesson.contrast[session.answers.length];
