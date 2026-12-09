@@ -219,7 +219,7 @@ export function validateState(data) {
       flaggedCorrect: record.flaggedCorrect, recovered: record.recovered,
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
-      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mastery-mix', 'mastery-sprint', 'mastery-desmos', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab', 'short-check', 'short-study'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(['diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mastery-mix', 'mastery-sprint', 'mastery-desmos', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab', 'short-check', 'short-study', 'comeback'].includes(record.kind) ? { kind: record.kind } : {}),
       ...(record.kind === 'reading-module' && !record.repeated && ['linear', 'grammar'].includes(record.readingOrder) &&
         inRange(record.orderBlank, 0, record.total) ? { readingOrder: record.readingOrder, orderBlank: record.orderBlank } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b', 'hard'].includes(record.readingForm) ?
@@ -329,7 +329,17 @@ export function validateState(data) {
     validDate(row.date) && typeof row.correct === 'boolean' && inRange(row.seconds, 0, 60))
     .slice(-2500).map(row => ({ id: row.word + '/' + row.date, word: row.word, date: row.date,
       correct: row.correct, seconds: row.seconds })) : undefined;
+  const activity = Array.isArray(data.activity) ? data.activity.filter(row => row &&
+    typeof row.id === 'string' && /^[a-z0-9-]{1,80}$/i.test(row.id) &&
+    ['practice', 'comeback', 'lesson', 'rehearsal', 'retest'].includes(row.kind) &&
+    ['incomplete', 'finished', 'ended'].includes(row.status) &&
+    inRange(row.at, 1, 253402300799999) && inRange(row.total, 1, 50) && inRange(row.position, 1, row.total))
+    .sort((a, b) => b.at - a.at).slice(0, 30).map(({ id, kind, status, at, total, position, skill, stage, answered }) =>
+      ({ id, kind, status, at, total, position, ...(inRange(answered, 0, total) ? { answered } : {}), ...(enumHas(skills, skill) ? { skill } : {}),
+        ...(['example', 'contrast', 'application', 'complete', 'break', 'reading1', 'reading2Lower', 'reading2Upper',
+          'math1', 'math2Lower', 'math2Upper'].includes(stage) ? { stage } : {}) })) : undefined;
   return { version: 1, goal: data.goal, attempts, scores, runs,
+    ...(activity ? { activity } : {}),
     ...(data.mathGoal === null || scaled(data.mathGoal, 200, 800) && scaled(data.goal - data.mathGoal, 200, 800) ?
       { mathGoal: data.mathGoal } : {}),
     ...(vocabReviews ? { vocabReviews: [...new Map(vocabReviews.map(row => [row.id, row])).values()] } : {}),

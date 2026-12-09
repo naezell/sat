@@ -1,3 +1,4 @@
+import { comebackSet, improvementRecap, withActivity } from './student-flow.mjs';
 import { buildAdaptiveMix } from './adaptive-mix.mjs';
 import { classifyAttempt, deriveSkillMastery, masteryLabels } from './skill-mastery.mjs';
 import { hardMathDepth } from './hard-math-depth.mjs';
@@ -98,6 +99,7 @@ const lessonSkills = new Set(Object.keys(lessons));
 const supportedWalkSkills = new Set(Object.keys(lessons));
 const walkRetests = [...lessonItems.filter(item => !item.guided), ...adaptiveItems.filter(item => item.mode === 'reserve'), ...questions];
 const specs = {
+  comeback: { title: '5-minute comeback', seconds: 300 },
   'short-check': { title: 'Timed short set', timed: true },
   'short-study': { title: 'Focused short set', seconds: 0 },
   'mastery-mix': { title: 'Adaptive Mix', timed: true },
@@ -151,6 +153,7 @@ let editing;
 let prefillSkill;
 let activeLesson;
 let focusedSession;
+let extraToolsOpen = false;
 const lessonDrafts = new Map();
 try {
   const saved = JSON.parse(localStorage.getItem(lessonDraftKey));
@@ -282,6 +285,32 @@ function write(next, fromCloud = false) {
     saveBackupMeta();
     scheduleFamilySync?.();
   }
+}
+
+function recordActivity(details) {
+  if (draftMoved) return;
+  const next = withActivity(state, details);
+  if (next === state) return;
+  try { write(next); } catch { /* Practice can continue if storage is unavailable. */ }
+}
+
+function runActivity(active, status = 'incomplete') {
+  const stage = active.kind === 'mock' ? mockStages[active.stage]?.key : undefined;
+  const kind = active.kind === 'mock' ? 'rehearsal' : active.kind === 'lesson' ? 'lesson' :
+    ['comeback', 'retest'].includes(active.kind) ? active.kind : 'practice';
+  const skill = active.targetSkill ?? quizById[active.items[active.index]]?.skill;
+  return { id: active.id, kind, status, position: active.index + 1, total: Math.max(1, active.items.length),
+    ...(skill ? { skill } : {}), ...(stage ? { stage } : {}) };
+}
+
+function studyRecap(today) {
+  const recap = improvementRecap(state, today, quizById);
+  const recovered = state.attempts.filter(row => row.reviewPass && row.date >= addDays(today, -6) &&
+    row.date <= today && row.timed && row.fresh && row.outcome === 'correct' && row.confidence !== 'low');
+  const detail = recap ? `<p>${esc(skills[recap.skill].label)} · <strong>${recap.current}/4</strong> correct on new ${recap.level.toLowerCase()} questions this week, up from ${recap.previous}/4 the week before.</p>` :
+    recovered.length ? `<p>You passed <strong>${recovered.length} timed ${recovered.length === 1 ? 'check' : 'checks'}</strong> on fresh questions in the last seven days.</p>` :
+      '<p>Your progress will show here after you’ve answered enough new questions to compare.</p>';
+  return `<section class="card speed-panel"><h2>What got better?</h2>${detail}</section>`;
 }
 
 function storeRun() {
@@ -649,6 +678,19 @@ async function loadParentReport() {
   finally { parentLoading = false; if (page() === 'family') render(); }
 }
 
+const activityLabels = { practice: 'Practice', comeback: '5-minute comeback', lesson: 'Lesson', rehearsal: 'Full SAT rehearsal', retest: 'Timed check' };
+const activityStages = { example: 'Worked step', contrast: 'Compare two questions', application: 'Try it yourself',
+  complete: 'Complete', break: 'Break', reading1: 'Reading and Writing Module 1', reading2Lower: 'Reading and Writing Module 2',
+  reading2Upper: 'Reading and Writing Module 2', math1: 'Math Module 1', math2Lower: 'Math Module 2', math2Upper: 'Math Module 2' };
+
+function parentActivity(rows = []) {
+  const status = { incomplete: 'Left off', finished: 'Finished', ended: 'Ended early' };
+  return rows.length ? `<ul class="line-list">${rows.map(row => `<li><strong>${status[row.status]} · ${activityLabels[row.kind]}</strong>
+    <p>${row.skill ? esc(skills[row.skill].label) + ' · ' : ''}${activityStages[row.stage] ? activityStages[row.stage] + ' · ' : ''}
+      ${row.kind === 'lesson' && row.stage ? '' : 'Question ' + row.position + ' of ' + row.total + ' · '}${row.answered === undefined ? '' : row.answered + '/' + row.total + ' answered · '}${dateTimeLabel(row.at)}</p></li>`).join('')}</ul>` :
+      '<p>No activity checkpoints yet.</p>';
+}
+
 function parentView() {
   const intro = heading('Parent dashboard', 'Read-only summaries from each student’s last cloud save.');
   if (!demo && !familyAccount?.parent) return intro + '<p>Parent access is required.</p>';
@@ -668,6 +710,8 @@ function parentView() {
       <p><strong>Next action</strong> · ${esc(student.next)}</p>
       <p class="muted small">${student.savedAt ? 'Last cloud save · ' + dateTimeLabel(student.savedAt) : 'Waiting for a dated cloud save.'}
         ${student.stale ? ' · Over 7 days ago.' : ''}</p>
+      <h3>Where they left off</h3>
+      ${parentActivity(student.activity)}
       <h3>Skills that held up on a fresh timed check</h3>
       <p>${student.held?.length ? student.held.map(esc).join(' · ') : 'No successful transfer checks recorded this week.'}</p>
       <h3>Independent practice accuracy</h3>
@@ -870,6 +914,8 @@ function todayView() {
   const paused = resting && !active;
   const mathAllocation = Math.round(flexibleAllocation(state.attempts, today).math * 100);
   const draft = [...lessonDrafts.values()].at(-1);
+  const correction = weeklyFocusCard(today, budget, step?.kind === 'retest' ? step.skill : undefined);
+  const showComeback = !active && !draft && !taper && comebackSet(dailyPractice, state, today, quizById).length > 0;
   const dailyLabel = active ? 'Resume practice' : step?.kind === 'retest' ?
     'Start ' + skills[step.skill].label.toLowerCase() + ' check' : 'Start recommended practice';
   const nextDescription = active ? 'Resume the practice you left open.' :
@@ -881,7 +927,7 @@ function todayView() {
   const unavailable = due.find(row => !canDailyRetest(row.skill));
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
   return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
-    <div class="actions"><a href="#mastery">Mastery Map</a></div>
+    <div class="today-flow">
     <div class="hero">
       <section class="hero-main"><h2>${paused ? 'Planned rest day' : complete ? 'Today’s session is complete' : 'Your daily session'}</h2>
       <p class="muted">${paused ? 'Your study streak is protected. Any due reviews stay in your queue.' : complete ? 'Come back tomorrow for a new session.' : esc(nextDescription)}</p>
@@ -892,28 +938,31 @@ function todayView() {
       ${!paused ? `<div class="actions" role="group" aria-label="Time available today">
         ${sessionMinutes.map(minutes => action('daily-minutes', minutes + ' min', 'quiet',
           `data-id="${minutes}" aria-pressed="${budget === minutes}"`)).join('')}</div>` : ''}
+      ${showComeback ? `<div class="actions">${action('comeback', 'Start a 5-minute comeback')}</div>` : ''}
       ${paused ? `<div class="actions">${action('rest-today', 'Undo rest day', 'quiet')}</div>` : ''}
-      <p class="muted small">Fresh questions left for timed mixed practice · ${fresh.Math} Math · ${fresh['Reading and Writing']} Reading and Writing</p>
       ${unavailable ? `<p class="muted small">A fresh in-app retest is unavailable for ${esc(skills[unavailable.skill].label)}.
         See the official practice option under More tools.</p>` : ''}</section>
-      ${dailyGap(today)}
     </div>
-    ${draft && !run ? `<div class="actions speed-panel">${action('resume-focused', 'Resume lesson', '', `data-skill="${draft.skill}"`)}
+    ${draft && !active ? `<div class="actions speed-panel">${action('resume-focused', 'Resume lesson', '', `data-skill="${draft.skill}"`)}
       <span>${esc(focusedLessons[draft.skill].title)}</span></div>` : ''}
+    ${correction}
+    ${focusedEvidenceCard(today, undefined, step?.kind === 'retest' ? step.skill : undefined)}
+    ${dailyGap(today)}
+    </div>
     <section class="card daily-progress" aria-label="Study progress">
       <div><strong>${progress.minutes} / ${progress.goal} min</strong><span>Study this week</span>
         <progress value="${Math.min(progress.minutes, progress.goal)}" max="${progress.goal}" aria-label="Weekly study goal"></progress></div>
       <div><strong>${progress.streak} ${progress.streak === 1 ? 'day' : 'days'}</strong><span>Study streak</span></div>
       <div><strong>${progress.recovered}</strong><span>Questions recovered</span><small>Earlier misses matched to fresh retest passes</small></div>
     </section>
-    ${weeklyFocusCard(today, budget, step?.kind === 'retest' ? step.skill : undefined)}
-    ${focusedEvidenceCard(today, undefined, step?.kind === 'retest' ? step.skill : undefined)}
+    ${studyRecap(today)}
     ${todayOfficialPlan(today)}
     <div class="actions"><a class="btn" href="#readiness">Test-day readiness</a>
       ${!state.walkthrough && !state.runs.length ? '<a class="btn" href="#start">First-session walkthrough</a>' : ''}</div>
     ${backupNotice()}
     <details class="card today-details"><summary>More tools</summary>
-    <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">SAT study plan</a>
+    <p class="muted small">Fresh timed practice questions · ${fresh.Math} Math · ${fresh['Reading and Writing']} Reading and Writing</p>
+    <div class="actions course-nav"><a href="#mastery">Mastery Map</a><a href="#coach">Practice coach</a><a href="#plan">SAT study plan</a>
       <a href="#readiness">Test-day readiness</a><a href="#debrief">Bluebook debrief</a><a href="#lab">First-step checks</a><a href="#accuracy">Accuracy and pacing</a><a href="#precision">Precision drills</a><a href="#clinic">Reading and Writing lab</a><a href="#start">First-session walkthrough</a></div>
     ${bluebookEvidence(reviews)}
     <div class="grid"><section class="card"><h2>Review queue</h2>${queueList(reviews.slice(0, 3))}
@@ -2510,12 +2559,15 @@ function progressView() {
   const scores = descending(state.scores);
   const runs = descending(state.runs);
   const score = scores.find(entry => entry.id === scoreEditing);
-  return `${heading('Progress', 'Log real scores and compare fresh Bluebook tests taken under test conditions.')}
+  return `${heading('Progress', 'See what improved and what’s ready to check again.')}
+    ${studyRecap(localDate())}
+    ${familyAccount ? '<p class="muted small">Your family dashboard can see which practice or lesson you reached and whether you finished it.</p>' : ''}
+    ${practiceProgressView()}
     <div class="actions course-nav"><a class="btn primary" href="#debrief">Bluebook debrief</a>
       <a class="btn" href="#plan">March plan and skill progress</a><a class="btn" href="#weekly">Weekly review</a><a class="btn" href="#readiness">Test-day readiness</a>
       <a class="btn" href="#official">Official practice</a></div>
     <div class="grid">
-    <section class="card"><h2>${score ? 'Edit score' : 'Record a score'}</h2>
+    <section class="card"><details id="score-editor" ${score ? 'open' : ''}><summary>${score ? 'Edit score' : 'Add a score'}</summary>
     <details class="plan-settings"><summary>Import SAT or Bluebook scores</summary>
       <label class="field">PDF or text report<input type="file" accept=".pdf,.txt,application/pdf,text/plain"></label>
       <div class="actions">${action('import-bluebook-report', 'Read score report')}</div>
@@ -2531,7 +2583,7 @@ function progressView() {
     ${scoreDomains(score)}
     ${testDayFields(score, true)}
     <div class="actions"><button class="btn primary" type="submit">Save score</button>${score ? action('cancel-score-edit', 'Cancel edit', 'quiet') : ''}</div>
-    <p class="form-error" role="alert" hidden></p></form></section>
+    <p class="form-error" role="alert" hidden></p></form></details></section>
     <section class="card"><h2>Bluebook trend</h2>
       ${trend.length ? `<ul class="line-list">${trend.slice(-8).reverse().map(entry => `<li><div class="row"><span>${dateLabel(entry.date)} · ${esc(entry.form)}</span><strong>${entry.total}</strong></div>
        <p class="muted small">Math ${entry.math ?? '—'} · Reading and Writing ${entry.reading ?? '—'}</p></li>`).join('')}</ul>`
@@ -2540,7 +2592,6 @@ function progressView() {
       <label class="field">Math target (optional)<input name="math-goal" type="number" min="200" max="800" step="10" value="${state.mathGoal ?? ''}"></label>
       <button class="btn" type="submit">Set goal</button></div><p class="form-error" role="alert" hidden></p></form>
     </section></div>
-    ${practiceProgressView()}
     <h2 class="section-heading">Score history</h2>
     <section class="card">${scores.length ? `<div class="table-wrap"><table><thead><tr><th scope="col">Date</th><th scope="col">Source</th><th scope="col">Total</th><th scope="col">Math</th><th scope="col">Reading and Writing</th><th scope="col">Edit</th></tr></thead>
        <tbody>${scores.map(entry => `<tr><td>${dateLabel(entry.date)}</td><td>${esc(scoreSources[entry.source])}${entry.form ? ` · ${esc(entry.form)}` : ''}</td>
@@ -2733,10 +2784,11 @@ function syncCalculator() {
   if (trigger) trigger.setAttribute('aria-expanded', String(open));
 }
 
-function testToolbar(math, notes) {
+function testToolbar(math, notes, compact = false) {
   const drawer = run.tools?.drawer;
   return `<div class="test-toolbar" role="group" aria-label="Question tools">
     ${math ? action('test-calculator', 'Calculator', '', 'aria-controls="calculator-dock" aria-expanded="false"') : ''}
+    ${compact ? `<details data-extra-question-tools ${extraToolsOpen ? 'open' : ''}><summary>Tools</summary><div class="test-toolbar">` : ''}
     ${math ? action('tool-drawer', 'Reference', '', `data-id="reference" aria-expanded="${drawer === 'reference'}"`) : ''}
     ${action('tool-drawer', 'Directions', '', `data-id="directions" aria-expanded="${drawer === 'directions'}"`)}
     ${action('tool-drawer', 'Notes', '', `data-id="notes" aria-expanded="${drawer === 'notes'}"`)}
@@ -2745,6 +2797,7 @@ function testToolbar(math, notes) {
     ${action('test-reader', 'Line reader', '', `aria-pressed="${Boolean(run.tools?.reader)}"`)}
     ${action('test-zoom', 'Text −', 'quiet', 'data-id="smaller" aria-label="Decrease text size"')}
     ${action('test-zoom', 'Text +', 'quiet', 'data-id="larger" aria-label="Increase text size"')}
+    ${compact ? '</div></details>' : ''}
   </div>
   ${drawer === 'reference' && math ? mathReference() : ''}
   ${drawer === 'directions' ? `<section class="tool-drawer" aria-label="Practice directions"><p>${testDirections[math ? 'math' : 'reading']}</p></section>` : ''}
@@ -2802,6 +2855,7 @@ function quizView() {
   const comparing = run.kind === 'calc-compare';
   const mock = run.kind === 'mock';
   const math = skills[item.skill].section === 'Math';
+  const compactTools = !mock && !['module', 'hard-math', 'reading-module'].includes(run.kind);
   const mac = /Mac|iPad/i.test(navigator.platform);
   const tools = run.tools ?? {};
   const notes = tools.questions?.[item.id] ?? {};
@@ -2830,7 +2884,7 @@ function quizView() {
     <div class="row wrap"><b>Question ${run.index + 1} of ${run.items.length}</b>
       ${timer ? `<div class="timer-controls"><span class="timer" id="timer" aria-label="Time remaining"${timer.hidden ? ' hidden' : ''}>${timerText()}</span>
         ${action('test-timer', timer.hidden ? 'Show timer' : 'Hide timer', 'quiet', timer.finalFive ? 'hidden' : '')}</div>` : ''}</div>
-    ${testToolbar(math, notes)}
+    ${compactTools ? '' : testToolbar(math, notes)}
     ${run.dailyStep === 'mixed' && run.repeated ? '<p class="muted small">Rehearsal set · Fresh mixed questions are currently limited.</p>' : ''}
     ${run.coach ? `<div class="speed-guidance"><p id="review-cue">${reviewCue()}</p>
       ${run.passes?.[currentPaceKey()] ?
@@ -2842,6 +2896,7 @@ function quizView() {
     ${run.repeated && ['short-check', 'short-study'].includes(run.kind) ? '<p class="muted small">Rehearsal · Previously available questions</p>' : ''}
     ${run.masteryRoles?.[item.id] === 'stretch' ? '<p class="muted small"><strong>Stretch question.</strong> If you get stuck, review your first step afterward. You’ll get another chance on a fresh question.</p>' : ''}
     ${practiceCopy(item, notes)}
+    ${compactTools ? testToolbar(math, notes, true) : ''}
     ${scaffold ? `<p class="speed-guidance">${esc(scaffold)}</p>` : ''}
     ${item.reasoningStage === 0 ? `<label class="field">Which phrase does the most work in supporting your answer?
       <select name="reasoning-evidence" ${first ? 'disabled' : ''}><option value="">Choose a phrase</option>
@@ -3066,6 +3121,16 @@ function resultsView() {
   const focusCheck = result.items.find(row => row.focusedCheck);
   const guided = clinic || result.kind === 'review' || result.kind === 'lesson' || result.kind === 'calc-lesson' || result.kind === 'short-study' ||
     (result.kind === 'adaptive' && metrics.adaptive?.mode !== 'pacing');
+  const planned = result.kind !== 'comeback' && Boolean(metrics.dailyStep || result.dailyResume || state.dailyPlan?.date === localDate());
+  const nextStep = planned ? dailyStatus().step : undefined;
+  const reviewButton = nextRepair ? action('repair-question', 'Fix one mistake', 'primary', `data-id="${esc(nextRepair.id)}"`) : '';
+  const continueButton = nextStep ? action('daily-start', 'Continue today’s session', 'primary') : '';
+  const endButton = '<a class="btn primary" href="#today">Back to Today</a>';
+  const mainAction = metrics.walkStage ? '<a class="btn primary" href="#start">Continue walkthrough</a>' :
+    reviewButton || continueButton || (result.kind === 'comeback' || planned ?
+      action('done-for-today', 'Done for today', 'primary') : endButton);
+  const application = result.kind === 'comeback' ? result.items.at(-1) : undefined;
+  const checkDue = application ? getReviews(state.attempts, state.retestDates).find(row => row.skill === application.skill) : undefined;
   return `${heading(metrics.title + ' results', metrics.mock ?
     (metrics.mockForm === 'b' && (metrics.mockRevision ?? 1) < 3 ? 'This earlier Form B is a timing rehearsal and uses related question templates. ' :
       metrics.repeated ? 'Previously opened form. Use this result for rehearsal. ' : '') +
@@ -3077,14 +3142,16 @@ function resultsView() {
     <div class="result-metrics"><div><b>${metrics.correct}/${metrics.total}</b><span class="muted">${guided ? 'First answers correct' : 'Final answers correct'}</span></div>
       ${!guided ? `<div><b>${metrics.flaggedCorrect}/${metrics.flagged}</b><span class="muted">Flagged answers correct</span></div>
       <div><b>${metrics.recovered}</b><span class="muted">Recovered after flagging</span></div>` : ''}</div>
-    <div class="actions">${(metrics.dailyStep || result.dailyResume || state.dailyPlan?.date === localDate()) ?
-      (dailyStatus().step ? action('daily-start', 'Continue today’s session', 'primary') : '<a class="btn primary" href="#today">Back to Today</a>') : ''}
-    ${metrics.walkStage ? '<a class="btn primary" href="#start">Continue walkthrough</a>' : ''}
-    ${diagnosticReading ? '<a class="btn primary" href="#clinic">See Reading and Writing practice</a>' : ''}
+    ${result.kind === 'comeback' ? `<p>You completed a short practice set.${application?.outcome === 'correct' ? ' You solved the final question on ' + esc(skills[application.skill].label.toLowerCase()) + '.' : ''}${checkDue ? ' A fresh check is due ' + dateLabel(checkDue.due) + '.' : ''}</p>` : ''}
+    <div class="actions">${mainAction}</div>
+    <details><summary>More options</summary><div class="actions">
+    ${reviewButton && mainAction !== reviewButton ? reviewButton : ''}
+    ${continueButton && mainAction !== continueButton ? continueButton : ''}
+    ${result.kind === 'comeback' && mainAction === reviewButton ? action('done-for-today', 'Done for today') : ''}
+    ${diagnosticReading ? '<a class="btn" href="#clinic">See Reading and Writing practice</a>' : ''}
     ${clinic && !result.items.every(item => item.ref.startsWith('read-proof-guided-')) && result.items[0] && freshTeachingItems(state, result.items[0].skill, true).length ?
-      action('transfer', 'Try a fresh variant', 'primary', `data-skill="${result.items[0].skill}"`) : ''}
-    ${nextRepair ? action('repair-question', 'Review a question now', 'primary', `data-id="${esc(nextRepair.id)}"`) : ''}
-    ${action('close-results', 'Back to practice')}<a class="btn" href="#coach">Practice coach</a><a class="btn" href="#log">Mistake log</a></div></section>
+      action('transfer', 'Try a fresh variant', '', `data-skill="${result.items[0].skill}"`) : ''}
+    ${action('close-results', 'Back to practice')}<a class="btn" href="#coach">Practice coach</a><a class="btn" href="#log">Mistake log</a></div></details></section>
     ${metrics.accuracy?.form === 'recovery' ? `<section class="card speed-panel"><h2>Recovery results</h2>
       <p>${metrics.accuracy.reviewed ? 'Review pass recorded.' : 'Start a review pass next time to measure recovery from that point.'}
       ${metrics.accuracy.reviewed ? result.items.filter(item => item.pace?.before === 'blank' && item.outcome !== 'skipped').length +
@@ -3153,6 +3220,9 @@ function render() {
   if (route === 'vocabulary' && vocabSession?.until > Date.now()) vocabTimer = setTimeout(render, vocabSession.until - Date.now());
   const todayDetailsOpen = root.querySelector('.today-details')?.open;
   const scheduleOpen = root.querySelector('#study-form')?.closest('details')?.open;
+  const scoreEditorOpen = root.querySelector('#score-editor')?.open;
+  const extraTools = root.querySelector('[data-extra-question-tools]');
+  if (extraTools) extraToolsOpen = extraTools.open;
   pendingHighlight = undefined;
   document.querySelectorAll('nav a').forEach(link => {
     if (link.getAttribute('href') === '#' + route) link.setAttribute('aria-current', 'page');
@@ -3161,10 +3231,21 @@ function render() {
   root.innerHTML = ({ today: todayView, practice: practiceView, learn: learnView, log: logView, progress: progressView, start: walkthroughView, desmos: calculatorView, speed: speedView, plan: marchView, coach: coachView, debrief: debriefView, clinic: clinicView, quality: qualityView, pilot: pilotView, lab: skillLabView, accuracy: accuracyView, precision: precisionView, official: officialPracticeView, calendar: calendarView, vocabulary: vocabularyView, family: parentView, weekly: weeklyReviewView, readiness: readinessView, playbook: playbookView, mastery: masteryView })[route]();
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
+  if (scoreEditorOpen) root.querySelector('#score-editor')?.setAttribute('open', '');
   if (familyAccount) mountPushSettings(root.querySelector('#push-settings'), familyAccount.uid);
   syncCalculator();
   if (route === 'learn' && activeGraph) updateGraph();
-  if (route === 'practice') beginVisit();
+  if (route === 'practice') {
+    beginVisit();
+    if (run) recordActivity(runActivity(run));
+  }
+  if (route === 'learn' && focusedSession?.activityId) {
+    const session = focusedSession;
+    const position = session.phase === 'application' ? 3 : session.phase === 'retry' || session.phase === 'contrast' && session.answers.length ? 2 : 1;
+    recordActivity({ id: session.activityId, kind: 'lesson', skill: session.skill, position, total: 3,
+      status: session.phase === 'application' && session.answer !== undefined ? 'finished' : 'incomplete',
+      stage: ['probe', 'step', 'retry'].includes(session.phase) ? 'example' : session.phase });
+  }
   updateStudyClock();
 }
 
@@ -3227,7 +3308,8 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   let items;
   const swapMethods = playbookComparison ? Math.random() < .5 : Boolean(comparisons && skill && state.attempts.filter(entry =>
     entry.strategy === 'desmos' && entry.ref.startsWith('calc-repair-')).length % 2);
-  if (short) items = shortPractice(dailyPractice, state, quizById, short).items;
+  if (kind === 'comeback') items = comebackSet(dailyPractice, state, today, quizById);
+  else if (short) items = shortPractice(dailyPractice, state, quizById, short).items;
   else if (comparisons) items = comparisons.flatMap((pair, index) =>
     (!playbookComparison && index % 2 ? [...pair].reverse() : pair).map(id => quizById[id]));
   else if (calculator) items = remainingCalculatorQuestions(topic);
@@ -3322,7 +3404,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   }
   const progressRepeated = progressForm && progressForm.some(item =>
     state.coachOpened?.includes(item.id) || state.attempts.some(row => row.ref === item.id));
-  if ((short && !short.rehearse) || coachCheckRun || playbookComparison || kind === 'warm-up' || (progressForm && !progressRepeated)) {
+  if (kind === 'comeback' || (short && !short.rehearse) || coachCheckRun || playbookComparison || kind === 'warm-up' || (progressForm && !progressRepeated)) {
     try { write({ ...state, coachOpened: [...(state.coachOpened ?? []), ...items.map(item => item.id)] }); }
     catch (error) { return flash(error.message); }
   }
@@ -3516,6 +3598,7 @@ function finish() {
       ...(completed.strategies?.[id] ? { strategy: completed.strategies[id] } : {}),
       ...(timed && completed.elapsed?.[id] !== undefined ? { seconds: Math.floor(completed.elapsed[id] / 1000) } : {}),
       ...(pace ? { pace } : {}),
+      ...(completed.kind === 'comeback' && index === pool.length - 1 && (outcome === 'miss' || outcome === 'guess') ? { masteryReviewDays: 2 } : {}),
       ...(completed.kind === 'mixed-transfer' && item.skill === completed.targetSkill ? { transferCheck: true } : {}),
       response: answer,
       initialResponse: timed ? (completed.firstPass[id] ?? '').trim() : (first?.answer ?? '').trim(),
@@ -3587,7 +3670,8 @@ function finish() {
       const prior = completed.kind === 'calc-compare' ? markMethodPractice(state.attempts,
         items.map(entry => ({ ...entry, topic: quizById[entry.ref].topic, pair: quizById[entry.ref].pair })),
         completed.date) : completed.proof ? markProofPractice(state.attempts, items, completed.date) : state.attempts;
-      write({ ...state, attempts: [...prior, ...items], runs: [...state.runs, summary], ...(walkthrough ? { walkthrough } : {}) });
+      write(withActivity({ ...state, attempts: [...prior, ...items], runs: [...state.runs, summary], ...(walkthrough ? { walkthrough } : {}) },
+        { ...runActivity(completed, 'finished'), ...(!mocks.length ? { answered: items.filter(row => row.outcome !== 'skipped').length } : {}) }));
     }
   } catch (error) {
     completed.endsAt = null;
@@ -3962,6 +4046,11 @@ root.addEventListener('click', event => {
     return openDiagnosis(mistakePatterns[id].skill, false, id);
   }
   if (type === 'daily-start') return startDailySession();
+  if (type === 'comeback') return start('comeback');
+  if (type === 'done-for-today') {
+    result = undefined;
+    return navigate('today');
+  }
   if (type === 'print-playbook') return window.print();
   if (type === 'start-focused' || type === 'resume-focused') {
     if (run) {
@@ -3972,7 +4061,7 @@ root.addEventListener('click', event => {
     const session = type === 'resume-focused' ? lessonDrafts.get(skill) :
       startFocusedLesson(skill, followUp ? 'contrast' : id, state.attempts);
     if (!session) return;
-    focusedSession = followUp ? { ...session, followUp: true } : session;
+    focusedSession = { ...session, activityId: session.activityId ?? uid(), ...(followUp ? { followUp: true } : {}) };
     saveLessonDraft(focusedSession);
     activeLesson = skill;
     activeGraph = undefined;
@@ -3982,7 +4071,11 @@ root.addEventListener('click', event => {
     return;
   }
   if (type === 'close-focused' || type === 'finish-focused') {
-    if (type === 'finish-focused' && focusedSession) saveLessonDraft(null, focusedSession.skill);
+    if (type === 'finish-focused' && focusedSession) {
+      if (focusedSession.activityId) recordActivity({ id: focusedSession.activityId, kind: 'lesson', skill: focusedSession.skill,
+        position: 3, total: 3, status: 'finished', stage: 'complete' });
+      saveLessonDraft(null, focusedSession.skill);
+    }
     focusedSession = undefined;
     return navigate(type === 'close-focused' ? 'learn' : 'today');
   }
@@ -4223,7 +4316,7 @@ root.addEventListener('click', event => {
   if (type === 'edit-score' || type === 'cancel-score-edit') {
     scoreEditing = type === 'edit-score' ? id : undefined;
     render();
-    root.querySelector('#score-form')?.scrollIntoView({ block: 'start' });
+    root.querySelector('#score-editor')?.scrollIntoView({ block: 'start' });
     return;
   }
   if (type === 'speed-exercise' && (id === 'calculator' || Object.hasOwn(firstMoves, id))) {
@@ -4413,6 +4506,7 @@ root.addEventListener('click', event => {
     if (window.confirm(finishPrompt('practice'))) finish();
   } else if (type === 'abandon') {
     if (!window.confirm('End this session and discard its unfinished answers?')) return;
+    recordActivity(runActivity(run, 'ended'));
     run = undefined;
     storeRun();
     render();

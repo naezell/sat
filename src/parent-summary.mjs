@@ -20,6 +20,7 @@ export function parentSummary(state, today, savedAt = null, mastery) {
   const age = Date.now() - Date.parse(savedAt);
   return {
     held,
+    activity: (state.activity ?? []).slice(0, 5),
     focus: focus.slice(0, state.study?.minutes === 10 ? 1 : 2),
     ...(official ? { official: { date: official.date, total: official.total, math: official.math, reading: official.reading } } : {}),
     ...(mastery ? { mastery: {
