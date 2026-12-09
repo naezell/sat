@@ -9,7 +9,7 @@ export function privateJson(body, status = 200, cookies = []) {
 }
 
 const cookie = (name, value, age) => `${name}=${value}; Max-Age=${age}; Path=/; Secure; HttpOnly; SameSite=Lax`;
-const clearSession = () => [cookie(idCookie, '', 0), cookie(refreshCookie, '', 0)];
+const clearSession = () => [cookie(idCookie, '', 0), cookie(refreshCookie, '', 0), cookie('__Host-sat-assets', '', 0)];
 const issuedCookies = (tokens, refreshAge) => [
   cookie(idCookie, tokens.idToken, Math.min(3600, Number(tokens.expiresIn) || 3600)),
   cookie(refreshCookie, tokens.refreshToken, refreshAge),
@@ -21,12 +21,12 @@ function readCookie(request, name) {
 }
 
 export function configuredFamily(env) {
-  return Boolean(env.FIREBASE_API_KEY && env.FIREBASE_PROJECT_ID && env.SAT_ALLOWED_UIDS?.trim() && env.DB);
+  return Boolean(env.FIREBASE_API_KEY && env.FIREBASE_PROJECT_ID && (env.SAT_COMMERCIAL === 'true' || env.SAT_ALLOWED_UIDS?.trim()) && env.DB);
 }
 
 export function familyIdentity(env, fetcher = fetch) {
   const key = encodeURIComponent(env.FIREBASE_API_KEY);
-  const allowed = new Set(env.SAT_ALLOWED_UIDS.split(',').map(uid => uid.trim()).filter(Boolean));
+  const allowed = new Set(String(env.SAT_ALLOWED_UIDS ?? '').split(',').map(uid => uid.trim()).filter(Boolean));
   async function call(url, value, form = false) {
     const response = await fetcher(url + '?key=' + key, {
       method: 'POST',
@@ -44,7 +44,7 @@ export function familyIdentity(env, fetcher = fetch) {
     // Check its project and subject as well, using the claims only after lookup succeeds.
     const result = await accounts('lookup', { idToken });
     const user = result?.users?.[0];
-    if (!user || user.disabled || !allowed.has(user.localId) || !user.email) return null;
+    if (!user || user.disabled || (env.SAT_COMMERCIAL !== 'true' && !allowed.has(user.localId)) || !user.email) return null;
     try {
       const payload = idToken.split('.')[1].replaceAll('-', '+').replaceAll('_', '/');
       const claims = JSON.parse(atob(payload));
@@ -78,6 +78,11 @@ export function familyIdentity(env, fetcher = fetch) {
       }
       return privateJson({ account }, 200, issuedCookies(tokens, cookieAge));
     },
+    async signup(email, password) {
+      const tokens = await accounts('signUp', { email, password, returnSecureToken: true });
+      if (tokens?.idToken) await accounts('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: tokens.idToken });
+      return privateJson({ message: 'Check your inbox to verify your email, then sign in here. If you already have an account, sign in or reset your password.' });
+    },
     async reset(email) {
       await accounts('sendOobCode', { requestType: 'PASSWORD_RESET', email });
       return privateJson({ message: 'If this email has an account, a password reset link will arrive shortly.' });
@@ -85,10 +90,10 @@ export function familyIdentity(env, fetcher = fetch) {
   };
 }
 
-export async function familyAuthRoute(request, identity, path, projectAccount = account => account) {
+export async function familyAuthRoute(request, identity, path, projectAccount = account => account, site = null) {
   if (path === '/api/account/session' && request.method === 'GET') {
     const { account, cookies } = await identity.session(request);
-    return privateJson({ account: account ? projectAccount(account) : null }, 200, cookies);
+    return privateJson({ account: account ? await projectAccount(account, cookies) : null, ...(site ? { commercial: true, site } : {}) }, 200, cookies);
   }
   if (request.method !== 'POST') return privateJson({ error: 'Method unavailable.' }, 405);
   if (request.headers.get('origin') !== new URL(request.url).origin ||
@@ -96,7 +101,8 @@ export async function familyAuthRoute(request, identity, path, projectAccount = 
     return privateJson({ error: 'Open the SAT app to continue.' }, 403);
   }
   if (path === '/api/account/logout') return privateJson({ account: null }, 200, clearSession());
-  if (!['/api/account/login', '/api/account/reset'].includes(path)) return privateJson({ error: 'Not found.' }, 404);
+  const signup = site && path === '/api/account/signup';
+  if (!signup && !['/api/account/login', '/api/account/reset'].includes(path)) return privateJson({ error: 'Not found.' }, 404);
   const reader = request.body?.getReader();
   let size = 0;
   let buffer = '';
@@ -112,7 +118,7 @@ export async function familyAuthRoute(request, identity, path, projectAccount = 
       }
       buffer += decoder.decode(value, { stream: true });
     }
-    const { email, password } = JSON.parse(buffer + decoder.decode());
+    const { email, password, ageConfirmed } = JSON.parse(buffer + decoder.decode());
     if (typeof email !== 'string' || email.length > 254 || !email.includes('@')) {
       return privateJson({ error: 'Enter a valid email address.' }, 400);
     }
@@ -120,7 +126,9 @@ export async function familyAuthRoute(request, identity, path, projectAccount = 
     if (typeof password !== 'string' || !password || password.length > 256) {
       return privateJson({ error: 'Enter your password.' }, 400);
     }
-    return identity.login(email.trim(), password);
+    if (signup && ageConfirmed !== true) return privateJson({ error: 'Confirm your eligibility to create an account.' }, 400);
+    if (signup && password.length < 8) return privateJson({ error: 'Use at least 8 characters for your password.' }, 400);
+    return signup ? identity.signup(email.trim(), password) : identity.login(email.trim(), password);
   } catch {
     return privateJson({ error: 'Enter a valid email and password.' }, 400);
   }

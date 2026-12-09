@@ -385,3 +385,11 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 .test-toolbar details .test-toolbar { margin: .4rem 0 0; }
 #score-editor > summary { cursor: pointer; font-weight: 750; }
 #score-editor[open] > summary { margin-bottom: 1rem; }
+
+.commercial-card > :last-child { margin-bottom: 0; }
+.commercial-card form { margin-block: 1rem; }
+.commercial-card footer { margin-top: 1rem; }
+.commercial-card input[readonly] { width: 100%; }
+.commercial-dialog { width: min(34rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; }
+.commercial-dialog > .commercial-card { margin: 0; border: 0; padding: 0; box-shadow: none; }
+.commercial-dialog > button { margin: 1rem .75rem 0 0; }

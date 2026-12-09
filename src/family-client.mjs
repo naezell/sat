@@ -30,7 +30,10 @@ export async function setupFamilyAccount() {
   root.innerHTML = '<p role="status">Checking your account…</p>';
   let account;
   let error;
-  try { ({ account } = await requestAccount('session')); }
+  try {
+    const session = await requestAccount('session');
+    account = session.account && { ...session.account, commercial: session.commercial === true };
+  }
   catch (failure) { error = failure.message; }
   window.addEventListener('storage', event => {
     if (event.key === accountEvent) {
