@@ -374,3 +374,14 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   .focused-task form { scroll-margin-bottom: 4rem; }
   .focused-task .choice { scroll-margin-bottom: 4rem; }
 }
+
+.today-flow { display: grid; gap: 1rem; margin-bottom: 1.35rem; }
+.today-flow > .hero { display: block; margin: 0; }
+.today-flow > .speed-panel { margin-top: 0; }
+.today-flow .hero-main { min-height: 0; }
+.hero-main .btn:not(.accent) { background: var(--paper); color: var(--dark); }
+.test-toolbar details > summary { cursor: pointer; padding: .45rem .2rem; }
+.test-toolbar details[open] { flex-basis: 100%; }
+.test-toolbar details .test-toolbar { margin: .4rem 0 0; }
+#score-editor > summary { cursor: pointer; font-weight: 750; }
+#score-editor[open] > summary { margin-bottom: 1rem; }

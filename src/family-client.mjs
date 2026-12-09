@@ -116,6 +116,7 @@ export function reconcileProgress(base, device, cloud) {
   if (!cloud) return device;
   const merged = mergeBackups(device, cloud);
   for (const field of new Set([...Object.keys(base), ...Object.keys(device)])) {
+    if (field === 'activity') continue;
     if (idLists.includes(field)) {
       const before = new Map((base[field] ?? []).map(row => [row.id, row]));
       const latest = new Map((cloud[field] ?? []).map(row => [row.id, row]));
