@@ -2320,7 +2320,7 @@ function syncPanel() {
     <p id="family-last-sync">${backupMeta.lastSync ? 'Last successful sync · ' + dateTimeLabel(backupMeta.lastSync) : 'No successful sync on this device yet.'}</p>
     <p id="family-unsynced" ${backupMeta.unsyncedSince ? '' : 'hidden'}>This device has changes waiting to sync.</p>
     ${action('family-sync', 'Sync now')}</section>
-    <section class="card speed-panel" id="push-settings" aria-labelledby="push-title">
+    ${familyAccount.commercial ? '' : `<section class="card speed-panel" id="push-settings" aria-labelledby="push-title">
       <h2 id="push-title">Study reminders</h2>
       <p>Get an alert when you have a fresh retest or a Bluebook debrief to review.</p>
       <p data-install>On your iPhone, open this site in Safari, tap Share, then Add to Home Screen. Open the app from its new icon and return to Progress.</p>
@@ -2336,7 +2336,7 @@ function syncPanel() {
         </div>
       </form>
       <p class="muted small" role="status"></p>
-    </section>`;
+    </section>`}`;
 
   const differences = cloud?.state ? syncDifferences(state, cloud.state) : null;
   return `<section class="card speed-panel"><h2>Private cross-device sync</h2>
@@ -3232,7 +3232,7 @@ function render() {
   if (todayDetailsOpen) root.querySelector('.today-details')?.setAttribute('open', '');
   if (scheduleOpen) root.querySelector('#study-form')?.closest('details')?.setAttribute('open', '');
   if (scoreEditorOpen) root.querySelector('#score-editor')?.setAttribute('open', '');
-  if (familyAccount) mountPushSettings(root.querySelector('#push-settings'), familyAccount.uid);
+  if (familyAccount && !familyAccount.commercial) mountPushSettings(root.querySelector('#push-settings'), familyAccount.uid);
   syncCalculator();
   if (route === 'learn' && activeGraph) updateGraph();
   if (route === 'practice') {

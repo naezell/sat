@@ -1,0 +1,26 @@
+name = "sat-practice-coach-commercial"
+main = "worker/family.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist/commercial"
+binding = "ASSETS"
+run_worker_first = true
+
+[vars]
+SAT_COMMERCIAL = "true"
+FIREBASE_PROJECT_ID = "replace-with-separate-firebase-project-id"
+SAT_PASS_TEST_DATE = ""
+SAT_STRIPE_PRICE = ""
+SAT_PUBLIC_ORIGIN = ""
+SAT_PRIVACY_URL = ""
+SAT_TERMS_URL = ""
+SAT_SUPPORT_EMAIL = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sat-practice-coach-commercial"
+database_id = "replace-with-separate-d1-database-id"
+migrations_dir = "drizzle"

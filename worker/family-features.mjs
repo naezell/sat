@@ -17,8 +17,8 @@ async function savedProgress(env, uid) {
   return { state: raw ? validateState(raw) : emptyState(), savedAt: raw?.syncSavedAt ?? null, revision: saved?.revision ?? 0 };
 }
 
-export async function parentResponse(request, env, account) {
-  if (!isParent(env, account.uid)) return privateJson({ error: 'Parent access is required.' }, 403);
+export async function parentResponse(request, env, account, commercial = false) {
+  if (!(commercial ? account.parent && account.family : isParent(env, account.uid))) return privateJson({ error: 'Parent access is required.' }, 403);
   if (request.method !== 'GET') return privateJson({ error: 'Method unavailable.' }, 405);
   const current = localDate();
   const supplied = new URL(request.url).searchParams.get('date');
@@ -27,10 +27,13 @@ export async function parentResponse(request, env, account) {
   const students = [...new Set(approvedIds(env.SAT_STUDENT_UIDS))]
     .filter(uid => uid !== account.uid && allowed.has(uid)).slice(0, 2);
   const labels = approvedIds(env.SAT_STUDENT_LABELS);
-  return privateJson({ students: await Promise.all(students.map(async (uid, index) => {
+  const records = commercial
+    ? (await env.DB.prepare('SELECT uid, label FROM commercial_students WHERE family_id = ?').bind(account.family).all()).results
+    : students.map((uid, index) => ({ uid, label: labels[index] ?? 'Student ' + (index + 1) }));
+  return privateJson({ students: await Promise.all(records.map(async ({ uid, label }) => {
     const { state, savedAt, revision } = await savedProgress(env, uid);
     const mastery = state.masteryEnabled ? await masteryProjection(env.DB, progressOwner(env, uid), { state, revision }, today) : undefined;
-    return { name: labels[index] ?? 'Student ' + (index + 1), ...parentSummary(state, today, savedAt, mastery) };
+    return { name: label, ...parentSummary(state, today, savedAt, mastery) };
   })) });
 }
 

@@ -137,3 +137,39 @@ Open **Learn → Step-by-step lessons** for percentages, conditional probability
 Solving the full practice problem opens a correction check in **Today** after two days. The first clean timed pass schedules a different check five days later. Both checks use reserved questions about the same reasoning step and appear in a mix. **Correction checks** shows the evidence from each pass.
 
 Open **Test-day readiness → Test-day playbook** to compare pacing routines in each section and algebra versus Desmos on linear systems and nonlinear equations. Completed paired trials show accuracy, blanks, and time. Consistent results add a rule to the printable playbook.
+
+## Commercial family build
+
+Build with `npm ci` and `node scripts/build-family.mjs --commercial`. Copy
+`wrangler.commercial.example.toml` to a local Wrangler config, provision a separate
+D1 database and Firebase project, and apply every migration in `drizzle`. Enable
+Firebase email/password and email verification. Set `FIREBASE_API_KEY`,
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and a random secret of at least 32
+characters as Worker secrets. Use `SAT_ASSET_SECRET` for the last secret. Check
+that the Firebase verification and password reset emails work for the new
+hostname. Use the commercial build with Worker-first asset routing enabled.
+
+Start with Stripe test mode and a one-time 49 USD price. Set `SAT_STRIPE_PRICE`
+to that price ID and set `SAT_PASS_TEST_DATE` to the supported date using
+YYYY-MM-DD. A pass expires at 00:00 UTC the day after that date. Configure a
+Stripe webhook at `/api/commercial/stripe-webhook` to receive
+`checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+`checkout.session.expired`, and `charge.refunded`. Payment access comes from
+the signed webhook. The checkout return URL only displays confirmation status.
+A full refund revokes access. A partial refund preserves access. The student
+dashboard and progress records stay linked when a pass expires.
+
+Before enabling live payments, set the canonical checkout origin
+(`SAT_PUBLIC_ORIGIN`), approved HTTPS privacy and terms URLs, and a support
+email. Include the approved terms URL in Stripe's public business settings for
+Checkout consent. Set Firebase production quotas and signup abuse limits,
+publish the data retention and account deletion process, confirm applicable
+tax handling and the refund policy, and verify the full purchase and refund
+flow with live credentials. Do not put production credentials in the repo.
+
+A parent account can link one verified student email via a private invitation.
+The student must confirm eligibility and sees what their linked parent can
+access. The dashboard reports the last saved checkpoint. It cannot infer why a
+student stopped. Access to study asset downloads is checked on the Worker, and
+a short-lived private cookie avoids repeated identity lookups as the app loads.
+Push reminders are available in the private family deployment.
