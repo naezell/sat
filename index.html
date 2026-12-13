@@ -12,7 +12,10 @@
   <a class="skip" href="#app">Skip to content</a>
   <header class="site-header">
     <div class="shell topbar">
-      <a class="brand" href="#today"><span class="brand-mark" aria-hidden="true"><span class="external-arrow"></span></span><span>SAT Practice Coach</span></a>
+      <div class="topbar-brand">
+        <a class="brand" href="#today"><span class="brand-mark" aria-hidden="true"><span class="external-arrow"></span></span><span>SAT Practice Coach</span></a>
+        <button type="button" id="flag-problem" class="btn quiet" hidden>Flag a problem</button>
+      </div>
       <nav aria-label="Main">
         <a href="#today">Today</a>
         <a href="#practice">Practice</a>
@@ -28,17 +31,18 @@
     </main>
     <aside id="calculator-dock" class="card" aria-labelledby="calculator-title" hidden></aside>
   </div>
-  <dialog id="question-feedback" class="card" aria-labelledby="feedback-title">
-    <h2 id="feedback-title">Report a question issue</h2>
-    <p class="muted small">Your report stays in this browser. Export it from Progress to share it.</p>
+  <dialog id="question-feedback" class="card" aria-labelledby="feedback-title" aria-describedby="feedback-context feedback-delivery">
+    <h2 id="feedback-title">Flag a problem</h2>
+    <p id="feedback-context" class="muted small"></p>
+    <p id="feedback-delivery" class="muted small"></p>
     <form id="question-feedback-form">
       <label class="field">What happened?
         <select name="category" required autofocus></select>
       </label>
-      <label class="field">Details (optional)
+      <label class="field"><span id="feedback-note-label">Details</span>
         <textarea name="note" maxlength="500" rows="3"></textarea>
       </label>
-      <div class="actions"><button class="btn primary" type="submit">Save feedback</button>
+      <div class="actions"><button class="btn primary" type="submit">Save report</button>
         <button class="btn quiet" type="button" id="cancel-feedback">Cancel</button></div>
       <p class="form-error" role="alert" hidden></p>
     </form>

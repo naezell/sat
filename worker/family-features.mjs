@@ -4,11 +4,10 @@ import { unpackProgress } from '../src/sync-storage.mjs';
 import { emptyState, localDate, addDays, grade, skills, validateState } from '../src/model.mjs';
 import { parentSummary } from '../src/parent-summary.mjs';
 export { parentSummary };
-import { privateJson } from './family-auth.mjs';
+import { approvedIds, familyStudentIds, privateJson } from './family-auth.mjs';
 
 export const progressOwner = (env, uid) => 'firebase:' + env.FIREBASE_PROJECT_ID + ':' + uid;
 export const isParent = (env, uid) => Boolean(env.SAT_PARENT_UID && uid === env.SAT_PARENT_UID);
-const approvedIds = text => String(text ?? '').split(',').map(value => value.trim()).filter(Boolean);
 const tutorDailyLimit = 12;
 
 async function savedProgress(env, uid) {
@@ -23,9 +22,7 @@ export async function parentResponse(request, env, account) {
   const current = localDate();
   const supplied = new URL(request.url).searchParams.get('date');
   const today = [addDays(current, -1), current, addDays(current, 1)].includes(supplied) ? supplied : current;
-  const allowed = new Set(approvedIds(env.SAT_ALLOWED_UIDS));
-  const students = [...new Set(approvedIds(env.SAT_STUDENT_UIDS))]
-    .filter(uid => uid !== account.uid && allowed.has(uid)).slice(0, 2);
+  const students = familyStudentIds(env);
   const labels = approvedIds(env.SAT_STUDENT_LABELS);
   return privateJson({ students: await Promise.all(students.map(async (uid, index) => {
     const { state, savedAt, revision } = await savedProgress(env, uid);

@@ -2,6 +2,14 @@ const idCookie = '__Host-sat-id';
 const refreshCookie = '__Host-sat-refresh';
 const cookieAge = 7 * 24 * 60 * 60;
 
+export const approvedIds = text => String(text ?? '').split(',').map(value => value.trim()).filter(Boolean);
+
+export function familyStudentIds(env) {
+  const allowed = new Set(approvedIds(env.SAT_ALLOWED_UIDS));
+  return [...new Set(approvedIds(env.SAT_STUDENT_UIDS))]
+    .filter(uid => uid !== env.SAT_PARENT_UID && allowed.has(uid)).slice(0, 2);
+}
+
 export function privateJson(body, status = 200, cookies = []) {
   const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
   for (const cookie of cookies) headers.append('set-cookie', cookie);
@@ -53,7 +61,8 @@ export function familyIdentity(env, fetcher = fetch) {
           claims.sub !== user.localId || !Number.isFinite(claims.auth_time) ||
           (user.validSince && claims.auth_time < Number(user.validSince)) || !Number.isFinite(claims.exp) || claims.exp <= Date.now() / 1000) return null;
     } catch { return null; }
-    return { uid: user.localId, email: user.email, verified: user.emailVerified === true };
+    const canShareProblemReports = allowed.has(env.SAT_PARENT_UID) && familyStudentIds(env).includes(user.localId);
+    return { uid: user.localId, email: user.email, verified: user.emailVerified === true, canShareProblemReports };
   }
 
   return {

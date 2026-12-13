@@ -258,6 +258,7 @@ export function validateState(data) {
     return {
       id: cleanText(record.id, 80), date: record.date, question: cleanText(record.question, 120),
       category: record.category, context: cleanText(record.context, 80), note: cleanText(record.note, 500),
+      ...(record.shareWithParent === true ? { shareWithParent: true } : {}),
     };
   });
   for (const records of [attempts, scores, runs, questionFeedback ?? []]) {
