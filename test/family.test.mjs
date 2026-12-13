@@ -110,6 +110,39 @@ test('the Worker partitions D1 by verified UID and blocks stale tabs and anonymo
   assert.equal((await worker.fetch(req(path), {})).status, 503);
 });
 
+test('new problem reports reach only the linked parent, and older reports stay private', async t => {
+  t.mock.method(globalThis, 'fetch', mockFirebase());
+  const saved = new Map();
+  const DB = { prepare: sql => ({ bind: (...args) => ({
+    first: async () => saved.get(args[0]),
+    run: async () => {
+      const [owner, data, revision] = sql.startsWith('UPDATE') ? [args[1], args[0], args[2]] : [...args, 0];
+      saved.set(owner, { revision: revision + 1, data });
+      return { meta: { changes: 1 } };
+    },
+  }) }) };
+  const settings = { ...env, DB, SAT_ALLOWED_UIDS: env.SAT_ALLOWED_UIDS + ',parent',
+    SAT_PARENT_UID: 'parent', SAT_STUDENT_UIDS: 'student-a' };
+  const request = (path, account, state, revision = 0) => worker.fetch(new Request(host + path, {
+    headers: { origin: host, 'content-type': 'application/json', cookie: '__Host-sat-id=' + token(account), 'x-sat-account': account },
+    ...(state ? { method: 'PUT', body: JSON.stringify({ revision, state }) } : {}),
+  }), settings);
+  const session = account => request('/api/account/session', account).then(response => response.json());
+  assert.equal((await session('student-a')).account.canShareProblemReports, true);
+  assert.equal((await session('student-b')).account.canShareProblemReports, false);
+  const earlier = { id: 'earlier', date: '2026-12-12', question: 'some-question', category: 'answer', context: 'Practice', note: 'Saved privately' };
+  const shared = { id: 'shared', date: '2026-12-12', question: 'page:learn', category: 'app', context: 'Learn', note: 'The button did not open', shareWithParent: true };
+  const state = { ...emptyState(), questionFeedback: [earlier, shared] };
+  assert.equal((await request('/api/sat-sync', 'student-a', state)).status, 200);
+  const studentCopy = await (await request('/api/sat-sync', 'student-a')).json();
+  assert.deepEqual(studentCopy.state.questionFeedback, state.questionFeedback);
+  const previousClient = { ...state, questionFeedback: [earlier, { ...shared, shareWithParent: undefined }] };
+  assert.equal((await request('/api/sat-sync', 'student-a', previousClient, studentCopy.revision)).status, 200);
+  assert.equal((await request('/api/family-report', 'student-b')).status, 403);
+  const report = await (await request('/api/family-report', 'parent')).json();
+  assert.deepEqual(report.students[0].problemReports, [shared]);
+});
+
 test('automatic sync preserves other devices’ edits and merges newly written records', () => {
   const score = (id, total) => ({ id, total, date: '2026-11-30', source: 'other', math: null, reading: null });
   const base = { ...emptyState(), scores: [score('first', 1340)] };

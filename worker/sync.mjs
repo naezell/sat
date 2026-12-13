@@ -41,6 +41,16 @@ export async function handleSync(request, db, owner = request.headers.get('oai-a
   try { snapshot = state === null && revision > 0 ? null : validateState(state); }
   catch { return reply({ error: 'Invalid practice records.' }, 400); }
 
+  if (revision > 0 && snapshot?.questionFeedback?.some(report => !report.shareWithParent)) {
+    // A tab running the previous client can sync saved reports without the sharing field.
+    const previous = await db.prepare('SELECT data FROM sat_sync WHERE owner_id = ? AND revision = ?').bind(owner, revision).first();
+    const reports = previous ? (await unpackProgress(previous.data))?.questionFeedback ?? [] : [];
+    const shared = new Set(reports.filter(report => report.shareWithParent === true).map(report => report.id));
+    for (const report of snapshot.questionFeedback) {
+      if (shared.has(report.id)) report.shareWithParent = true;
+    }
+  }
+
   const data = await packProgress(JSON.stringify(snapshot ? { ...snapshot, syncSavedAt: new Date().toISOString() } : null));
   if (new TextEncoder().encode(data).length > syncStorageLimit) {
     return reply({ error: 'Your records exceed the sync size limit. Export a local backup.' }, 413);

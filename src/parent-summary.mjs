@@ -46,6 +46,7 @@ export function parentSummary(state, today, savedAt = null, mastery) {
       !checks[summary.target + '/' + task.id]?.checked).slice(0, 5).map(({ title, due }) => ({ title, due })),
     practice: summary.nextTest?.date,
     debrief: summary.pendingReview?.debriefDue,
+    problemReports: (state.questionFeedback ?? []).filter(report => report.shareWithParent === true),
   };
 }
 

@@ -334,6 +334,18 @@ const options = (values, value) => Object.entries(values).map(([id, label]) =>
   `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(label)}</option>`).join('');
 const heading = (title, subtitle) => `<div class="intro"><h1>${title}</h1><p class="lead">${subtitle}</p></div>`;
 
+function problemReportList(reports, review = false) {
+  return `<ul class="line-list">${reports.map(report => {
+    const location = report.question.startsWith('page:') ? report.context || report.question.slice(5) :
+      [report.context, report.question].filter(Boolean).join(' · ');
+    const reviewed = review && qualityWork.feedback?.[report.id] === true;
+    return `<li class="feedback-report"><strong>${esc(feedbackCategories[report.category])}</strong>
+      <p class="muted small">${dateLabel(report.date)} · ${esc(location)}${reviewed ? ' · Reviewed' : ''}</p>
+      ${report.note ? `<p>${esc(report.note)}</p>` : ''}
+      ${review ? action('triage-feedback', reviewed ? 'Reopen report' : 'Mark reviewed', 'quiet', `data-id="${esc(report.id)}"`) : ''}</li>`;
+  }).join('')}</ul>`;
+}
+
 let focusedSnapshot;
 function exactChecks(today = localDate()) {
   if (focusedSnapshot?.state !== state || focusedSnapshot.today !== today) {
@@ -670,6 +682,8 @@ function parentView() {
         ${student.stale ? ' · Over 7 days ago.' : ''}</p>
       <h3>Skills that held up on a fresh timed check</h3>
       <p>${student.held?.length ? student.held.map(esc).join(' · ') : 'No successful transfer checks recorded this week.'}</p>
+      <h3>Problem reports</h3>
+      ${student.problemReports?.length ? problemReportList(descending(student.problemReports), true) : '<p>No submitted reports yet.</p>'}
       <h3>Independent practice accuracy</h3>
       ${student.sections.map(row => `<p>${esc(row.section)} · ${accuracy(row.current)} last 14 days · ${accuracy(row.previous)} prior 14 days</p>`).join('')}
       <h3>Bluebook practice scores</h3>
@@ -2458,10 +2472,7 @@ function qualityView() {
       ${versions.length ? `<details><summary>Draft history · ${versions.length}</summary><ul class="line-list">${[...versions].reverse().map(record =>
         `<li>${esc(record.date)} · ${esc(record.key)}<p>${esc(record.prompt)}</p><p>${esc(record.explanation)}</p></li>`).join('')}</ul></details>` : ''}
       </section>` : ''}
-    <section class="card speed-panel"><h2>Question feedback</h2><ul class="line-list">${(state.questionFeedback ?? []).map(report =>
-      `<li><strong>${esc(report.question)} · ${esc(feedbackCategories[report.category])}</strong><p>${esc(report.note)}</p>
-      ${action('triage-feedback', qualityWork.feedback[report.id] ? 'Reopen report' : 'Mark reviewed', 'quiet', `data-id="${esc(report.id)}"`)}
-      ${qualityWork.feedback[report.id] ? '<span class="muted">Reviewed</span>' : ''}</li>`).join('')}</ul></section>`;
+    <section class="card speed-panel"><h2>Problem reports</h2>${problemReportList(descending(state.questionFeedback ?? []), true)}</section>`;
 }
 
 function saveQuality(next) {
@@ -2552,15 +2563,12 @@ function progressView() {
       ${tagged(`${entry.correct}/${entry.total} correct`)}</div>
       ${entry.mock || entry.kind ? `<div class="actions">${action('open-report',
         entry.mock ? 'Open mock report' : 'Open practice report', 'quiet', `data-id="${esc(entry.id)}"`)}</div>` : ''}</li>`).join('')}</ul></section>` : ''}
-    <h2 class="section-heading">Question feedback</h2><section class="card">
-      ${state.questionFeedback?.length ? `<p class="muted">${state.questionFeedback.length} saved in this browser. Export these reports to share them.</p>
-        <div class="actions">${action('export-feedback', 'Export question feedback')}</div>
+    <h2 class="section-heading">Problem reports</h2><section class="card">
+      ${state.questionFeedback?.length ? `<p class="muted">${state.questionFeedback.length} saved reports.</p>
+        <div class="actions">${action('export-feedback', 'Export problem reports')}</div>
         <details class="plan-settings"><summary>View recent reports</summary>
-          <ul class="line-list">${descending(state.questionFeedback).slice(0, 10).map(report => `<li class="feedback-report">
-            <strong>${esc(feedbackCategories[report.category])}</strong>
-            <p class="muted small">${dateLabel(report.date)} · ${esc(report.question)} · ${esc(report.context)}</p>
-            ${report.note ? `<p>${esc(report.note)}</p>` : ''}</li>`).join('')}</ul>
-        </details>` : '<p class="muted">Use Report a question issue during practice or answer review. Saved reports appear here.</p>'}
+          ${problemReportList(descending(state.questionFeedback).slice(0, 10))}
+        </details>` : '<p class="muted">Use Flag a problem to save an issue from any study screen. Your reports appear here.</p>'}
     </section>
     <h2 class="section-heading">Your records</h2><section class="card">
       <p class="muted">${familyAccount ? 'Export a backup to keep a copy of your progress.' : 'Practice stays on this device until you save a cloud copy or export a backup.'}</p>
@@ -3908,23 +3916,55 @@ function handleWalkAction(type) {
   } catch (error) { flash(error.message); }
 }
 
-feedbackForm.elements.category.innerHTML = '<option value="">Choose an issue</option>' + options(feedbackCategories);
+const flagProblem = document.querySelector('#flag-problem');
+const feedbackCategory = feedbackForm.elements.category;
+const feedbackNote = feedbackForm.elements.note;
+const feedbackError = feedbackForm.querySelector('.form-error');
+const shareProblemReports = familyAccount?.canShareProblemReports === true;
+feedbackCategory.innerHTML = '<option value="">Choose an issue</option>' + options(feedbackCategories);
+
+function openProblemReport(question, context) {
+  const screen = page();
+  const activeQuestion = screen === 'practice' ? run?.items[run.index] : undefined;
+  const item = question ?? activeQuestion;
+  const hasQuestion = Object.hasOwn(quizById, item);
+  const location = context || (activeQuestion && specs[run.kind]?.title) || root.querySelector('h1')?.textContent || screen;
+  feedbackForm.reset();
+  feedbackError.hidden = true;
+  feedbackDialog.dataset.id = hasQuestion ? item : 'page:' + screen;
+  feedbackDialog.dataset.context = location;
+  feedbackDialog.querySelector('#feedback-context').textContent = location + (hasQuestion ? ' · ' + item : '');
+  feedbackDialog.querySelector('#feedback-delivery').textContent = shareProblemReports ?
+    'Your parent can read this report after your progress syncs.' : 'Saved reports can be exported from Progress.';
+  feedbackCategory.closest('label').hidden = !hasQuestion;
+  feedbackCategory.required = hasQuestion;
+  feedbackCategory.value = hasQuestion ? '' : 'app';
+  feedbackNote.required = !hasQuestion;
+  feedbackForm.querySelector('#feedback-note-label').textContent = hasQuestion ? 'Details (optional)' : 'What went wrong?';
+  feedbackForm.querySelector('button[type="submit"]').textContent = shareProblemReports ? 'Send report' : 'Save report';
+  feedbackDialog.showModal();
+  (hasQuestion ? feedbackCategory : feedbackNote).focus();
+}
+
+flagProblem.hidden = false;
+flagProblem.addEventListener('click', () => openProblemReport());
 document.querySelector('#cancel-feedback').addEventListener('click', () => feedbackDialog.close());
 feedbackForm.addEventListener('submit', event => {
   event.preventDefault();
-  const errorOutput = feedbackForm.querySelector('.form-error');
   const { id: question, context } = feedbackDialog.dataset;
-  const data = new FormData(feedbackForm);
-  const category = data.get('category');
-  if (!Object.hasOwn(quizById, question) || !Object.hasOwn(feedbackCategories, category)) return;
+  const category = feedbackCategory.value;
+  const note = feedbackNote.value.trim();
+  if (!question || !Object.hasOwn(feedbackCategories, category)) return;
   try {
-    const report = { id: uid(), date: localDate(), question, category, context, note: data.get('note') };
+    if (question.startsWith('page:') && !note) throw new Error('Describe what went wrong.');
+    const report = { id: uid(), date: localDate(), question, category, context, note,
+      ...(shareProblemReports ? { shareWithParent: true } : {}) };
     write({ ...state, questionFeedback: [...(state.questionFeedback ?? []), report] });
     feedbackDialog.close();
-    flash('Feedback saved. Export it from Progress.');
+    flash(shareProblemReports ? 'Report saved. It will reach your parent dashboard after sync.' : 'Report saved in Progress.');
   } catch (error) {
-    errorOutput.textContent = error.message;
-    errorOutput.hidden = false;
+    feedbackError.textContent = error.message;
+    feedbackError.hidden = false;
   }
 });
 
@@ -4154,8 +4194,11 @@ root.addEventListener('click', event => {
       .map(row => ({ id: row.item.id, issues: row.issues })), overlap: qualityOverlap(), ...qualityWork }, 'sat-content-review');
     return;
   }
-  if (type === 'triage-feedback' && state.questionFeedback?.some(report => report.id === id)) {
-    try { saveQuality({ ...qualityWork, feedback: { ...qualityWork.feedback, [id]: !qualityWork.feedback[id] } }); render(); }
+  if (type === 'triage-feedback') {
+    const reports = page() === 'family' && familyAccount?.parent ?
+      parentReport?.flatMap(student => student.problemReports ?? []) : state.questionFeedback;
+    if (!reports?.some(report => report.id === id)) return;
+    try { saveQuality({ ...qualityWork, feedback: { ...qualityWork.feedback, [id]: qualityWork.feedback?.[id] !== true } }); render(); }
     catch { flash('Could not save the review status on this device.'); }
     return;
   }
@@ -4193,12 +4236,7 @@ root.addEventListener('click', event => {
     return;
   }
   if (type === 'question-feedback' && Object.hasOwn(quizById, id)) {
-    feedbackForm.reset();
-    feedbackForm.querySelector('.form-error').hidden = true;
-    feedbackDialog.dataset.id = id;
-    feedbackDialog.dataset.context = button.dataset.context;
-    feedbackDialog.showModal();
-    return;
+    return openProblemReport(id, button.dataset.context);
   }
   if (type === 'repair-question') {
     if (!repairCandidates(state.attempts, localDate()).some(item => item.id === id)) return;
