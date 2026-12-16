@@ -1,8 +1,10 @@
+import { mergeActivity } from './student-flow.mjs';
 import { validateState } from './model.mjs';
 
 export function mergeBackups(device, cloud, preferred = 'device') {
   const [older, newer] = preferred === 'cloud' ? [device, cloud] : [cloud, device];
   const merged = { ...older, ...newer };
+  if (older.activity || newer.activity) merged.activity = mergeActivity(older.activity, newer.activity);
   if (older.dailyPlan && older.dailyPlan.date > (newer.dailyPlan?.date ?? '')) merged.dailyPlan = older.dailyPlan;
   for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments', 'vocabReviews']) {
     const records = [...(older[field] ?? []), ...(newer[field] ?? [])];

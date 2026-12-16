@@ -20,7 +20,8 @@ export function restoreFocusedLesson(value) {
   if (!Number.isInteger(application) || !lesson.applications[application] ||
       !Array.isArray(answers) || answers.length > lesson.contrast.length ||
       !answers.every(validChoice) || (answer !== undefined && (!validChoice(answer) || phase === 'contrast'))) return null;
-  return { skill, phase, application, answers, answer, followUp: phase === 'contrast' && followUp === true };
+  return { skill, phase, application, answers, answer, followUp: phase === 'contrast' && followUp === true,
+    ...(typeof value.activityId === 'string' && /^[a-z0-9-]{1,80}$/i.test(value.activityId) ? { activityId: value.activityId } : {}) };
 }
 
 export function focusedQuestion(session) {
