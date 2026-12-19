@@ -33,7 +33,7 @@ function practiceHistory(state, today) {
   return { days, blocks };
 }
 
-function focusEvidence(state, today) {
+function focusEvidence(state, today, strategy) {
   const ranks = new Map(rankDailySkills(state.attempts, today).map(row => [row.skill, row]));
   const { official, bluebook } = scoreBenchmarks(state.scores, today);
   const goals = sectionGoals(state);
@@ -43,10 +43,10 @@ function focusEvidence(state, today) {
   const scoreBias = Math.abs(gap) >= 20 ? Math.sign(gap) * .1 : 0;
   const share = Math.min(.7, Math.max(.3, flexibleAllocation(state.attempts, today).math + scoreBias));
   const domains = { ...reports[1]?.domainSignals, ...reports[0]?.domainSignals };
-  return { ranks, share, domains };
+  return { ranks, share: strategy?.mathShare ?? share, domains, priorities: strategy?.priorities ?? [] };
 }
 
-function orderFocus(steps, blocks, { ranks, share, domains }) {
+function orderFocus(steps, blocks, { ranks, share, domains, priorities }) {
   const focused = blocks.filter(row => row.kind === 'focus' && skills[row.skill]);
   const remaining = [...steps];
   const ordered = [];
@@ -61,6 +61,7 @@ function orderFocus(steps, blocks, { ranks, share, domains }) {
     const preferred = row => skills[row.skill].section === section;
     remaining.sort((a, b) =>
       Number(preferred(b)) - Number(preferred(a)) ||
+      Number(priorities.includes(b.skill)) - Number(priorities.includes(a.skill)) ||
       Number(hasErrors(b)) - Number(hasErrors(a)) ||
       Number(available(b)) - Number(available(a)) ||
       Number(signal(b)) - Number(signal(a)) ||
@@ -143,9 +144,9 @@ function outlook(state, today, selected, budget, history, evidence, reviews, ste
     <ol class="line-list">${rows.join('')}</ol></details>`;
 }
 
-export function weeklyCoach(state, today, candidates, budget, { canRetest } = {}) {
+export function weeklyCoach(state, today, candidates, budget, { canRetest, strategy } = {}) {
   const history = practiceHistory(state, today);
-  const evidence = focusEvidence(state, today);
+  const evidence = focusEvidence(state, today, strategy);
   const reviews = getReviews(state.attempts.filter(row => row.date <= today), state.retestDates);
   const unique = [...new Map(candidates.map(step => [dailyStepKey(step), step])).values()];
   const due = new Map(reviews.map(row => [row.skill, row.due]));
