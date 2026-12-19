@@ -1,3 +1,6 @@
+import { eliteMath } from './elite-math.mjs';
+import { eliteWriting } from './elite-writing.mjs';
+import { eliteReading } from './elite-reading.mjs';
 import { hardMathDepth } from './hard-math-depth.mjs';
 import { focusedLessonItems } from './focused-lessons.mjs';
 import { playbookMethodItems } from './test-playbook.mjs';
@@ -27,7 +30,9 @@ import { proofGuided, proofRetests } from './reading-proof.mjs';
 import { diagnosisItems, mixedTransferItems } from './skill-lab.mjs';
 import { teachingItems } from './teaching.mjs';
 
+export const eliteBank = [...eliteMath, ...eliteReading, ...eliteWriting];
 export const questionBank = [...new Set([
+  ...eliteBank,
   ...hardMathDepth, ...focusedLessonItems, ...playbookMethodItems, ...reasoningItems, ...Object.values(progressForms).flat(), ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,
   ...mockItems, ...calculatorItems, ...methodRepairItems, ...Object.values(readingModules).flat(), ...coachItems, ...hardMathItems,
   ...readingDiagnostic, ...readingClinicItems, ...readingTransfer, ...proofGuided, ...proofRetests, ...teachingItems,
