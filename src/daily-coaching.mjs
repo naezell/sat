@@ -4,10 +4,11 @@ import { dailyStepKey } from './daily-session.mjs';
 export const sessionMinutes = [10, 20, 40];
 export const minutesByStep = { retest: 5, focus: 8, mixed: 10, 'warm-up': 5, vocab: 5 };
 
-export function fitDailySession(steps, runs, date, budget) {
-  const completed = new Set(runs.filter(row => row.date === date).map(row => row.dailyStep));
-  let remaining = budget - steps.filter(step => completed.has(dailyStepKey(step)))
-    .reduce((total, step) => total + minutesByStep[step.kind], 0);
+export function fitDailySession(steps, runs, date, budget, state) {
+  const completed = new Set(runs.filter(row => row.date === date && (row.dailyStep || row.kind === 'warm-up'))
+    .map(row => row.dailyStep ?? dailyStepKey({ kind: 'warm-up' })));
+  if (state?.vocabReviews?.some(row => row.date === date)) completed.add(dailyStepKey({ kind: 'vocab' }));
+  let remaining = budget - [...completed].reduce((total, key) => total + (minutesByStep[key.split(':')[0]] ?? 0), 0);
   return steps.filter(step => {
     const minutes = minutesByStep[step.kind];
     if (completed.has(dailyStepKey(step))) return false;

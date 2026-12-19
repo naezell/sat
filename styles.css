@@ -377,3 +377,24 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   .focused-task form { scroll-margin-bottom: 4rem; }
   .focused-task .choice { scroll-margin-bottom: 4rem; }
 }
+
+/* Personal review and the rolling plan */
+.weekly-outlook, .recall-panel, .notebook-entry { overflow-wrap: anywhere; }
+.weekly-outlook li { padding-block: .65rem; }
+.recall-panel { max-width: 48rem; margin-inline: auto; }
+.concept-prompt { font-size: 1.12rem; font-weight: 600; }
+.concept-card details { border-top: 1px solid var(--line); padding-block: .75rem; }
+.concept-card summary, .weekly-outlook summary { color: var(--green); cursor: pointer; font-weight: 700; }
+.concept-answer, .concept-tip { background: var(--shade); padding: .85rem 1rem; border-radius: .7rem; }
+.concept-work { padding-left: 1.6rem; }
+.concept-work li { padding: .35rem .2rem; }
+.concept-work li::marker { color: var(--green); font-weight: bold; }
+.notebook-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.notebook-controls label { min-width: 0; flex: 1 1 15rem; }
+.notebook-controls select, .notebook-controls input { max-width: 100%; width: 100%; }
+.notebook-entry .passage { max-height: none; }
+#blind-form { max-width: 50rem; margin-inline: auto; }
+#blind-form fieldset { min-width: 0; }
+.concept-diagram { display: block; width: min(100%, 25rem); margin: 1rem auto; color: var(--green); }
+.concept-diagram text { stroke: none; fill: var(--ink); font-size: 15px; }
+.notebook-controls .fields { min-width: 0; flex: 1 1 28rem; }
