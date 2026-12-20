@@ -12,14 +12,14 @@ const places = [
   ['science center','demonstration schedule','teachers'], ['seed bank','storage catalog','curators'], ['boathouse','launch schedule','sailors'],
 ];
 const words = [
-  ['Several people could use the same guide, so fewer guides were necessary.','shared','sealed','delayed','fragile'],
-  ['The guide left out minor details and could be read in a few minutes.','concise','uncertain','costly','outdated'],
-  ['The guide could be changed whenever the schedule changed.','adaptable','hidden','predictive','identical'],
+  ['Several people could use a single copy, so the staff needed fewer copies.','shared','sealed','delayed','fragile'],
+  ['It conveyed the essential information in a few words, omitting minor details.','concise','uncertain','costly','outdated'],
+  ['Staff could easily revise it whenever the schedule changed.','adaptable','hidden','predictive','identical'],
 ];
 const upperWords = [
-  ['The trial encountered a new constraint. It qualified its earlier claim to account for that constraint.','qualified','verified','abolished','concealed'],
-  ['The authors could infer several explanations, and the evidence left no clear way to choose among them.','ambiguous','durable','uniform','irrelevant'],
-  ['The first guide temporarily replaced a more extensive document the staff still intended to publish.','interim','definitive','unrelated','obsolete'],
+  ['Restricting the claim to trained users limits its scope and therefore qualifies it.','qualified','verified','abolished','concealed'],
+  ['One symbol on the map could indicate either a food stall or a picnic area, and no key clarified its meaning.','ambiguous','durable','uniform','irrelevant'],
+  ['The notice would remain in use only until staff published a more extensive document.','interim','definitive','unrelated','obsolete'],
 ];
 
 function row(kind, [place, resource, people], ordinal, branch) {
@@ -40,8 +40,8 @@ function row(kind, [place, resource, people], ordinal, branch) {
       return [kind, `Text 1: A manager at the ${place} argues that a simplified ${resource} should help all ${people} work faster. Text 2: A study found that experienced ${people} worked faster with a simplified version, while newcomers completed the task faster when instructions included examples.`,
         'How does Text 2 relate to Text 1?', 'It limits the claim by describing a group that benefited from additional detail.', 'It establishes that simplicity helps every user.', 'It attributes the difference to a change in staffing.', 'It argues that examples made experienced users faster.', 'Text 2 distinguishes experienced users from newcomers and gives evidence that the broad claim does not cover everyone.'];
     case 'purpose':
-      return [kind, `The ${place} planned to replace its ${resource}. During an earlier replacement some ${people} missed changes announced only on the new version. This time both versions remained available for two weeks.`,
-        'What is the function of the second sentence?', 'It explains a problem that the new rollout was designed to avoid.', 'It states the outcome of the new rollout.', 'It explains why both versions had to be removed.', 'It establishes the price of the replacement.', 'The earlier incident gives a reason to keep both versions during the transition.'];
+      return [kind, `The ${place} planned to replace its ${resource}. During an earlier replacement some ${people} missed changes announced only on the new version. This time both versions displayed a list of changes for two weeks.`,
+        'What is the function of the second sentence?', 'It explains a problem that the new rollout was designed to avoid.', 'It states the outcome of the new rollout.', 'It explains why both versions had to be removed.', 'It establishes the price of the replacement.', 'People relying on the older version can now see the changes during the transition.'];
     case 'central':
       return [kind, `The ${place} started publishing a digital ${resource}. Some ${people} checked it on their way in, while others used a printed copy near the entrance. When a network outage interrupted online access, staff saw continued use of the printed copy and kept both versions available.`,
         'Which choice best states the main idea?', 'Different forms of the same resource continued to serve users in different circumstances.', 'Staff printed a copy because nobody used the digital version.', 'The outage forced staff to stop publishing both copies.', 'Users agreed that the printed copy offered more information.', 'The passage connects the use of each version to a different situation and explains why both remained.'];
@@ -63,7 +63,7 @@ function row(kind, [place, resource, people], ordinal, branch) {
     }
     case 'form':
       return upper ?
-        [kind, `By the time the ${place} opened for the season, its ${people} ____ from the old ${resource} for six months.`, 'Which choice completes the text according to Standard English conventions?',
+        [kind, `By the time the ${place} opened for the season, its staff ____ from the old ${resource} for six months.`, 'Which choice completes the text according to Standard English conventions?',
           'had worked','will have worked','work','are working','The work began before a specified point in the past, so past perfect fits.'] :
         [kind, `A set of instructions for the ${people} ____ beside the new ${resource} at the ${place}.`, 'Which choice completes the text according to Standard English conventions?',
           'sits','sit','are sitting','have sat','The head noun set is singular. The nouns inside the modifying phrases do not control the verb.'];

@@ -97,7 +97,7 @@ test('Reading and statistics keys match the exact comparison, convention, or stu
   assert.deepEqual(rows(museum).map(([, people, visits]) => visits / people), [.8, .5]);
   assert.deepEqual(rows(water).slice(2).map(row => row[1]), [25, 25, 30]);
   assert.deepEqual(rows(stations).reduce(([count, clear], [, n, c]) => [count + n, clear + c], [0, 0]), [50, 32]);
-  const quantitative = ['East had 30 of 40', 'The increase was 10', 'Plots B and D had 30 and 28', 'The library saved 30', 'The five-hour observation had fewer pages than both',
+  const quantitative = ['In East, 30 of 40 plants were native', 'The increase was 10', 'Plots B and D had 30 and 28', 'The library saved 30', 'The five-hour observation had fewer pages than both',
     'Nonmembers accounted for 40 visitors versus 20', 'The level stayed at 25', 'All sites, 64%'];
   const check = (items, matches) => items.forEach((item, index) => assert.ok(item.choices[item.answer].trim().startsWith(matches[index]), item.id));
   check([garden, daily, alive, buildings, reading, museum, water, stations], quantitative);
@@ -105,7 +105,7 @@ test('Reading and statistics keys match the exact comparison, convention, or stu
     'More species were documented', 'The ultraviolet test alone', 'Based on the observed results', 'The 1930 Finch listing',
     'Although both groups watched', 'Although North Pier opened first', ', but it', ':', '—']);
   check(statisticalClaimsItems, ['The routine can affect', 'The sleep association', 'Prior grades', 'Random assignment of seedlings',
-    'Park users who volunteered', 'Retrieval quizzes likely improved', 'Randomly vary consistent']);
+    'Park users who volunteered', 'Retrieval quizzes likely improved', 'Randomly assign recruited customers']);
   check(diagnosisItems.filter(item => item.skill === 'statisticalClaims'), ['Festival traffic']);
   check(mixedTransferItems.filter(item => item.skill === 'statisticalClaims'), ['The timer can explain']);
 });

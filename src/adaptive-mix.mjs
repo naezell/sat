@@ -1,4 +1,4 @@
-import { practiceExposure } from './daily-session.mjs';
+import { coverageOrder, practiceExposure } from './daily-session.mjs';
 import { difficulty, expectedAccuracy } from './skill-mastery.mjs';
 import { scoreBenchmarks } from './score-benchmarks.mjs';
 import { skills } from './model.mjs';
@@ -7,9 +7,7 @@ import { questionFamilyKeys, unseenQuestionFamilies } from './question-families.
 export function buildAdaptiveMix(bank, state, mastery, lookup, dueItems = [], priority = [], weakSkill, today) {
   const exposure = practiceExposure(state);
   const due = unseenQuestionFamilies(dueItems, exposure, lookup);
-  const reservedFamilies = new Set(due.flatMap(questionFamilyKeys));
-  const pool = unseenQuestionFamilies(bank.filter(item => !item.guided && !item.reserved &&
-    (weakSkill || questionFamilyKeys(item).every(key => !reservedFamilies.has(key)))), exposure, lookup);
+  const pool = unseenQuestionFamilies(bank.filter(item => !item.guided && !item.reserved), exposure, lookup);
   const sections = ['Math', 'Reading and Writing'];
   const selected = [];
   const used = new Set();
@@ -32,7 +30,7 @@ export function buildAdaptiveMix(bank, state, mastery, lookup, dueItems = [], pr
     return score && score < 470 && (counts.get(section) ?? 0) === 1 ? 'Easy' : 'Medium';
   };
   function choose(items, role, target, preferredSection) {
-    const level = role === 'retest' || weakSkill ? undefined : preferredLevel(preferredSection, role);
+    const level = role === 'retest' || weakSkill || !preferredSection ? undefined : preferredLevel(preferredSection, role);
     const options = items.filter(item => (!weakSkill || item.skill === weakSkill) &&
       (!preferredSection || skills[item.skill]?.section === preferredSection) &&
       Object.hasOwn(difficulty, item.level) && (role === 'warm-up' || item.level !== 'Easy' || level === 'Easy' || weakSkill) &&
@@ -60,14 +58,26 @@ export function buildAdaptiveMix(bank, state, mastery, lookup, dueItems = [], pr
     for (let index = 0; index < max; index++) if (!pick(pool, 'core', .85)) break;
     return selected;
   }
-  for (let index = 0; index < 2; index++) pick(pool, 'warm-up', .93);
-  const retests = Math.min(2, new Set(due.map(item => item.skill)).size);
-  for (let index = 0; index < 7 - retests; index++) pick(pool, 'core', .85);
-  if (selected.length < max) pick(pool, 'stretch', .65);
-  for (let index = 0; index < retests && selected.length < max; index++) {
-    const usedSkills = new Set(selected.filter(row => row.role === 'retest').map(row => row.item.skill));
-    pick(due.filter(item => !usedSkills.has(item.skill)), 'retest', .85);
+  for (let index = 0; index < 2; index++) {
+    const usedSkills = new Set(selected.map(row => row.item.skill));
+    if (!pick(due.filter(item => !usedSkills.has(item.skill)), 'retest', .85)) break;
   }
-  while (selected.length < max && pick(pool, 'core', .85)) { /* Fill missing retest slots with core practice. */ }
-  return selected;
+  const retests = selected.splice(0);
+  for (const section of sections) if (!choose(pool, 'warm-up', .93, section)) choose(pool, 'warm-up', .93);
+  let coreSlots = 7 - retests.length;
+  if (today) {
+    const coverage = coverageOrder(state.attempts, today);
+    for (const section of sections) {
+      const oldest = [...coverage.keys()].find(skill => skills[skill].section === section && !skillUse.has(skill) &&
+        pool.some(item => item.skill === skill && item.level !== 'Easy' && questionFamilyKeys(item).every(key => !used.has(key))));
+      if (oldest && choose(pool.filter(item => item.skill === oldest), 'core', .85, section)) {
+        selected.at(-1).coverage = true;
+        coreSlots--;
+      }
+    }
+  }
+  for (let index = 0; index < coreSlots; index++) pick(pool, 'core', .85);
+  if (selected.length + retests.length < max) pick(pool, 'stretch', .65);
+  while (selected.length + retests.length < max && pick(pool, 'core', .85)) { /* Fill unassigned practice slots. */ }
+  return [...selected, ...retests];
 }

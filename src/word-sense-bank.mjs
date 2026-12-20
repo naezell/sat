@@ -17,7 +17,7 @@ animate|bring liveliness to|make a drawing appear to move|Stories of unexpected 
 appeal|ask a higher authority to reverse a decision|attract someone’s interest|The association will {appeal} the ruling in a higher court.
 apply|put onto a surface|submit a formal request|Workers must {apply} a thin layer of sealant before fitting the cover.
 articulate|express clearly in words|connect by means of a joint|The student could {articulate} the constraint without writing an equation.
-attend|provide care or service|be present at an event|A technician will {attend} to the malfunctioning scanner.
+attend|deal with a task or problem|be present at an event|A technician will {attend} to the malfunctioning scanner.
 authority|official power to decide|person recognized as an expert|The municipal board lacks the {authority} to approve a change in state law.
 balance|remainder after payments|a state of physical stability|The loan statement shows a remaining {balance} of eight hundred dollars.
 bank|tilt while changing direction|financial institution|The aircraft began to {bank} left before turning toward the runway.
@@ -38,7 +38,7 @@ brush|touch lightly while passing|implement with bristles|The stems {brush} the 
 buffer|cushion against a change|temporary computer storage|Savings can {buffer} a household against a short interruption in income.
 bulk|major part of an amount|large physical size or mass|The {bulk} of the grant will fund testing rather than moving expenses.
 burn|record data on an optical disc|undergo combustion|The records clerk can {burn} a copy of the files to a disc for off-site storage.
-call|predict a result|telephone someone|The analysts would not {call} the race until the remaining ballots were counted.
+call|declare the apparent outcome of a contest|telephone someone|The analysts would not {call} the race until the remaining ballots were counted.
 can|preserve food in a sealed container|be able to|Volunteers will {can} the surplus tomatoes before they spoil.
 capture|represent accurately in words or images|seize and detain|The photographs {capture} the subtle changes in color after firing.
 case|instance or situation|container with protective sides|In one unusual {case}, the same bird returned to two separate feeding stations.
@@ -57,7 +57,7 @@ code|system of rules|instructions written for a computer|The building {code} set
 collapse|merge distinct things into a single category|fall down suddenly|Combining the years would {collapse} two separate seasonal trends into a single average.
 column|regular feature in a publication|vertical support in a building|The economist writes a monthly {column} explaining new tax proposals.
 command|have at one’s disposal|give an order|Several coastal nations {command} substantial fishing resources.
-common|shared by more than one thing|frequent or ordinary|The two studies use a {common} definition of household income.
+common|shared by more than one thing|frequent or ordinary|To make the two studies comparable, the teams agreed on a {common} definition of household income found nowhere else in the literature.
 compact|agreement between parties|small and tightly arranged|The states signed a {compact} to manage the river basin jointly.
 compose|calm or steady oneself|create a written or musical work|The speaker took a moment to {compose} herself before reading the report.
 compression|reduction in file size|force that presses things together|Lossless {compression} made the archive smaller without removing information.
@@ -73,7 +73,7 @@ contest|challenge the validity of something|competition against others|Several l
 control|comparison group or condition in an experiment|authority or influence over an operation|The untreated participants served as the {control} for the trial.
 convention|customary practice or rule|large formal assembly|In this mathematical {convention}, arrowheads indicate the positive direction.
 convert|change into another form|persuade someone to adopt a religion|Students must {convert} centimeters to meters before reporting their answers.
-copy|written material prepared for publication|duplicate of an original|The editor received the magazine {copy} shortly before the layout deadline.
+copy|written material prepared for publication|duplicate of an original|The editor shortened the {copy} for the magazine’s main article so the text would fit alongside a photograph.
 corner|leave someone with no way to avoid a demand|intersection of two edges or streets|Reporters attempted to {corner} the spokesperson by asking the same unanswered question.
 course|direction of movement|series of classes|The pilot altered the aircraft’s {course} to stay clear of the storm.
 crack|solve a difficult problem|split or break|The cryptographer tried to {crack} the code using the repeated symbols.
@@ -86,7 +86,7 @@ cue|prompt signaling when to act|stick used in billiards|When the lights dim, th
 custom|habitual practice|made specifically to order|It is still the local {custom} to open the annual fair with a bell.
 cut|reduction in an amount|opening made with a blade|A ten-percent budget {cut} would postpone work on the eastern hallway.
 date|assign or estimate an age|social appointment|Researchers can {date} the wooden beam by examining its tree rings.
-debate|consider competing options|argue publicly for opposing positions|The team continued to {debate} whether to postpone the survey until spring.
+debate|consider competing options|argue publicly for opposing positions|Alone at her desk, the researcher continued to {debate} whether to postpone the survey until spring.
 decline|politely refuse|become smaller|Organizers may {decline} the invitation if the travel cost is too high.
 defer|submit to another’s judgment|postpone|The engineer chose to {defer} to the specialist’s advice on corrosion.
 delegate|assign responsibility to someone else|representative chosen to attend a meeting|The manager will {delegate} weekly inventory checks to a trained supervisor.
@@ -99,10 +99,10 @@ discount|treat as less important or credible|reduce the price|Investigators {dis
 discharge|release from a hospital or other obligation|emit or send out|The clinic may {discharge} the patient after the doctor checks the results.
 discipline|organized field of knowledge|train or punish for misconduct|Statistics developed as a distinct {discipline} with its own journals and methods.
 disposition|customary temperament|arrangement or placement|A calm {disposition} helped the mediator handle tense meetings.
-dock|subtract from an amount owed|structure at the edge of water|Rules allow the organizer to {dock} points for missing a deadline.
+dock|deduct as a penalty|structure at the edge of water|Rules allow the organizer to {dock} points for missing a deadline.
 document|record or demonstrate with evidence|written record|Researchers hope to {document} how the hillside changed after the fire.
 down|defeat or bring to the ground|fine soft feathers|A strong gust can {down} a tree with weakened roots.
-drain|become exhausted of a supply|pipe or channel carrying liquid away|Leaving the screen at full brightness can {drain} the battery overnight.
+drain|use up the stored energy of|pipe or channel carrying liquid away|Leaving the screen at full brightness can {drain} the battery overnight.
 drop|stop offering or including|small quantity of liquid|The department may {drop} the second seminar if enrollment stays low.
 due|owed or expected|directly in the indicated direction|The final payment is {due} before construction can begin.
 echo|repeat a point or sentiment|reflected sound heard again|The reviewers {echo} the author’s concern about uneven access to the program.
@@ -110,7 +110,7 @@ edge|move gradually in small steps|outer boundary|The tide will {edge} closer to
 edit|prepare material for publication|change genetic material|The researcher asked a colleague to {edit} the manuscript for clarity.
 effect|bring about a change|result or consequence|The reforms were designed to {effect} a lasting change in reporting practices.
 element|part of a larger whole|pure substance consisting of one type of atom|A clear comparison is one {element} of a persuasive argument.
-elevate|raise in position or status|lift to a higher physical level|Winning the award could {elevate} the researcher’s standing in the field.
+elevate|raise in status or esteem|lift to a higher physical level|Winning the award could {elevate} the researcher’s standing in the field.
 embargo|temporary restriction on releasing information|official ban on trade|A publication {embargo} prevents journalists from discussing the result before Monday.
 embrace|adopt willingly|hold in one’s arms|Smaller firms may {embrace} the new standard because it reduces paperwork.
 employ|use a method or tool|hire someone for paid work|The authors {employ} a weighted average to account for unequal group sizes.
@@ -120,7 +120,7 @@ entry|an individual record in a list|act of going inside|The clerk corrected the
 erect|build and set upright|upright in position|The gardeners plan to {erect} a frame to support the climbing plants.
 escape|avoid being noticed or remembered|get free from confinement|Such a small discrepancy might {escape} a hurried reviewer’s notice.
 establish|demonstrate as true|start an organization or institution|The follow-up experiment helped {establish} when the change first occurred.
-estate|total property owned by a deceased person|large property with a residence|The executor needed approval before distributing the {estate} to the heirs.
+estate|total property left by a deceased person|large property with a residence|The executor listed the savings, jewelry, and shares that made up the entire {estate} before distributing them to the heirs.
 evolution|gradual development over time|biological change across generations|The exhibit traces the {evolution} of public lighting from oil lamps to electricity.
 exact|demand or obtain by force or authority|precise and free of error|The ruler attempted to {exact} an additional fee from traders.
 exception|objection or disagreement|case excluded from a general rule|The curator took {exception} to the suggestion that the repairs had been concealed.
@@ -139,7 +139,7 @@ file|submit an official document|tool with an abrasive surface|The organization 
 filter|remove some items according to a criterion|apparatus that removes particles from a fluid|The interface lets researchers {filter} the records by sample date.
 fine|financial penalty|made of very small particles|The inspector imposed a {fine} for failing to post the required notice.
 fire|dismiss from employment|combustion producing heat or light|The manager lacked authority to {fire} workers without formal review.
-fit|be appropriate to some conditions|episode of intense emotion or illness|The proposed model does not {fit} the data from winter.
+fit|agree with the observed evidence|episode of intense emotion or illness|The proposed model does not {fit} the data from winter.
 fix|determine or establish firmly|repair something broken|The board must {fix} the date for the next hearing.
 flag|mark for attention|piece of fabric used as a symbol|The spreadsheet will {flag} any total that exceeds the budget.
 flat|without variation or increase|self-contained apartment|Sales stayed {flat} despite changes in the store’s opening hours.
@@ -154,8 +154,8 @@ format|style or layout of a document|prepare electronic storage for use|The edit
 forward|send something onward to a recipient|toward the front|Please {forward} the invitation to the committee members who were absent.
 foundation|organization that funds charitable work|supporting base of a building|A local {foundation} paid for the library’s new reading program.
 fraction|small portion of a whole|number expressed as a quotient|Only a tiny {fraction} of the original manuscripts survived the flood.
-free|release from a restriction|without charge|A new drainage channel will {free} the field from standing water sooner.
-freeze|temporarily stop changes|turn to solid because of cold|The board voted to {freeze} spending until the report was complete.
+free|rid something of an unwanted burden|without charge|A new drainage channel will {free} the field from standing water sooner.
+freeze|temporarily halt an activity|turn to solid because of cold|The board voted to {freeze} spending until the report was complete.
 fresh|recently made or acquired|inappropriately forward in manner|The lab prepared a {fresh} solution before repeating the measurements.
 front|act as a public representative for|area nearest the entrance|The campaign asked a well-known local author to {front} the fundraising effort.
 fruit|result of work or effort|seed-bearing part of a plant|The completed map was the {fruit} of three years of careful surveying.
@@ -165,11 +165,11 @@ garner|collect or acquire|store grain|The proposal began to {garner} support whe
 general|widespread rather than particular|high-ranking military officer|The report states a {general} rule that applies to all four cases.
 gloss|give a brief explanation of a word|shine on a smooth surface|The editor will {gloss} several archaic terms in the margin.
 grade|evaluate against an assessment standard|slope of a roadway|The reviewers will {grade} the essays without seeing the writers’ names.
-grain|direction of fibers in a material|seed of a cereal crop|Cuts are less likely to split if they follow the {grain} of the wood.
+grain|direction of fibers in a material|seed of a cereal crop|The carpenter followed the {grain} of the wood, guiding the blade along the fibers.
 grant|give an official right or approval|money awarded for a purpose|The board can {grant} permission to use the archived recordings.
 grave|serious or alarming|place where a body is buried|Inspectors warned that the cracks posed a {grave} risk if the load increased.
 green|untrained or inexperienced|color between blue and yellow|The team paired the {green} apprentice with an experienced machinist.
-gross|amount before eligible deductions|obviously offensive or unpleasant|The report lists {gross} revenue before subtracting refunds and expenses.
+gross|calculated before deductions|obviously offensive or unpleasant|The report lists {gross} revenue before subtracting refunds and expenses.
 guard|protect from harm or loss|person assigned to watch over a place|Separate passwords help {guard} against unauthorized access.
 guide|manual giving directions or advice|person who leads others|The maintenance {guide} lists the steps for checking the bearings.
 hail|call out to attract attention|pellets of ice falling from clouds|The traveler tried to {hail} a taxi outside the station.
@@ -180,13 +180,13 @@ head|lead or be in charge|uppermost part of a body|An independent engineer will 
 hear|consider formally as a legal case|perceive sound|The court agreed to {hear} the dispute next month.
 heavy|large in quantity or intensity|weighing a great deal|The valleys received {heavy} rain for three consecutive days.
 highlight|give special emphasis to|brightest area in an image|The report should {highlight} the uncertainty around its smallest estimate.
-hold|remain in effect|grasp with one’s hand|The previous assumptions no longer {hold} once fuel prices begin to rise.
+hold|remain valid|grasp with one’s hand|The previous assumptions no longer {hold} once fuel prices begin to rise.
 host|provide a venue for an event|organism harboring a parasite|The university will {host} a conference on coastal erosion.
 house|provide space or shelter for|separate legislative chamber|This room can {house} the recording equipment when it is not in use.
 idle|without work or use|run an engine without moving the vehicle|Several machines remained {idle} until replacement belts arrived.
 impress|press a mark into a surface|cause admiration|Workers {impress} the pattern into the soft clay before firing it.
 index|measure that tracks a set of values|alphabetical list of references|The housing {index} rose more slowly than average wages.
-induce|bring about an effect|initiate someone into a group|The chemical can {induce} a color change in the solution.
+induce|bring about an effect|persuade someone to do something|The chemical can {induce} a color change in the solution.
 inform|shape the development of a decision|tell someone a fact|The pilot results should {inform} the choice of which sites to test next.
 initial|sign using the first letters of a name|occurring at the beginning|The clerk asked both parties to {initial} the change beside the margin.
 institute|begin or establish a procedure|organization created for a particular purpose|The university will {institute} new checks on financial disclosures.
@@ -231,7 +231,7 @@ mine|extract material from the earth|belonging to me|Engineers studied whether i
 minister|provide care or assistance|person holding a senior government post|Volunteers returned each week to {minister} to people isolated by the storm.
 minor|person below the legal age of adulthood|secondary in importance|A {minor} must bring a signed permission form to participate.
 mint|produce official coins|aromatic plant|The government plans to {mint} a commemorative coin this year.
-moderate|preside over a discussion|make less intense or extreme|One volunteer agreed to {moderate} the debate and enforce the speaking limits.
+moderate|preside over a discussion|make less intense or extreme|As the official chair, one volunteer would {moderate} the debate by introducing each speaker and enforcing the time limits.
 monitor|observe or check over time|electronic display device|The team will {monitor} the water level until the spring rains end.
 mount|organize and put into operation|climb onto something|The researchers plan to {mount} a second expedition to the site.
 move|formally propose in a meeting|change physical location|The chair may {move} that the committee postpone the vote until Friday.
@@ -249,7 +249,7 @@ paint|portray in words|apply pigment to a surface|The first chapter attempts to 
 part|separate or divide|component of a larger whole|The fibers {part} more easily when the material is warm.
 pass|approve formally|travel past a place|The legislature is expected to {pass} the proposal in December.
 patent|plainly evident|official right protecting an invention|The inspector identified a {patent} flaw in the design of the railing.
-peak|reach the highest level|pointed top of a mountain|Demand usually begins to {peak} during the second week of winter.
+peak|reach the highest level|pointed top of a mountain|Forecasters expect demand to {peak} in the second week of winter and decline thereafter.
 pen|confine within an enclosure|instrument used for writing|Workers had to {pen} the animals in a smaller area before the inspection.
 phrase|express using particular words|group of words forming a unit|Consider how to {phrase} the question so it does not suggest an answer.
 pilot|try an initiative on a small scale|operate the controls of an aircraft|The city will {pilot} the new bus route in one neighborhood first.
@@ -260,13 +260,13 @@ plane|flat surface extending in two dimensions|aircraft|The intersection of the 
 plant|industrial facility|living organism that typically grows in soil|The new treatment {plant} will begin filtering water next year.
 plate|apply a thin metal coating|flat dish for serving food|Workers {plate} the fittings with nickel to reduce corrosion.
 play|perform a dramatic or musical work|take part in a game|The orchestra will {play} the revised score at the rehearsal.
-point|aim or direct attention|precise location|The findings {point} to a problem with the second measuring device.
+point|indicate or suggest|precise location|The findings {point} to a problem with the second measuring device.
 pool|combine resources for shared use|small body of standing water|The schools agreed to {pool} their equipment for the experiment.
 port|adapt a program to a different system|harbor for ships|The developers will {port} the app to another operating system.
 post|publish or display a notice|upright support or position of employment|The company will {post} the revised schedule on its website.
 power|exponent indicating repeated multiplication|authority to give orders|Raise three to the second {power} to find the area factor.
 press|urge strongly|equipment that applies force|Residents continued to {press} the agency for a firm completion date.
-prime|prepare a surface to receive paint|whole number divisible only by itself and one|An even coat of primer will {prime} the panel for its final finish.
+prime|prepare a surface to receive paint|integer greater than one whose only positive divisors are one and itself|An even coat of primer will {prime} the panel for its final finish.
 print|publish in a book or periodical|form letters by writing separately|The publisher agreed to {print} the essay in the next anthology.
 probe|investigate deeply|instrument used to examine an inaccessible part|The committee will {probe} the source of the unexplained cost increase.
 produce|fresh fruits and vegetables|make or bring forth|The market sells {produce} harvested from nearby farms.

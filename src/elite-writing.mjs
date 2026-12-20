@@ -47,7 +47,7 @@ const colonElaboration = family('boundaries', 'colon-elaboration', [
   ['interviews', 'The oral historian separated the testimony into two kinds of material that require different approaches to ____ recollections of the strike and descriptions of its later commemoration.', 'two kinds of material', 'verification', 'two kinds of material'],
   ['rail', 'After analyzing why the trial routes had failed during repairs, the transit agency identified one constraint that any temporary service would have to ____ uninterrupted access to the hospital from both ends of the line.', 'identified one constraint', 'satisfy', 'one constraint'],
   ['ceramics', 'Although the glaze seems uniformly dark under the gallery lights, the reconstructed kiln atmosphere helps explain a feature that becomes noticeable in daylight and is easiest to see near the ____ a narrow band of red where the glaze was thinnest.', 'helps explain a feature that becomes noticeable in daylight', 'rim', 'a feature'],
-  ['codes', 'The assistant, who had assumed the symbols stood for separate settlements, eventually found confirmation of a possibility suggested by the differences in the ink used in the ____ a single settlement had been recorded under two names.', 'found confirmation of a possibility', 'register', 'a possibility'],
+  ['codes', 'The assistant, who had assumed the symbols stood for separate settlements, eventually found confirmation of a possibility suggested by the differences in the ink used in the ____ the use of two names for a single settlement.', 'found confirmation of a possibility', 'register', 'a possibility'],
 ], (end, cue) => [
   [`${end}:`, `The clause before the colon is complete, and the words that follow identify what the passage means by “${cue}.”`],
   [`${end}`, 'With no punctuation, the explanatory material runs into the previous clause.'],
@@ -79,7 +79,7 @@ const restrictiveModifier = family('boundaries', 'restrictive-relative', [
 ], (noun, subset) => [
   [`${noun} that`, `The clause identifies ${subset}, so that introduces it without a separating comma.`],
   [`${noun}, that`, 'The clause defines the subset under consideration. The comma incorrectly separates this essential clause.'],
-  [`${noun}, which`, 'Comma plus which introduces a nonessential clause, which would make the stated property apply to the entire group.'],
+  [`${noun}, which,`, 'The comma after which separates the relative pronoun from its verb. The defining clause should also begin without a comma.'],
   [`${noun}; which`, 'A semicolon cannot separate the noun from its attached relative clause.'],
 ]);
 
@@ -112,19 +112,17 @@ const conjunctiveAdverb = family('boundaries', 'conjunctive-adverb', [
 ]);
 
 const seriesPunctuation = family('boundaries', 'complex-series', [
-  ['tour', 'The tour began in Newark, New ____ Albany, New York; and Providence, Rhode Island, hosted the next two events.', 'Albany, New York; and Providence, Rhode Island', 'Jersey', true],
+  ['tour', 'The tour included stops in Newark, New ____ Albany, New York; and Providence, Rhode Island.', 'Albany, New York; and Providence, Rhode Island', 'Jersey'],
   ['tests', 'The workshop tested an ash board, which bowed after two ____ a maple board, which barely moved; and a birch board, which split along the grain.', 'a maple board, which barely moved; and a birch board, which split', 'hours'],
   ['canals', 'The survey assigned a different purpose to each channel: the northern cut, where runoff from the hills ____ the central cut, where barges could turn; and the southern cut, where excess water entered the marsh.', 'the central cut, where barges could turn; and the southern cut', 'collected'],
   ['buildings', 'The restoration plan names three buildings eligible for the new grant: the depot, in use until ____ the signal house, which still contains its original wiring; and the warehouse, which was moved in 1974.', 'the signal house, which still contains its original wiring; and the warehouse', '1981'],
   ['excerpts', 'According to the curator’s inventory, the folder contains a letter from the bookseller, whose purchase of the first edition was announced in the ____ a notice from the publisher, which lists the bookseller’s remaining stock; and a clipping from the local paper, which records the closure of the shop.', 'a notice from the publisher, which lists the bookseller’s remaining stock; and a clipping', 'spring'],
   ['climate', 'The baseline recordings for the analysis came from a station on the plateau, where winds above the tree line disrupted the initial ____ a station on the coast, whose readings were duplicated by a nearby observatory; and a station in the valley, where several instruments shared the same enclosure.', 'a station on the coast, whose readings were duplicated by a nearby observatory; and a station', 'installation'],
-], (end, special) => [
-  [`${end};`, special
-    ? 'The first semicolon separates two complete clauses. The semicolon after New York has a separate job: separating two city–state names that contain commas.'
-    : 'The semicolon marks a boundary between list entries that contain commas and matches the semicolon before the final entry.'],
-  [`${end},`, special ? 'A comma alone cannot separate the complete clauses about where the tour began and where the next events took place.' : 'A comma here would fail to distinguish the end of the first list entry from the internal comma in that entry.'],
-  [`${end}:`, special ? 'The second clause reports a separate event in the tour. It does not explain or specify the first clause.' : 'The colon would introduce an elaboration of the wording just before it instead of separating list entries.'],
-  [`${end}—and`, special ? 'The dash plus and incorrectly connects clauses across the existing punctuation in the compound subject.' : 'Inserting and after a dash interrupts the established list before its middle entry.'],
+], end => [
+  [`${end};`, 'The semicolon marks a boundary between list entries that contain commas and matches the semicolon before the final entry.'],
+  [`${end},`, 'A comma here would fail to distinguish the end of the first list entry from the internal comma in that entry.'],
+  [`${end}:`, 'The colon would introduce an elaboration of the wording just before it instead of separating list entries.'],
+  [`${end}—and`, 'Inserting and after a dash interrupts the established list before its middle entry.'],
 ]);
 
 const sentenceTerminal = family('boundaries', 'indirect-question', [
@@ -187,12 +185,12 @@ const parallelism = family('form', 'shared-gerund-series', [
 ]);
 
 const possessive = family('form', 'irregular-plural-possessive', [
-  ['school', 'The students in the primary school interviewed several local builders. Afterward, the ____ questions were printed beside the builders’ replies.', 'The students in the primary school interviewed', 'children', 'child', 'questions'],
-  ['wildlife', 'The sanctuary holds both adult and juvenile geese from the same flock. Volunteers recorded the ____ flight patterns before choosing which birds to release.', 'adult and juvenile geese from the same flock', 'geese', 'goose', 'flight patterns'],
-  ['roles', 'In the surviving records of the procession, the women appear together as a committee with responsibilities across several neighborhoods. The ____ instructions to each neighborhood were transmitted separately.', 'the women appear together as a committee', 'women', 'woman', 'instructions'],
-  ['mice', 'Technicians exposed several mice in each group to the same sequence of lights. The ____ movements were recorded simultaneously by cameras positioned outside the enclosures.', 'Technicians exposed several mice in each group', 'mice', 'mouse', 'movements'],
-  ['workers', 'The historian compared payroll slips sent to each of the men who maintained the municipal heating system with a register kept by the city clerk. The dates on the ____ slips frequently differ from the dates in the register, which was updated only after the work was approved.', 'each of the men who maintained the municipal heating system', 'men', 'man', 'slips'],
-  ['repairs', 'Both oxen used to tow the museum’s reconstructed timber cart wore yokes with replaceable pins. The surviving drawings of the ____ yokes distinguish pins installed before a pull from any inserted during repairs at a stop.', 'Both oxen used to tow the museum’s reconstructed timber cart', 'oxen', 'ox', 'yokes'],
+  ['school', 'The students in the primary school interviewed several local builders. Afterward, all twelve ____ questions were printed beside the builders’ replies.', 'The students in the primary school interviewed', 'children', 'child', 'questions'],
+  ['wildlife', 'The sanctuary holds both adult and juvenile geese from the same flock. Volunteers recorded all twenty ____ flight patterns before choosing which birds to release.', 'adult and juvenile geese from the same flock', 'geese', 'goose', 'flight patterns'],
+  ['roles', 'In the surviving records of the procession, the women appear together as a committee of five with responsibilities across several neighborhoods. The five ____ instructions to each neighborhood were transmitted separately.', 'the women appear together as a committee', 'women', 'woman', 'instructions'],
+  ['mice', 'Technicians exposed six mice to the same sequence of lights. All six ____ movements were recorded simultaneously by cameras positioned outside the enclosures.', 'Technicians exposed six mice', 'mice', 'mouse', 'movements'],
+  ['workers', 'The historian compared payroll slips sent to each of the eight men who maintained the municipal heating system with a register kept by the city clerk. The dates on all eight ____ slips frequently differ from the dates in the register, which was updated only after the work was approved.', 'each of the eight men who maintained the municipal heating system', 'men', 'man', 'slips'],
+  ['repairs', 'Both oxen used to tow the museum’s reconstructed timber cart wore yokes with replaceable pins. The surviving drawings of both ____ yokes distinguish pins installed before a pull from any inserted during repairs at a stop.', 'Both oxen used to tow the museum’s reconstructed timber cart', 'oxen', 'ox', 'yokes'],
 ], (plural, singular, possessed) => [
   [`${plural}’s`, `“${possessed}” belong to more than one member of the group. The irregular plural ${plural} ends in a letter other than s and takes ’s.`],
   [`${plural}’`, 'An apostrophe alone forms the possessive of a plural already ending in s. This irregular plural needs ’s.'],
@@ -204,9 +202,9 @@ const comparison = family('form', 'like-for-like-comparison', [
   ['notes', 'Unlike ____, which are mostly requests for materials, Omi’s letters to her first publisher discuss artwork and production schedules.', 'Omi’s letters to her first publisher discuss artwork', 'her letters to the printer', 'her printer', 'the printer’s workload', 'the stock she bought from her printer', 'letters'],
   ['sketches', 'Unlike ____, which seldom use shading, the preparatory drawings for the mural use dark hatching to show the shape of each figure.', 'the preparatory drawings for the mural use dark hatching', 'the artist’s travel sketches', 'the artist on her travels', 'her travel supplies', 'the figures she saw while traveling', 'drawings'],
   ['ledgers', 'Unlike ____, which preserve the date of each purchase even if its price is missing, the catering ledgers list the prices of all purchases but group the entries by season.', 'the catering ledgers list the prices of all purchases', 'the accounts kept by the grocers', 'the grocers who kept the accounts', 'the grocers’ habits', 'the purchases the grocers recorded', 'ledgers'],
-  ['pond', 'Unlike ____, which vary only slightly between the dry and rainy seasons, the oxygen readings from the center of the pond fluctuate sharply whenever storm water reaches the basin.', 'the oxygen readings from the center of the pond', 'the readings collected near the shore', 'the scientists collecting readings near the shore', 'the water depths near the shore', 'the instruments used near the shore', 'oxygen readings'],
-  ['files', 'Unlike ____, which follow the original sequence of inspections and omit events that were reported after a site had been closed, the director’s lists group incidents by category and include late reports.', 'the director’s lists group incidents by category', 'the inspectors’ lists', 'the inspectors who filed the earliest reports', 'the inspection notices', 'the incidents at sites inspected earliest', 'lists'],
-  ['rivets', 'Unlike ____, which expand most in the direction parallel to the grain when the surrounding air warms, the laboratory’s newer strips expand slightly more across their grain.', 'the laboratory’s newer strips expand slightly more across their grain', 'the strips tested at the outset of the project', 'the researchers working at the outset of the project', 'the earlier strips’ measurements', 'the tools used to cut the earlier strips', 'strips'],
+  ['pond', 'Unlike ____, which vary only slightly between the dry and rainy seasons, the oxygen readings from the center of the pond fluctuate sharply whenever storm water reaches the basin.', 'the oxygen readings from the center of the pond', 'the readings collected near the shore', 'the scientists collecting readings near the shore', 'the depth of the water near the shore', 'the instrument used near the shore', 'oxygen readings'],
+  ['files', 'Unlike ____, which follow the original sequence of inspections and omit events that were reported after a site had been closed, the director’s lists group incidents by category and include late reports.', 'the director’s lists group incidents by category', 'the inspectors’ lists', 'the inspectors who filed the earliest reports', 'the inspection schedule', 'the incidents at sites inspected earliest', 'lists'],
+  ['rivets', 'Unlike ____, which expand most in the direction parallel to the grain when the surrounding air warms, the laboratory’s newer strips expand slightly more across their grain.', 'the laboratory’s newer strips expand slightly more across their grain', 'the strips tested at the outset of the project', 'the researchers working at the outset of the project', 'the length of the earlier strips', 'the tool used to cut the earlier strips', 'strips'],
 ], (correct, person, differentThing, anotherThing, target) => [
   [correct, `The introductory comparison must be between two sets of ${target}. “${correct}” supplies the matching set.`],
   [person, `This compares ${target} with people instead of with the same kind of object.`],
@@ -245,7 +243,7 @@ const subjunctive = family('form', 'mandative-subjunctive', [
 const concession = family('transitions', 'despite-obstacle', [
   ['trucks', 'The temporary bridge could not support the heavy trucks the crew normally used to deliver beams. ____ construction stayed on schedule after the crew divided each shipment into lighter loads.', 'construction stayed on schedule after the crew divided each shipment into lighter loads', 'an on-time project despite the weight restriction'],
   ['exhibit', 'The catalog for the exhibition was delayed until several weeks after the opening. ____ attendance in the first week exceeded the museum’s forecast.', 'attendance in the first week exceeded the museum’s forecast', 'high initial attendance despite the catalog’s delay'],
-  ['ring', 'When the university renovated its track, the tightest curve remained in place because of a property boundary. ____ race officials approved the track after it met the remaining requirements for regional events.', 'race officials approved the track after it met the remaining requirements', 'approval despite the remaining design constraint'],
+  ['ring', 'When the university renovated its track, a property boundary prevented engineers from widening a curve that race officials had flagged as unusually tight. ____ race officials approved the track after it met the remaining requirements for regional events.', 'race officials approved the track after it met the remaining requirements', 'approval despite the remaining design constraint'],
   ['choir', 'No scores by the village choir’s first director survived in the congregation’s records. ____ researchers were able to reconstruct several of his arrangements using marked copies kept in the singers’ homes.', 'marked copies kept in the singers’ homes', 'a reconstruction despite the gap in the church archive'],
   ['flute', 'The deepest marks on the instrument are concentrated where a musician’s fingers would normally rest, a pattern that initially seemed consistent with wear from decades of performance. ____ tests showed that the marks were made by tools while the instrument was still being assembled.', 'the marks were made by tools while the instrument was still being assembled', 'a manufacturing explanation despite the wear-like pattern'],
   ['plankton', 'The difference between the two plankton counts falls below the threshold that the laboratory uses to flag errors from different technicians. ____ the team discarded the second count after discovering that part of the sample had been exposed to light for several hours before it was examined.', 'the team discarded the second count after discovering', 'rejection of a count that initially looked acceptable'],
@@ -257,7 +255,7 @@ const concession = family('transitions', 'despite-obstacle', [
 ], logicalTransition);
 
 const illustration = family('transitions', 'illustrating-example', [
-  ['slopes', 'A field guide can teach hikers how to spot places where water collects after rain. ____ it can show photographs of grasses commonly found at the foot of a slope.', 'photographs of grasses commonly found at the foot of a slope', 'using plants as a clue to wet ground'],
+  ['slopes', 'A field guide can teach hikers how to spot places where water collects after rain. ____ it can show photographs of grasses that grow only where rainwater pools.', 'photographs of grasses that grow only where rainwater pools', 'using plants as a clue to wet ground'],
   ['metals', 'An artist can use everyday metalworking techniques to give a sculpture a range of surface textures. ____ she might tap a hammer repeatedly against a copper panel to leave an even surface of shallow depressions.', 'tap a hammer repeatedly against a copper panel', 'hammering shallow depressions into copper'],
   ['archive', 'An archivist can sometimes infer whether a box of undated negatives was used for a newspaper assignment from clues outside the images themselves. ____ matching file numbers on the envelopes and published caption slips can link a box to a specific issue.', 'matching file numbers on the envelopes and published caption slips', 'matching numbers from envelopes and caption slips'],
   ['timber', 'Surviving timber buildings occasionally retain physical evidence of design decisions made after construction had already begun. ____ empty sockets cut for beams in the end wall of a meeting house indicate that builders planned a floor above the hall before deciding to leave the ceiling open.', 'empty sockets cut for beams in the end wall of a meeting house', 'beam sockets from an abandoned plan for an upper floor'],
@@ -316,7 +314,7 @@ function synthesis(name, rows) {
   return family('synthesis', name, rows.map(([id, notes, clue, target, ...choices]) => [
     id, notes.map(note => `• ${note}`).join('\n'), clue, target, choices,
   ]), (_target, choices) => choices, (target) =>
-    `A student wants to ${target} using the research notes. Which choice most effectively accomplishes this goal?`);
+    `Using the research notes, a student wants to ${target}. Which choice most effectively accomplishes this goal?`);
 }
 
 const specificComparison = synthesis('qualified-comparison', [
@@ -428,7 +426,7 @@ const chronology = synthesis('staged-chronology', [
     ['The belt was replaced in May, so the 9% difference measures what the belt changed after the housing was held constant.', 'The housing was also different at the June measurement compared with February.'],
     ['The housing was changed before the February test and the belt was replaced after June, leaving neither change between measurements.', 'Both alterations occurred inside the measurement interval.'],
     ['The belt and housing both changed, with the April belt replacement preceding the May housing replacement.', 'The correct order is April housing and May belt. The choice also omits the implication for interpreting the measured difference.']],
-  ['edition', ['A manuscript recorded a performance in 1812.', 'The composer reordered two scenes in a working copy in 1819.', 'The published edition released in 1821 follows the working copy’s sequence.', 'A program from a revival in 1824 cites the 1821 edition but gives no scene list.'],
+  ['edition', ['A manuscript recorded a performance in 1812.', 'The composer reordered two scenes in a working copy in 1819.', 'The first published edition, released in 1821, follows the working copy’s sequence.', 'A program from a revival in 1824 cites the 1821 edition but gives no scene list.'],
     'The composer reordered two scenes in a working copy in 1819.', 'explain why the first published edition cannot establish the sequence used in 1812 and avoid inferring the sequence of the 1824 revival',
     ['The 1821 edition reflects a reordering made in 1819, seven years after the documented 1812 performance, so it cannot by itself establish the earlier scene order.', 'The edition follows the post-performance revision. The statement draws no conclusion about the revival.'],
     ['The 1821 edition must preserve the 1812 scene order because the program for the 1824 revival cites that edition.', 'The edition follows the 1819 reordering, and the later program supplies no list of scenes.'],
@@ -439,7 +437,7 @@ const chronology = synthesis('staged-chronology', [
 const sampling = synthesis('sample-and-rate',[
   ['tree','seedlings','survived the winter',80,60,120,84],
   ['sensor','sensors','passed inspection',120,90,200,140],
-  ['route','departures','arrived on time',40,32,100,75],
+  ['route','trains','arrived on time',40,32,100,75],
   ['light','lamps','remained lit',150,120,200,150],
   ['books','manuscripts','received funding',160,104,250,150],
   ['stage','applicants','advanced to the next round',180,81,300,120],

@@ -420,3 +420,13 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   #elite-settings .btn { width: 100%; }
   .advanced-reading-coach fieldset { padding-inline: .25rem; }
 }
+
+/* Keep secondary actions legible on the dark Today panel. */
+.hero-main .btn.quiet:not([aria-pressed="true"]) { color: #f0f6ee; border-color: #75978b; }
+.hero-main .btn.quiet:not([aria-pressed="true"]):hover { background: #295247; }
+.full-mock[open] > p, .full-mock[open] > details { margin-top: .8rem; }
+@media (max-width: 640px) {
+  #short-set .fields { grid-template-columns: minmax(0, 1fr); }
+  #short-set select { font-size: 1rem; }
+  .full-mock > .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

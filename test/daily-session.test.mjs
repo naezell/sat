@@ -136,6 +136,31 @@ test('difficulty targets yield to fresh supply and mastered sections exclude Eas
   assert.ok(rehearsal.items.filter((_, i) => i % 2 === 0).every(item => item.level === 'Medium'));
 });
 
+test('timed blanks count against promotion while untimed unanswered items do not', () => {
+  const attempts = [
+    ...evidence('systems', 20),
+    ...Array.from({ length: 4 }, (_, index) => attempt('blank-' + index, 'systems', 'skipped', { level: 'Medium', timed: true })),
+    attempt('not-timed', 'systems', 'skipped', { level: 'Medium', timed: false }),
+  ];
+  assert.deepEqual(recentIndependentAccuracy(attempts, today).Math.Medium, { correct: 16, total: 20, promotion: 16 });
+  const mixed = dailyMix(pool, { ...emptyState(), attempts }, [], today);
+  assert.equal(mixed.items.filter((item, index) => index % 2 === 0 && item.level === 'Hard').length, 2);
+});
+
+test('daily availability counts distinct families including exposures outside the mixed bank', () => {
+  const mathItem = (id, number) => ({ id, skill: 'systems', level: 'Medium', prompt: 'Solve x + ' + number + ' = 20.' });
+  const [a, b, outside] = [mathItem('a', 1), mathItem('b', 4), mathItem('outside', 2)];
+  const readingItem = { id: 'evidence', skill: 'evidence', level: 'Medium', prompt: 'Find the supporting sentence.' };
+  const bank = [a, b, readingItem];
+  assert.deepEqual(dailyFreshCounts(bank, emptyState(), today), { Math: 1, 'Reading and Writing': 1 });
+  assert.deepEqual(dailyMix(bank, emptyState(), [], today).items, [a, readingItem]);
+  const state = { ...emptyState(), labOpened: [outside.id] };
+  const lookup = { outside };
+  assert.equal(dailyFreshCounts(bank, state, today, lookup).Math, 0);
+  assert.equal(dailyMix(bank, state, [], today, lookup).repeated, true);
+  assert.deepEqual(dailyMix(bank, state, [], today, lookup).items, [a, readingItem]);
+});
+
 test('gap uses the latest entered Bluebook split, ignores other sources and does not invent missing scores', () => {
   const scores = [
     { source: 'bluebook', date: '2026-11-24', math: 680, reading: 720 },

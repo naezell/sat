@@ -93,7 +93,7 @@ test('onboarding and no-score planning cover both sections and a Reading skill s
 
 test('revised mocks meet published domain ranges, surface authored family reuse, and retain original questions', () => {
   const rows = mockAudit();
-  assert.equal(rows.length, 8);
+  assert.equal(rows.length, 16);
   assert.ok(rows.every(row => !row.misses.length), JSON.stringify(rows.map(row => [row.form, row.section, row.route, row.misses])));
   assert.ok(rows.filter(row => row.form === 'b').every(row => row.sharedFamilies.length === 0));
   for (const [module, answers] of Object.entries({ math1: ['240(3/4)^(n−1)', '2z − 3'],

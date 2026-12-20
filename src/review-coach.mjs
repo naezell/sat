@@ -40,12 +40,15 @@ export function cardSchedule(state, today) {
 // Keep both sections at SAT pace inside the daily ten-minute slot, retaining
 // reserved retests and the adaptive stretch question when present.
 export function dailySelection(items, plan) {
-  const roles = new Map(plan?.map(row => [row.item.id, row.role]));
+  const roles = new Map(plan?.map(row => [row.item.id, row]));
   const chosen = new Set();
   for (const section of ['Math','Reading and Writing']) {
     const group = items.filter(item => skills[item.skill].section === section);
-    const priority = item => ['stretch','retest'].includes(roles.get(item.id));
-    group.sort((a,b) => Number(priority(b)) - Number(priority(a)));
+    const priority = item => {
+      const row = roles.get(item.id);
+      return row?.role === 'retest' ? 3 : row?.coverage ? 2 : row?.role === 'stretch' ? 1 : 0;
+    };
+    group.sort((a,b) => priority(b) - priority(a));
     for (const item of group.slice(0,3)) chosen.add(item);
   }
   return items.filter(item => chosen.has(item));
