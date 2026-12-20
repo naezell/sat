@@ -164,6 +164,7 @@ export function validateState(data) {
       ...(inRange(record.seconds, 0, 2100) ? { seconds: record.seconds } : {}),
       ...(hasPace ? { pace: { visited: pace.visited, first: pace.first, last: pace.last, before: pace.before } } : {}),
       ...(['setup', 'method', 'calculator', 'evidence', 'checking', 'pacing'].includes(record.paceNote) ? { paceNote: record.paceNote } : {}),
+      ...(record.timed === true && typeof record.blindCorrect === 'boolean' ? { blindCorrect: record.blindCorrect } : {}),
       ...(typeof record.response === 'string' ? { response: cleanText(record.response, 30) } : {}),
       ...(typeof record.initialResponse === 'string' ? { initialResponse: cleanText(record.initialResponse, 30) } : {}),
     };
@@ -325,6 +326,9 @@ export function validateState(data) {
         ['device-check', 'device-loan', 'registration', 'exam-setup', 'ticket', 'photo-id', 'charge', 'calculator'].includes(id) &&
         typeof row?.checked === 'boolean' && inRange(row.at, 1, 253402300799999);
     }).slice(-200).map(([key, row]) => [key, { checked: row.checked, at: row.at }])) : undefined;
+  const cardReviews = Array.isArray(data.cardReviews) ? data.cardReviews.filter(row =>
+    row && typeof row.skill === 'string' && enumHas(skills, row.skill) && validDate(row.date) && typeof row.correct === 'boolean')
+    .slice(-2500).map(({ skill, date, correct }) => ({ id: skill + '/' + date, skill, date, correct })) : undefined;
   const vocabReviews = Array.isArray(data.vocabReviews) ? data.vocabReviews.filter(row =>
     row && typeof row.word === 'string' && /^[a-z]{1,32}$/.test(row.word) &&
     validDate(row.date) && typeof row.correct === 'boolean' && inRange(row.seconds, 0, 60))
@@ -333,6 +337,7 @@ export function validateState(data) {
   return { version: 1, goal: data.goal, attempts, scores, runs,
     ...(data.mathGoal === null || scaled(data.mathGoal, 200, 800) && scaled(data.goal - data.mathGoal, 200, 800) ?
       { mathGoal: data.mathGoal } : {}),
+    ...(cardReviews ? { cardReviews: [...new Map(cardReviews.map(row => [row.id, row])).values()] } : {}),
     ...(vocabReviews ? { vocabReviews: [...new Map(vocabReviews.map(row => [row.id, row])).values()] } : {}),
     ...(bluebookCheckpoints ? { bluebookCheckpoints: [...new Map(bluebookCheckpoints.map(row =>
       [row.target + '/' + row.scheduled, row])).values()] } : {}),

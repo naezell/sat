@@ -4,7 +4,7 @@ export function mergeBackups(device, cloud, preferred = 'device') {
   const [older, newer] = preferred === 'cloud' ? [device, cloud] : [cloud, device];
   const merged = { ...older, ...newer };
   if (older.dailyPlan && older.dailyPlan.date > (newer.dailyPlan?.date ?? '')) merged.dailyPlan = older.dailyPlan;
-  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments', 'vocabReviews']) {
+  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments', 'vocabReviews', 'cardReviews']) {
     const records = [...(older[field] ?? []), ...(newer[field] ?? [])];
     if (records.length || older[field] || newer[field]) merged[field] = [...new Map(records.map(row => [row.id, row])).values()];
   }
@@ -52,7 +52,7 @@ export function mergeBackups(device, cloud, preferred = 'device') {
 
 export function syncDifferences(device, cloud) {
   const differences = { deviceOnly: 0, cloudOnly: 0, different: 0 };
-  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments', 'vocabReviews']) {
+  for (const field of ['attempts', 'scores', 'runs', 'questionFeedback', 'officialAssignments', 'vocabReviews', 'cardReviews']) {
     const deviceRows = new Map((device[field] ?? []).map(row => [row.id, row]));
     const cloudRows = new Map((cloud[field] ?? []).map(row => [row.id, row]));
     for (const [id, record] of deviceRows) {
