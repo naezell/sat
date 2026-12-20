@@ -398,3 +398,25 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
 .concept-diagram { display: block; width: min(100%, 25rem); margin: 1rem auto; color: var(--green); }
 .concept-diagram text { stroke: none; fill: var(--ink); font-size: 15px; }
 .notebook-controls .fields { min-width: 0; flex: 1 1 28rem; }
+
+/* Practice paths */
+#elite-settings, .advanced-reading-coach, .score-strategy { max-width: 52rem; margin-inline: auto; }
+.elite-option { padding-block: 1rem; border-top: 1px solid var(--line); }
+.elite-option h2 { margin: 0; font-size: 1.15rem; }
+.elite-option p { margin: .45rem 0; }
+.elite-option .small { color: var(--muted); }
+.elite-option .btn { margin-top: .35rem; }
+.advanced-reading-coach fieldset { min-width: 0; margin-block: .85rem; }
+.advanced-reading-coach .choice { align-items: flex-start; overflow-wrap: anywhere; }
+.advanced-reading-coach .choice input { flex-shrink: 0; margin-top: .4em; }
+.advanced-reading-coach summary, .advanced-reading-coach .btn, #elite-settings .btn { min-height: 44px; }
+.advanced-reading-coach mark { background: var(--yellow); color: var(--dark); }
+.advanced-reading-coach .passage { max-height: none; }
+.advanced-reading-coach .field { margin-block: .8rem; }
+.score-strategy h3 { margin-top: 1.5rem; }
+.score-strategy li { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  #elite-settings .fields { grid-template-columns: 1fr; }
+  #elite-settings .btn { width: 100%; }
+  .advanced-reading-coach fieldset { padding-inline: .25rem; }
+}
