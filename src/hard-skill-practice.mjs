@@ -73,7 +73,7 @@ const reading = {
   boundaries: [
     ['The potter tested two kinds of clay under identical conditions. The grogged clay kept its shape in the kiln____ turned noticeably darker after firing.',
       'Which choice completes the second sentence according to Standard English conventions?',
-      [' but it', ' but, it', '; but it', ', but it'], 3,
+      [' it', ' but, it', '; but, it', ', but it'], 3,
       'Both “The grogged clay kept its shape in the kiln” and “it turned noticeably darker after firing” are independent clauses. A comma before “but” correctly joins them.'],
     ['The survey had one finding that surprised the researchers____ the areas with the most foot traffic were the quietest at dawn.',
       'Which choice correctly introduces the finding after a complete clause?',

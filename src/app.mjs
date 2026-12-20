@@ -71,7 +71,7 @@ import { desmosCourse, calculatorItems, freshCalculatorItems, calculatorMethodSt
 import { firstSession, walkthroughPhase, walkthroughReason, advanceWalkthrough, pickWalkRetest } from './walkthrough.mjs';
 import { adaptiveItems, adaptiveModes, adaptiveTopics, adaptivePlan, adaptiveRetests, strategyLabels } from './adaptive.mjs';
 import { defaults as studyDefaults, weekPlan, sessionInsights, endVisit } from './study-plan.mjs';
-import { mockBank, mockExposureKey, openedMockBank, previousMockExposure, mockRevision, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
+import { mockFormIds, mockBank, mockExposureKey, openedMockBank, previousMockExposure, mockRevision, mockStages, mockFormKey, routeModule, mockSections, isTrial, mockBreakdown } from './mock.mjs';
 import {
   speedSections, paceCauses, paceCauseKeys, leavePaceQuestion, startReviewPass, replayForItem, summarizeReplay,
   availableComparisons, comparisonResults,
@@ -963,8 +963,10 @@ function todayView() {
   const { due, ranked, step, diagnosisOpen, resting, taper, budget, coach } = dailyStatus(today);
   const reviews = getReviews(state.attempts, state.retestDates);
   const progress = studySnapshot(state, today);
-  const fresh = dailyFreshCounts(dailyPractice, state, today);
+  const fresh = dailyFreshCounts(dailyPractice, state, today, quizById);
   const active = run || diagnosisOpen;
+  const firstVisit = !active && !state.runs.length && !state.attempts.length && !state.walkthrough;
+  const walkReady = !active && state.walkthrough && ['baseline', 'diagnostic', 'repair', 'retest'].includes(walkthroughPhase(state, today));
   const deferred = coach.mode === 'practice' && state.study?.deferredUntil > today && !active;
   const complete = !step && !active;
   const paused = (deferred || resting || coach.mode === 'test') && !active;
@@ -981,20 +983,21 @@ function todayView() {
   const unavailable = due.find(row => !canDailyRetest(row.skill));
   const lastMistake = descending(state.attempts).find(item => item.outcome !== 'correct' || item.confidence === 'low');
   return `<div class="intro"><p class="date">${dayHeader()}</p><h1>Today</h1></div>
-    <div class="actions"><a href="#strategy">My score plan</a><a href="#mastery">Mastery Map</a></div>
+    <div class="actions course-nav"><a href="#strategy">My score plan</a><a href="#mastery">Mastery Map</a></div>
     <div class="hero">
       <section class="hero-main"><h2>${deferred ? 'Session moved' : paused ? (resting ? 'Planned rest day' : 'Test day') : complete ? 'Today’s session is complete' : 'Your daily session'}</h2>
-      <p class="muted">${deferred ? 'Your next session is scheduled for ' + dateLabel(state.study.deferredUntil) + '.' : paused && !resting ? 'Good luck today. Check your test-day playbook and supplies.' : paused ? 'Your study streak is protected. Any due reviews stay in your queue.' : complete ? 'Come back tomorrow for a new session.' : esc(nextDescription)}</p>
+      <p class="muted">${deferred ? 'Your next session is scheduled for ' + dateLabel(state.study.deferredUntil) + '.' : paused && !resting ? 'Good luck today. Check your test-day playbook and supplies.' : paused ? 'Your study streak is protected. Any due reviews stay in your queue.' : complete ? 'Come back tomorrow for a new session.' : firstVisit ? 'Start with 12 questions across both sections.' : walkReady ? 'Pick up where you left off in your first practice cycle.' : esc(nextDescription)}</p>
       ${paused || complete ? '' : `<p class="muted small">${taper ?
         'Keep prep light before test day. Save time for sleep and check your test-day supplies.' :
-        active ? 'Your current activity keeps its original timer.' : esc(dailyReason(step, ranked)) + (step ? ' · About ' + minutesByStep[step.kind] + ' min' : '')}</p>
-      <div class="actions">${action('daily-start', esc(dailyLabel), 'accent')}</div>`}
+        active ? 'Your current activity keeps its original timer.' : firstVisit ? 'Allow 17 minutes for the diagnostic. You can skip the score entry.' : walkReady ? 'Your walkthrough progress is saved.' : esc(dailyReason(step, ranked)) + (step ? ' · About ' + minutesByStep[step.kind] + ' min' : '')}</p>
+      <div class="actions">${firstVisit || walkReady ? `<a class="btn accent" href="#start">${firstVisit ? 'Start with a diagnostic' : 'Continue walkthrough'}</a>` : ''}
+        ${action('daily-start', firstVisit || walkReady ? 'Go straight to practice' : esc(dailyLabel), firstVisit || walkReady ? 'quiet' : 'accent')}</div>`}
       ${!paused ? `<div class="actions" role="group" aria-label="Time available today">
         ${sessionMinutes.map(minutes => action('daily-minutes', minutes + ' min', 'quiet',
           `data-id="${minutes}" aria-pressed="${budget === minutes}"`)).join('')}</div>` : ''}
       ${deferred ? action('resume-schedule','Resume schedule today','quiet') : ''}
       ${paused && resting ? `<div class="actions">${action('rest-today', 'Undo rest day', 'quiet')}</div>` : ''}
-      <p class="muted small">Fresh questions left for timed mixed practice · ${fresh.Math} Math · ${fresh['Reading and Writing']} Reading and Writing</p>
+      <p class="muted small">Fresh question families · ${fresh.Math} Math · ${fresh['Reading and Writing']} Reading and Writing</p>
       ${unavailable ? `<p class="muted small">A fresh in-app retest is unavailable for ${esc(skills[unavailable.skill].label)}.
         See the official practice option under More tools.</p>` : ''}</section>
       ${dailyGap(today)}
@@ -1013,8 +1016,7 @@ function todayView() {
     ${weeklyFocusCard(today, budget, step?.kind === 'retest' ? step.skill : undefined)}
     ${focusedEvidenceCard(today, undefined, step?.kind === 'retest' ? step.skill : undefined)}
     ${todayOfficialPlan(today)}
-    <div class="actions"><a class="btn" href="#readiness">Test-day readiness</a>
-      ${!state.walkthrough && !state.runs.length ? '<a class="btn" href="#start">First-session walkthrough</a>' : ''}</div>
+    <div class="actions"><a class="btn" href="#readiness">Test-day readiness</a></div>
     ${backupNotice()}
     <details class="card today-details"><summary>More tools</summary>
     <div class="actions course-nav"><a href="#coach">Practice coach</a><a href="#plan">SAT study plan</a>
@@ -1169,6 +1171,17 @@ function practiceView() {
   return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
   <div class="actions course-nav"><a href="#elite" class="btn primary">Elite challenge</a>
     <a href="#reading-coach" class="btn">Reading and Writing coach</a></div>
+  <details class="card full-mock">
+    <summary>Full-length mock exams · 2 h 24 min</summary>
+    <p>98 questions in four timed modules with a 10-minute break. Each section adapts separately. You’ll see raw accuracy and worked solutions.</p>
+    <div class="actions">${mockFormIds.map(form => {
+      const seen = previousMockExposure(state, form);
+      return action('mock', (seen ? 'Retake' : 'Start') + ' Form ' + form.toUpperCase(),
+        seen ? '' : 'primary', `data-skill="${form}"`);
+    }).join('')}</div>
+    <p class="muted small">Choose an unopened form for a fresh check. Retakes count as rehearsal. Use Bluebook for a scaled score.</p>
+    ${mockComparisonCard()}
+  </details>
   <details class="card"><summary>Practice recurring mistakes</summary>
     <ul class="line-list">${Object.values(mistakePatterns).map(pattern => {
       const available = labAvailable(diagnosisItems, state, pattern.skill).some(row => row.id === pattern.practice.id);
@@ -1191,11 +1204,6 @@ function practiceView() {
   <a href="#desmos">Desmos speed course</a><a href="#clinic">Reading and Writing lab</a></div>
   <section class="card course-highlight"><h2>Speed Coach</h2><p>Practice a quick first move or run a two-pass session in Math or Reading and Writing.</p>
     <div class="actions"><a class="btn primary" href="#speed">Open Speed Coach</a></div></section>
-  <section class="card full-mock"><h2>Full-length original mocks</h2><p class="muted">98 questions across four timed modules, with a 10-minute break. Plan for 2 hours 24 minutes. Each form routes independently and reports raw accuracy.</p>
-    <div class="actions">${action('mock', 'Start Form A', 'primary', 'data-skill="a"')} ${action('mock', 'Start Form B', '', 'data-skill="b"')}</div>
-    <p class="muted small">Both forms follow the updated question order. Earlier results remain in Progress. Forms with previously seen questions count as rehearsal.</p>
-    ${mockComparisonCard()}
-    ${state.mockOpened?.length ? `<p class="muted small">Previously opened · ${[...new Set(state.mockOpened.filter(form => form !== 'hard').map(form => 'Form ' + form[0].toUpperCase()))].join(', ')}. Retakes are rehearsal.</p>` : ''}</section>
   <div class="grid"><section class="card"><h2>Adaptive Math drill</h2><p class="muted">Get a fresh set matched to a recent setup, concept, checking, timing, or confidence pattern.</p>
     <div class="actions">${action('show-adaptive', 'Choose adaptive drill', 'primary')}</div></section>
     <section class="card"><h2>Math diagnostic</h2><p class="muted">12 original questions in 19 minutes across the four Math domains.</p>
@@ -2418,8 +2426,7 @@ function syncPanel() {
 }
 
 const reservedBanks = {
-  'Mock A': Object.values(mockBank('a')).flat(),
-  'Mock B': Object.values(mockBank('b')).flat(),
+  ...Object.fromEntries(mockFormIds.map(form => ['Mock ' + form.toUpperCase(), Object.values(mockBank(form)).flat()])),
   'Method retests': methodRepairItems.filter(item => item.topic === 'repair-retest'),
   'Reading retests': proofRetests,
   'Mistake-pattern retests': Object.values(mistakePatterns).map(row => row.check),
@@ -2434,7 +2441,7 @@ const mockHistoryIds = new Set([1, 2].flatMap(revision => ['a', 'b'].flatMap(for
   Object.values(mockBank(form, revision)).flat().map(item => item.id))));
 const qualityOverlap = () => reservedOverlap({
   ...Object.fromEntries(Object.entries(reservedBanks).filter(([key]) => !key.startsWith('Mock'))),
-  ...Object.fromEntries(['a', 'b'].flatMap(form => Object.entries(mockBank(form)).map(([key, rows]) =>
+  ...Object.fromEntries(mockFormIds.flatMap(form => Object.entries(mockBank(form)).map(([key, rows]) =>
     ['Mock ' + form.toUpperCase() + ' · ' + key, rows]))),
   'Standalone practice': qualityBanks.filter(item => !reservedSet.has(item) && !mockHistoryIds.has(item.id)),
 }, { includeAuthoredFamilies: true });
@@ -2907,7 +2914,7 @@ function quizView() {
   const notes = tools.questions?.[item.id] ?? {};
   const timer = review ? null : timerStatus(run, Date.now());
   const orderPosition = run.orderSequence?.indexOf(run.index) ?? run.index;
-  const title = run.elite ? esc(run.elite.title) : run.accuracy ? accuracyForms[run.accuracy.form] : run.walkStage === 'retest' ? 'Fresh retest' : mock ? mockStages[run.stage].title :
+  const title = run.elite ? esc(run.elite.title) : run.accuracy ? accuracyForms[run.accuracy.form] : run.walkStage === 'retest' ? 'Fresh retest' : mock ? 'Form ' + (mockFormIds.includes(run.mockForm) ? run.mockForm : 'a').toUpperCase() + ' · ' + mockStages[run.stage].title :
     run.readingForm ? spec.title + ' · Form ' + run.readingForm.toUpperCase() : spec.title;
   const scaffold = run.kind === 'clinic' && item.reasoningStage === undefined ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
   const subtitle = run.elite ? (run.elite.mode === 'pressure' ?
@@ -3351,7 +3358,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   const comparisons = kind === 'calc-compare' ? comparisonChoices(skill) : null;
   const readingForm = kind === 'reading-module' && Object.hasOwn(readingModules, skill) ? skill : null;
   const hardMath = kind === 'hard-math';
-  const mockForm = kind === 'mock' ? (skill === 'b' ? 'b' : 'a') : undefined;
+  const mockForm = kind === 'mock' ? (mockFormIds.includes(skill) ? skill : 'a') : undefined;
   const mockExposure = mockForm ? mockExposureKey(mockForm) : null;
   const readingScreen = kind === 'reading-diagnostic';
   const balancedScreen = kind === 'balanced-diagnostic';
@@ -3380,7 +3387,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     kind === 'mastery-sprint' ? skill : undefined, today) : null;
   const coachCheckRun = ['coach-check', 'coach-mix', 'daily-mix', 'hard-skill'].includes(kind) || masteryRun;
   const mix = kind === 'daily-mix' ? dailyMix(dailyPractice, state,
-    state.dailyPlan?.steps.filter(step => step.kind === 'focus').map(step => step.skill) ?? []) : null;
+    state.dailyPlan?.steps.filter(step => step.kind === 'focus').map(step => step.skill) ?? [], localDate(), quizById) : null;
   const repeated = recovery ? recovery.repeated : balancedScreen ? state.runs.some(row => row.kind === kind) ||
     (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) : mix ? mix.repeated : mockForm ? Boolean(previousMockExposure(state, mockForm)) : readingScreen ? (state.pilotOpened ?? []).some(id => id.startsWith('read-diagnostic-')) :
     hardMath ? Boolean(state.hardMathOpened) : Boolean(readingForm && state.readingModuleOpened?.includes(readingForm));
@@ -3416,7 +3423,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
     candidate === skill && transferSet(state, coachItems, skill, quizById).length)) ? transferSet(state, coachItems, skill, quizById) : [];
   else if (kind === 'method-lab') items = nextMethodLab(state);
   else if (kind === 'warm-up') {
-    const warm = dailyMix(dailyPractice.filter(item => item.level !== 'Hard'), state, []);
+    const warm = dailyMix(dailyPractice.filter(item => item.level !== 'Hard'), state, [], localDate(), quizById);
     items = warm.repeated ? [] : warm.items.slice(0, 5);
   }
   else if (mixPlan) items = mixPlan.map(row => row.item);
@@ -4526,7 +4533,7 @@ root.addEventListener('click', event => {
   }
   if (type === 'reasoning-lesson') return start('clinic', skill, undefined, false, '', 'reasoning');
   if (Object.hasOwn(specs, type)) {
-    if (type === 'mock' && !run && !window.confirm('Start the 2 hour 24 minute mock now?')) return;
+    if (type === 'mock' && !run && !window.confirm(`Start Form ${skill.toUpperCase()} now? Allow 2 hours 24 minutes. The timer keeps running if you leave. Resume on this device in the same browser.`)) return;
     return start(type, skill, undefined, button.dataset.coach === 'true', button.dataset.cause, button.dataset.proof === 'true');
   }
   if (type === 'show-adaptive') {

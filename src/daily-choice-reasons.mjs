@@ -70,7 +70,7 @@ const groups = {
     ['Public access is unrelated to which foundation is older.', 'The fact about North Pier must be compared to South Pier’s foundation.', 'The fact about South Pier must be compared to North Pier’s opening and replacement.'],
   ],
   'p3-hard-boundaries': [
-    ['The two independent clauses joined by but need a comma before it.', 'The comma belongs before but, not between but and its clause.', 'The form uses an unnecessary semicolon immediately before the coordinating conjunction.'],
+    ['Without a conjunction or punctuation, the two complete clauses run together.', 'The comma belongs before but, not between but and its clause.', 'The comma after but separates the conjunction from its clause.'],
     ['A comma alone splices two independent clauses.', 'Which cannot introduce the following independent clause in this construction.', 'The comma after and improperly separates it from its clause.'],
     ['The elaboration is not a complete clause after a semicolon.', 'The fragment after the period lacks a finite verb.', 'The subject is plural copies. Adding is also fails to introduce the examples grammatically.'],
   ],

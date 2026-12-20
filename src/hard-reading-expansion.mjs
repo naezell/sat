@@ -7,10 +7,10 @@ const form = [
     ['shows', 'Shows would agree with a singular subject, but the embedded subject is simulations.'],
     ['has shown', 'The singular auxiliary has conflicts with simulations.'],
     ['is showing', 'The singular auxiliary is conflicts with simulations and the outer clause already has its own verb.']]],
-  ['In the new indexes, references to nonsurviving plays are kept separate from ____ of plays whose texts can still be read. The two groups of citations use different colors, so a reader can see at a glance which citations refer to lost plays.', [
+  ['In the new indexes, references to nonsurviving plays are kept separate from ____ to plays whose texts can still be read. The two groups of citations use different colors, so a reader can see at a glance which citations refer to lost plays.', [
     ['references', 'The comparison places references to one category beside references to another category.'],
     ['the texts', 'The two categories are categories of references. Texts themselves are a different kind of thing.'],
-    ['those plays', 'Those plays are the works, while the sentence specifies what the indexes separate. The resulting phrase “plays of plays” is also illogical.'],
+    ['those plays', 'Those plays are the works, while the sentence specifies what the indexes separate. The resulting phrase “plays to plays” is also illogical.'],
     ['that reference', 'The singular phrase would introduce one unspecified reference in a comparison of plural categories.']]],
   ['The photographer’s contract required that every negative made during the survey ____ in a labeled sleeve before shipment. The archivists could then use the sleeves to match the negatives with the list of sites.', [
     ['be placed', 'After required that, the mandated action takes the base form in the passive voice.'],
@@ -158,7 +158,7 @@ const connections = [
     ['Its claim that the lines were printed on a district map.', 'The second text confirms that the map has solid lines.'],
     ['Its suggestion that the footpaths had identifiable locations.', 'Surveyed status supports location. The uncertainty concerns accessibility.'],
     ['Its conclusion that surveyors worked late in a dry summer.', 'That fact appears in the second text and is compatible with the map existing.']]],
-  ['Text 1: Apartment residents used to negotiate individually with landlords about hallway repairs. After a tenants’ committee started collecting reports, the number of distinct complaints forwarded to the landlord fell even as more residents submitted reports. Text 2: A parent council first forwarded every family’s note separately. When it started grouping notes about the same pickup delay, the council could still report how many families had raised each issue.', 'Which principle is illustrated by both texts?', [
+  ['Text 1: Apartment residents used to negotiate individually with landlords about hallway repairs. A tenants’ committee began combining reports about the same repair and noting how many residents had reported it. Fewer complaints went to the landlord even as more residents submitted reports. Text 2: A parent council first forwarded every family’s note separately. When it started grouping notes about the same pickup delay, the council could still report how many families had raised each issue.', 'Which principle is illustrated by both texts?', [
     ['Consolidating reports about the same issue can reduce the number of items forwarded while preserving information about how many people contributed.', 'Both groups can distinguish the number of concerns forwarded from the number of people who reported them.'],
     ['Combining reports necessarily reduces the number of people willing to participate.', 'Participation rose in the first text, and the second gives no evidence of a decline.'],
     ['Grouping reports can raise participation only when people agree on a single solution.', 'The texts describe grouping descriptions of problems without requiring agreement on remedies.'],

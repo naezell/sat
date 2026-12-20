@@ -1,3 +1,4 @@
+import { probabilityPractice } from './probability-practice.mjs';
 import { hardMathDepth } from './hard-math-depth.mjs';
 import { distinctQuestionFamilies, unseenQuestionFamilies } from './question-families.mjs';
 import { advancedReading } from './advanced-reading.mjs';
@@ -26,7 +27,7 @@ export const dailyPractice = [
   ...pacingItems,
   ...precisionItems.filter(item => item.mode === 'entry'),
   ...rotationQuestions, ...calibrationMath, ...calibrationReading, ...evidencePractice, ...syntaxPractice,
-  ...hardCoverageMath, ...hardCoverageReading, ...advancedReading,
+  ...hardCoverageMath, ...hardCoverageReading, ...advancedReading, ...probabilityPractice,
 ].filter(item => !item.guided && !item.reserved).map(addDailyChoiceReasons);
 
 export const hardPracticeSkills = [...new Set(dailyPractice.filter(item => item.level === 'Hard').map(item => item.skill))];

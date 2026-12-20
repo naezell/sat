@@ -31,7 +31,7 @@ const rows = [
     ['The result generalizes to all students in the country.', 'No causal conclusion is possible.', 'Retrieval quizzes likely improved performance, and the result can inform conclusions about the school’s ninth graders.', 'Only the random sampling supports causation.'], 2,
     'Random assignment supports a causal conclusion. Random sampling supports generalizing to the ninth graders at that school.'],
   ['A researcher finds a relationship between commute time and monthly bookstore visits using purchasing records from one store. Which redesign would directly test whether travel time changes visit frequency?',
-    ['Calculate a different correlation from the same records.', 'Include more months of sales while leaving travel times unchanged.', 'Randomly sample more records from the same store.', 'Randomly vary consistent travel access for recruited customers and compare visits.'], 3,
+    ['Calculate a different correlation from the same records.', 'Include more months of sales while leaving travel times unchanged.', 'Randomly sample more records from the same store.', 'Randomly assign recruited customers to otherwise identical services with different travel times and compare visits.'], 3,
     'Randomly assigning different travel conditions creates an experiment. Larger observational samples can improve precision without isolating a cause.'],
 ];
 

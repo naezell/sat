@@ -99,9 +99,9 @@ reading-lesson-form-04|This projects the cutting into the future.|Future perfect
 reading-lesson-form-05|With a singular nearest subject, the simple present needs shows.|Have does not agree with diagram.|Were does not agree with diagram.
 reading-lesson-form-06|The other goals use an infinitive, not a gerund.|Published changes the grammatical form of the list.|A finite present-tense verb does not match the other infinitives.
 reading-lesson-form-07|A shadow cannot review photographs.|Directions cannot perform the review.|The photographs are reviewed rather than doing the reviewing.
-mock-b-reading-core-01|A sealed copy would be closed off instead of available to share.|The clue is that fewer copies are needed, not that delivery took longer.|The passage concerns common use rather than how easily the guide breaks.
-mock-b-reading-core-02|The guide omits detail to save reading time, which does not make its contents uncertain.|The passage describes reading time, not expense.|A short guide can still be current.
-mock-b-reading-core-03|The revisions keep the guide useful instead of hiding it.|Responding to changes is different from predicting them.|Repeated revisions mean the guide need not stay identical.
+mock-b-reading-core-01|A sealed copy would be closed off instead of available to share.|The clue is that fewer copies are needed, not that delivery took longer.|Sharing a copy gives no evidence about how easily it breaks.
+mock-b-reading-core-02|Omitting minor details saves space and need not create uncertainty.|The passage describes reading time, not expense.|A short label can still be current.
+mock-b-reading-core-03|The revisions keep the log useful and give no indication that it is hidden.|Responding to changes is different from predicting them.|Repeated revisions mean the log need not stay identical.
 mock-b-reading-core-19|The plural sit does not agree with singular set.|The auxiliary are is plural and cannot agree with set.|The auxiliary have is plural and cannot agree with set.
 mock-b-reading-core-25|The same testers are a shared condition, not a comparison of preparation times.|The duration of use does not say how long preparation took.|This gives only one preparation time and an unrelated duration.
 mock-b-reading-lower-22|Closure dates supplement the hours rather than contradicting them.|The list is expanded without reference to an earlier time.|Closure dates are added to the hours rather than replacing them.
@@ -120,7 +120,7 @@ lesson-statisticalClaims-2|Commuting choices were observed rather than assigned.
 lesson-statisticalClaims-3|A unit applies to both sets without explaining who elected tutoring.|Sheet color does not provide a reason for a difference in performance.|Averaging changes reporting; it does not identify a prior difference between groups.
 lesson-statisticalClaims-4|Regional random sampling is not the feature establishing cause here.|Measurement units do not balance differences between groups.|Providing fertilizer to both groups does not ensure comparable groups without random assignment.
 lesson-statisticalClaims-5|Representative samples can estimate a population proportion.|The issue is volunteer selection rather than whether an experiment is possible.|A majority among volunteers does not remove selection bias.
-read-core-01|A shared location makes a fairer comparison but does not identify the wetter tray.|Placement is a setup detail, not a moisture count.|Clear weather describes conditions rather than which tray caught more droplets.
+read-core-01|A shared location makes a fairer comparison but does not identify which tray collected more droplets.|Placement gives no information about the number of droplets.|Clear weather describes conditions rather than which tray caught more droplets.
 read-core-02|The change concerned perceptions of neighbor donations, not requests for more commercial seeds.|The library changed labels rather than replacing commercial stock.|The labels were introduced after the initial pattern of few returns.
 read-core-03|The passage explicitly keeps the instruments the same.|The request for softer percussion does not establish a preference for the old room.|The request concerns sound balance rather than physical capacity.
 read-core-04|Photos were used to identify fixtures, not compare street brightness.|Only some repairs required fewer trips; wholesale replacement is not reported.|The photos helped crews prepare and reduced trips for some repairs.
@@ -136,7 +136,7 @@ read-core-13|One item per shelf creates open space instead of crowding.|The desc
 read-core-14|The librarian proposes a shorter guide than the full archive.|Both authors support preserving more than one version.|The archive can record variation rather than treating it as impossible to catalog.
 read-core-15|Commas around however do not separate the independent clauses.|There is no proper boundary before however.|The separator belongs before however, with a comma following it.
 read-core-16|The singular series needs shows.|The auxiliary have does not agree with series.|Were is plural and changes the time from the present.
-read-core-17|A comma does not properly introduce the list in this construction.|The list is not a complete clause after a semicolon.|A period would leave a list fragment.
+read-core-17|The list identifies the lessons already mentioned. Inserting and between commas breaks that link.|The list is not a complete clause after a semicolon.|A period would leave a list fragment.
 read-core-18|Designs is present tense, unlike organized.|Has designed does not match the simple-past series already underway.|Will design places a completed past activity in the future.
 read-core-19|The aside beginning with which needs a closing comma.|The text up to the blank is not a complete clause that can end with a semicolon.|The sentence needs to close the aside, not introduce an elaboration.
 read-core-20|This compares baskets with the act of weaving rather than a second set of baskets.|Which does not supply a parallel noun for the second set.|That is woven is singular while the comparison is between plural sets of baskets.
@@ -165,7 +165,7 @@ read-lower-15|A single comma cannot join the two independent clauses.|The clause
 read-lower-16|Plural list does not agree with each.|The plural auxiliary are does not agree with each.|The plural auxiliary have does not agree with each.
 read-lower-17|The comma belongs before but.|A comma alone creates a splice.|A comma should not separate and from its clause.
 read-lower-18|Present tense breaks the parallel with mapped.|Present perfect changes the form from the simple past.|Future tense does not fit the completed series.
-read-lower-19|The second phrase elaborates on the first clause and needs a stronger marker.|A semicolon would require a complete clause on each side.|A period would make the phrase a fragment.
+read-lower-19|The panel is the feature itself. Adding and between commas fails to introduce that explanation.|A semicolon would require a complete clause on each side.|A period would make the phrase a fragment.
 read-lower-20|It is singular, while seedlings is plural.|That does not provide the needed plural stand-in.|Which does not make the second term of the comparison parallel.
 read-lower-21|The ability to attend is a result rather than a contrast.|The sentences describe cause and effect, rather than similar independent events.|Attendance is a consequence of changing days, not another example of a change.
 read-lower-22|Payment methods do not compare when the stores open.|Opening daily and selling pastries do not state both weekday hours.|The question asks about differences between locations on weekdays, not one location across the week.

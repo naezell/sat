@@ -1,6 +1,10 @@
 import { reviseMock, trialPositions } from './mock-blueprint.mjs';
 import { newMath } from './mock-b-new-math.mjs';
 import { newReading } from './mock-b-new-reading.mjs';
+import { readingC } from './mock-c-reading.mjs';
+import { readingD } from './mock-d-reading.mjs';
+import { mathC, mathD } from './mock-cd-math.mjs';
+export { mockFormIds } from './model.mjs';
 import { grade, skills } from './model.mjs';
 import { readingForms, revisedReadingCore } from './mock-reading.mjs';
 import { mathForms } from './mock-math.mjs';
@@ -19,22 +23,27 @@ const originalB = formB(false);
 const rebuiltB = { ...newReading, ...newMath };
 export const mockForms = reviseMock(legacyA, 'a');
 const revisedB = reviseMock(rebuiltB, 'b');
+const currentForms = {
+  a: mockForms, b: revisedB,
+  c: { ...readingC, ...mathC },
+  d: { ...readingD, ...mathD },
+};
 export function mockBank(form, revision = mockRevision) {
-  if (revision >= 4) return form === 'b' ? revisedB : mockForms;
+  if (revision >= 4 || form === 'c' || form === 'd') return Object.hasOwn(currentForms, form) ? currentForms[form] : mockForms;
   return form === 'b' ? (revision >= 3 ? rebuiltB : revision === 2 ? secondForms : originalB) :
     (revision >= 2 ? legacyA : originalA);
 }
-export const mockItems = [...new Map([originalA, originalB, secondForms, legacyA, rebuiltB, mockForms, revisedB]
+export const mockItems = [...new Map([originalA, originalB, secondForms, legacyA, rebuiltB, ...Object.values(currentForms)]
   .flatMap(form => Object.values(form).flat()).map(item => [item.id, item])).values()];
 export const mockExposureKey = form => form + String(mockRevision);
 export function openedMockBank(key) {
-  return mockBank(key.startsWith('b') ? 'b' : 'a', key.endsWith('4') ? 4 : key === 'b3' ? 3 : 2);
+  return mockBank(key[0], key.endsWith('4') ? 4 : key === 'b3' ? 3 : 2);
 }
 
 export function previousMockExposure(state, form) {
-  const keys = form === 'b' ? ['b3', 'b4'] : ['a', 'a4'];
+  const keys = form === 'b' ? ['b3', 'b4'] : form === 'a' ? ['a', 'a4'] : [mockExposureKey(form)];
   return state.mockOpened?.some(key => keys.includes(key)) ||
-    state.runs.some(row => row.mock && (row.mockForm ?? 'a') === form && (form === 'a' || row.mockRevision >= 3));
+    state.runs.some(row => row.mock && (row.mockForm ?? 'a') === form && (form !== 'b' || row.mockRevision >= 3));
 }
 
 export const mockById = Object.fromEntries(mockItems.map(item => [item.id, item]));

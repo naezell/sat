@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildAdaptiveMix } from '../src/adaptive-mix.mjs';
 import { emptyState, skills } from '../src/model.mjs';
+import { dailySelection } from '../src/review-coach.mjs';
 
 const generate = (skill, size, prefix, level) => Array.from({ length: size }, (_, i) => ({
   id: prefix + i, skill, prompt: prefix + String.fromCharCode(97 + i), level,
@@ -28,4 +29,25 @@ test('no overdue items fills with core, shortages shorten, and weak sprints stic
   const sprint = buildAdaptiveMix(bank, emptyState(), mastery, lookup, due, [], 'words');
   assert.equal(sprint.length, 4);
   assert.ok(sprint.every(row => row.item.skill === 'words'));
+});
+
+test('two same-section retests count toward balance in the full mix', () => {
+  const sameSection = [...due.slice(0, 1), ...generate('linear', 1, 'linear-due-', 'Medium')];
+  const rows = buildAdaptiveMix(bank, emptyState(), mastery, lookup, sameSection);
+  assert.equal(rows.length, 10);
+  assert.equal(rows.filter(row => skills[row.item.skill].section === 'Math').length, 5);
+  assert.equal(rows.filter(row => row.role === 'retest').length, 2);
+});
+
+test('the shortened adaptive Today set keeps old coverage in both sections alongside fresh retests', () => {
+  const today = '2026-07-06';
+  const newItems = [...generate('probability', 3, 'probability-', 'Medium'), ...generate('purpose', 3, 'purpose-', 'Medium')];
+  const known = ['systems', 'words'].map(skill => ({ ref: 'prior-' + skill, skill, date: today, fresh: true, outcome: 'correct' }));
+  const state = { ...emptyState(), attempts: known };
+  const rows = buildAdaptiveMix([...bank, ...newItems], state, mastery, lookup, due, [], undefined, today);
+  const coverage = rows.filter(row => row.coverage);
+  assert.deepEqual(coverage.map(row => row.item.skill), ['probability', 'purpose']);
+  const todaySet = dailySelection(rows.map(row => row.item), rows);
+  assert.equal(todaySet.length, 6);
+  assert.ok([...coverage, ...rows.filter(row => row.role === 'retest')].every(row => todaySet.includes(row.item)));
 });

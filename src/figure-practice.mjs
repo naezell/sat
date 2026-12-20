@@ -24,7 +24,7 @@ const evidenceRows = [
   [table('Garden survey results', ['Garden', 'Plants counted', 'Native plants'], [['East', 40, 30], ['South', 60, 42], ['West', 30, 18]]),
     'A researcher claims that East had a larger share of native plants than South even though South had more native plants by count.',
     'Which comparison supports both parts of the claim?',
-    ['East had 30 of 40 native plants, and South had 42 of 60.', 'East had more native plants than West.', 'South had 42 native plants and West had 18.', 'East and South had 100 plants altogether.'], 0,
+    ['In East, 30 of 40 plants were native, compared with 42 of 60 in South.', 'East had more native plants than West.', 'South had 42 native plants and West had 18.', 'East and South had 100 plants altogether.'], 0,
     'East’s native share was 75%, above South’s 70%. South had 42 native plants compared with East’s 30.'],
   [pointChart('line', 'Daily samples processed', ['Day', 'Samples'], [[1, 20], [2, 30], [3, 35], [4, 45]]),
     'A lab manager says that production rose overall, with a smaller gain in the middle interval than at either end.',

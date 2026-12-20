@@ -50,7 +50,7 @@ const words = [
   ]],
   ['The conservation team could not ____ the painter’s use of a particular varnish from the receipt alone. The receipt showed that the workshop had purchased the varnish, but the same material was also used to finish furniture.', [
     ['infer', 'Purchase is indirect evidence, and its alternate use prevents drawing a conclusion about this painting.'],
-    ['discount', 'The purchase does not supply a reason to dismiss the possibility of use.'],
+    ['mandate', 'The team wants to establish a past fact. Issuing a requirement would have no bearing on what the painter actually did.'],
     ['replicate', 'The team is investigating what happened and is not attempting to reproduce the painting technique.'],
     ['attribute', 'To attribute this use would assign it to a person or cause; the receipt is being evaluated as evidence for whether the use happened at all.'],
   ]],

@@ -45,6 +45,8 @@ function forms([site, person, resource, topic], index) {
   };
   const left = (a + 5) * x + b;
   const target = 3 * (a * x + b) - 2 * x;
+  // Keep the longest scan result within the five-character SAT answer field.
+  const scanRate = Math.min(a, 18);
   const firstTotal = a * 8 + b * 6;
   const upper = 51 + n;
   const lower = upper - 2 * (n % 5 + 2);
@@ -61,8 +63,8 @@ function forms([site, person, resource, topic], index) {
       `Distribute 3 and combine x terms. Then (3 × ${a} − 2)x = ${target - 3 * b}, so x = ${x}. Evaluate the requested expression.`),
     item('linear', 4, `A technician at the ${site} subtracts ${b} from a reading x, multiplies the result by 3, then adds 2x. The final reading is ${5 * x}. What is the original reading?`, x + 3 * b / 5,
       `The final reading is 3(x − ${b}) + 2x. Add ${3 * b} to both sides and divide by 5.`),
-    item('rates', 1, `At the ${site}, a scanner processes ${a * 6} pages every 6 minutes. After ${x} minutes its speed increases by 50%. It scans for ${b} more minutes. How many pages does it process in all if both rates stay constant over their respective intervals?`, a * x + 1.5 * a * b,
-      `The initial rate is ${a} per minute. The later rate is ${1.5 * a} per minute. Multiply each rate by its own duration and add.`),
+    item('rates', 1, `At the ${site}, a scanner processes ${scanRate * 6} meters of film every 6 minutes. After ${x} minutes its speed increases by 50%. It scans for ${b} more minutes. How many meters of film does it process in all if both rates stay constant over their respective intervals?`, scanRate * x + 1.5 * scanRate * b,
+      `The initial rate is ${scanRate} meters per minute. The later rate is ${1.5 * scanRate} meters per minute. Multiply each rate by its own duration and add.`),
     item('rates', 2, `A courier goes ${a * b} miles to the ${site} at ${a} miles per hour and returns over the same route at ${2 * a} miles per hour. What is the average speed for the entire trip, in miles per hour?`, 4 * a / 3,
       `The round trip covers ${2 * a * b} miles and lasts ${b} + ${b / 2} hours. Divide total distance by total time.`),
     item('rates', 3, `Two pumps deliver water at rates of ${a} and ${b} liters per minute. The first runs for 8 minutes and the second for 6. A third pump removes ${a} liters per minute for 3 minutes during the process. How many liters are added net?`, firstTotal - 3 * a,
