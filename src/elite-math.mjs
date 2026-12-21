@@ -688,10 +688,12 @@ const applied = [
  }],
  ['percentages','weighted-discount',n=>{
    const k=n+1;
+   if(n>=6) return [`A dealer sold a shipment for $${690*k}, earning an overall profit of 15% of cost. One part of the shipment sold for $${170*k}, a loss of 15% of that part’s cost. What was the dollar profit on the rest of the shipment?`,120*k,`The total cost was ${690*k}/1.15 = ${600*k}. The first part cost ${170*k}/0.85 = ${200*k}. Subtract the remaining cost of ${400*k} from the remaining revenue of ${520*k}.`];
    return [`A dealer paid $${k*600} for a shipment. Items comprising one third of its cost sold at a 15% loss. The remainder sold at a uniform markup on cost. The overall profit was $${k*90}. What was the dollar profit on the remaining items?`,120*k,`The loss was 0.15 × ${200*k} = ${30*k}. Profit on the remaining items must cover the loss and the net profit of ${90*k}.`];
  }],
  ['distributions','overlapping-means',n=>{
    const a=15+n;
+   if(n>=6) return [`Before a correction, a list of 15 readings had mean ${a+2}. Only the eighth reading was changed, increasing it by 6. After the correction, the first 8 readings had mean ${a+1} and the last 8 had mean ${a+5.5}. What was the original eighth reading?`,a+10,`The corrected total is 15(${a+2}) + 6. Subtract that from 8(${a+1}) + 8(${a+5.5}) to isolate the corrected reading counted twice. Subtract 6 again to recover the original.`];
    return [`The first 8 entries in a list of 15 numbers have mean ${a}. The last 8 have mean ${a+5}. The mean of all 15 is ${a+2}. What is the eighth entry?`,a+10,`The eighth entry is included twice. Subtract 15(${a+2}) from 8(${a}) + 8(${a+5}).`];
  }],
  ['distributions','median-bound',n=>{
@@ -704,14 +706,17 @@ const applied = [
  }],
  ['models','rescale-model',n=>{
    const a=20+n;
+   if(n>=4) return [`Water drains from a tank at a constant rate. A sensor that reports 10% more than the actual volume reads ${11*a} liters after 10 minutes and ${11*a-33} liters after 25 minutes. The actual volume after h hours is p + qh liters. What is p + q?`,a*10-100,`Divide both readings by 1.10. The tank held ${10*a} liters at minute 10 and lost 30 liters in the next 15 minutes. At h = 1, another 50 minutes have elapsed since the first reading, so subtract 100 liters from ${10*a}.`];
    return [`A linear model predicts ${a*10} liters of water remaining after 10 minutes and ${a*10-30} after 25 minutes. If h is elapsed time in hours, the same model is L = p + qh. What is p + q?`,a*10-100,`p + q is the predicted value after 60 minutes. The loss rate is 30/15 = 2 liters per minute. Subtract 100 from the reading at minute 10.`];
  }],
  ['probability','conditional-union',n=>{
    const a=n+4;
+   if(n>=6) return [`At a club, 20% of members neither swim nor cycle. The swimming and cycling rosters have a combined ${13*a-2*n} entries, counting members of both groups twice. Exactly ${5*a-2*n} members appear on both rosters. Half of all club members cycle. If a cyclist is selected at random, what is the probability that this member does not swim?`,2*n/(5*a),`Remove one duplicate per shared member to get ${8*a} members in the union. This is 80% of ${10*a}, so ${5*a} cycle. Of these, ${5*a-2*n} also swim, leaving ${2*n} who do not. Divide by ${5*a}.`];
    return [`In a club of ${10*a}, ${8*a-2*n} people swim, ${5*a} cycle, and ${2*a} do neither. If one person is selected at random from those who cycle, what is the probability that the person does not swim?`,2*n/(5*a),`There are ${8*a} in the union. Removing ${8*a-2*n} swimmers leaves ${2*n} cyclists who do not swim. Divide by ${5*a} cyclists.`];
  }],
  ['inference','survey-endpoints',n=>{
    const a=42+n;
+   if(n>=4) return [`In a random sample of 800 residents, ${800-8*a} opposed a proposal and the rest favored it. An interval for the number in favor in the population of ${n*2000} residents is centered on the sample-based estimate and has a lower endpoint of ${(a-4)*n*20}. What is its upper endpoint?`,(a+4)*n*20,`The fraction in favor is ${8*a}/800, so the center is ${a*n*20}. The distance from the lower endpoint to the center is ${4*n*20}. Add the same distance to the center.`];
    return [`In a random sample of 800 residents, ${8*a} favored a proposal. The margin of error is 4 percentage points. For a population of ${n*2000} residents, what is the upper endpoint of the estimated interval for the number who favor the proposal?`,(a+4)*n*20,`The sample proportion is ${a}%. The upper endpoint is ${a+4}% of ${n*2000}. Use percentage points, not a relative increase.`];
  }],
  ['area','similar-solids',n=>{
@@ -728,6 +733,7 @@ const applied = [
  }],
  ['triangles','bisected-side',n=>{
    const a=n+3;
+   if(n>=4) return [`In triangle ABC, D lies on AB and E on AC, with DE parallel to BC. The perimeter of triangle ADE is 18 units less than that of ABC. If the perimeter of ABC is 54 units and the area of triangle ADE is ${4*a}, what is the area of DBCE?`,5*a,`Parallel sides give similar triangles. The perimeter ratio is 36/54, so the area ratio is 4/9. Multiply ${4*a} by 9/4 and subtract the original ${4*a}.`];
    return [`In triangle ABC, DE is parallel to BC, with D on AB and E on AC. AD = ${2*a}, DB = ${a}, and the area of triangle ADE is ${4*a}. What is the area of quadrilateral DBCE?`,5*a,`ADE has 2/3 of the side lengths of ABC and 4/9 of its area. Multiply ${4*a} by 9/4, then subtract ${4*a}.`];
  }],
  ['triangles','exterior-system',n=>{
@@ -736,10 +742,12 @@ const applied = [
  }],
  ['trig','altitude',n=>{
    const a=n+1;
+   if(n>=4) return [`A right triangle has perimeter ${12*a}. The sine of its smaller acute angle is 3/5. What is the length of the altitude to the hypotenuse?`,2.4*a,`The sides are in the ratio 3:4:5, so each ratio unit represents ${a}. Equating twice the area using the legs and using the hypotenuse gives h = ${3*a} × ${4*a}/${5*a}.`];
    return [`A right triangle has legs ${3*a} and ${4*a}. What is the perpendicular distance from its right-angle vertex to its hypotenuse?`,2.4*a,`The hypotenuse is ${5*a}. Equating the two area formulas gives h = (${3*a})(${4*a})/${5*a}.`];
  }],
  ['trig','complementary',n=>{
    const a=2*n;
+   if(n>=4) return [`Triangle ABC is right at C. The tangent of angle A is ${a}/5. A similar triangle DEF, with D corresponding to A and E to B, has area ${5*n**3}. What is the length of EF multiplied by the tangent of angle E?`,5*n,`Write EF = ${a}k and DF = 5k. Half their product equals ${5*n**3}, so k = ${n}. Since tan E = DF/EF, the requested product equals DF.`];
    return [`The acute angles A and B of a right triangle satisfy tan A = ${a}/5. If the hypotenuse has length √${a*a+25}, what is the product of the side adjacent to B (excluding the hypotenuse) and tan B, multiplied by ${n}?`,5*n,`The two legs are ${a} and 5. Multiplying the adjacent leg by tan B yields the opposite leg, 5. Multiply by ${n}.`];
  }],
  ['circles','chord-distance',n=>{
@@ -748,6 +756,7 @@ const applied = [
  }],
  ['circles','complete-square',n=>{
    const a=n+2,b=n+5;
+   if(n>=6) return [`The graph of x² + y² − ${2*a}x + ${2*b}y + c = 0 is a circle tangent to the line y = −5. The circle is translated left by ${n} units. What is the greatest x-coordinate on the translated circle?`,a,`The center is (${a}, −${b}), so the distance to the tangent line is ${b} − 5 = ${n}. The translated center has x-coordinate ${a-n}. Add the radius.`];
    return [`The circle x² + y² − ${2*a}x + ${2*b}y + ${a*a+b*b-n*n} = 0 is translated left ${n} units. What is the greatest x-coordinate on its image?`,a,`Completing squares gives center (${a}, −${b}) and radius ${n}. The shift left equals the radius, so the new rightmost x-coordinate is ${a}.`];
  }],
  ['circles','arc-sector',n=>{

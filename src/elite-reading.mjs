@@ -752,8 +752,153 @@ const studies = [
    'Tracking individual leaves before wetting, while wet, and after drying'],
 ];
 
+// Keep the alternatives tied to the actual measurement or source in each study.
+const studyContrasts = {
+  "beetles": [
+    "It presents a concrete finding that links canopy conditions to a behavior that affects the chance of capture.",
+    "It describes concrete evidence that establishes the relative densities of the two populations before trapping began.",
+    "The tracking study measures paths, not population sizes.",
+    "Standardizing the distance between traps in the two habitats",
+    "Equal spacing still allows more mobile beetles to encounter traps more often.",
+    "Matching open and dense plots by the number of beetles caught",
+    "Matching captures assumes comparable capture probabilities, the point in dispute.",
+    "Comparing the two habitats only on nights of equal duration",
+    "Equal time does not ensure equal distance traveled.",
+    "The path data show that open plots have the same density as dense plots.",
+    "The study controlled starting distance, not population density.",
+    "It establishes that the two kinds of plots support equal beetle densities."
+  ],
+  "catalogs": [
+    "It reports a concrete finding that shows that a feature of the early entries concealed some painters’ identities.",
+    "It describes concrete evidence that documents an increase in the number of painters who signed their work.",
+    "The signatures are on receipts. No change in signing practices is measured.",
+    "Counting all entries in each volume to correct for changes in catalog size",
+    "Adjusting for volume size leaves unidentified painters uncounted.",
+    "Comparing the number of full names in the first and last volumes",
+    "Expansion of initials affects this count directly.",
+    "Calculating the proportion of women among painters with full names in each volume",
+    "That excludes the very initials that could alter the early estimate.",
+    "The receipts establish that women entered the profession at a constant rate.",
+    "Identifying omitted painters supplies no entry dates or rates.",
+    "It documents a steady rate of entry into the profession over the survey period."
+  ],
+  "glaze": [
+    "It describes a concrete finding that demonstrates how a color difference could arise in clay lacking the proposed surface treatment.",
+    "It describes concrete evidence that identifies the conditions under which the excavated vessels were fired.",
+    "The experiment demonstrates a possible process without reconstructing a specific firing.",
+    "Comparing outer and inner colors on additional fragments from the same kiln",
+    "Both mechanisms predict this contrast.",
+    "Measuring the iron content of each whole fragment after grinding it to powder",
+    "Combining layers destroys the spatial evidence for a coating.",
+    "Comparing the darkness of coated and uncoated pots fired under different oxygen conditions",
+    "Changing both factors together obscures which caused any difference.",
+    "The firing experiment shows that the excavated vessels had a uniform composition.",
+    "Only the experimental vessels were known to lack a coating.",
+    "It verifies that the clay in the recovered fragments was uniform throughout."
+  ],
+  "census": [
+    "It presents a concrete finding that links a loss in one reporting period to a corresponding gain in another.",
+    "It describes concrete evidence that measures the share of former ship passengers who switched to rail.",
+    "The figures concern sailings, not travelers’ rail use.",
+    "Comparing May arrivals over several years on either side of the rail opening",
+    "The timetable shift still moves passengers outside the observed month.",
+    "Comparing May rail traffic with May ship arrivals after the line opened",
+    "These totals cannot reveal how many arrivals were simply delayed.",
+    "Adjusting the May totals for differences in the number of weekends",
+    "The annual sailings remain outside May after adjustment.",
+    "The June gains indicate that the railway increased annual port traffic.",
+    "Offsetting a May loss need not increase the annual total.",
+    "It quantifies an annual increase in port traffic following the opening of the railway."
+  ],
+  "sounds": [
+    "It reports a concrete finding that isolates a difference in recorded pitch while holding the emitted sounds constant.",
+    "It describes concrete evidence that identifies how individual owls change their calls as traffic increases.",
+    "The sounds came from a speaker, so the test examines detection.",
+    "Comparing average pitch at the two sites with identical recording software",
+    "The same software can miss different calls in different noise conditions.",
+    "Matching the two samples by the number of detected calls",
+    "Equal totals do not ensure that low calls were captured in equal proportions.",
+    "Recording different owls at each site during the same hours",
+    "Matching times leaves the detection bias unexamined.",
+    "The playback result implies that roadside owls lower their pitch to compensate for engine noise.",
+    "No live owl’s response was measured.",
+    "It shows how owls compensate for engine noise by lowering their pitch."
+  ],
+  "archives": [
+    "It describes a concrete finding that connects an editorial omission to the subject whose frequency the biographer measured.",
+    "It describes concrete evidence that explains the editor’s motive for limiting political discussion.",
+    "The editor sought brevity. The inventory describes contents without establishing political intent.",
+    "Comparing published volumes containing equal numbers of letters",
+    "Equal totals can still reflect different selection practices.",
+    "Counting political references per printed page in each volume",
+    "Rescaling the published text cannot restore the missing letters.",
+    "Verifying the dates assigned to the published letters in both periods",
+    "Accurate dates leave the selection issue unresolved.",
+    "The inventory establishes that the editor selected letters according to political content.",
+    "A topic was disproportionately affected, but the stated selection criterion concerned the recipient.",
+    "It identifies political subject matter as the editor’s criterion for excluding letters."
+  ],
+  "heat": [
+    "It presents a concrete finding that shows why differences in tree cover could affect the comparison even with roofing held constant within each group.",
+    "It describes concrete evidence that gives the size of the cooling effect attributable to changing roof materials.",
+    "Within each comparison, roofing is held constant.",
+    "Comparing shaded streets with reflective roofs to unshaded streets with conventional roofs",
+    "Both features change together.",
+    "Matching streets by the time of observation and comparing all reflective roofs with all conventional roofs",
+    "Matching by time leaves shade distributed unevenly.",
+    "Comparing shaded and unshaded locations only on streets with conventional roofs",
+    "This tests shade while leaving the effect of changing roof types unresolved.",
+    "The within-material comparisons establish that reflectivity contributes no cooling.",
+    "Holding roof type constant cannot measure the effect of changing it.",
+    "It rules out an independent effect of roofing material on temperature."
+  ],
+  "quartz": [
+    "It reports a concrete finding that models how a sample can become richer in quartz in the absence of a new source.",
+    "It describes concrete evidence that measures how much sediment the tributary contributes to the downstream sample.",
+    "No tributary material enters the drum.",
+    "Comparing equal masses of sand at more upstream and downstream sites without examining other grain types",
+    "Equal sample masses cannot distinguish added quartz from the loss of other grains.",
+    "Checking whether the tributary contains any quartz grains",
+    "Their presence alone cannot explain the change in proportion.",
+    "Recounting quartz grains after removing all silt from the original sand samples",
+    "The missing softer sand grains remain unaccounted for.",
+    "The experiment shows that the absolute mass of quartz increased as grains broke down.",
+    "An increasing share can result from losses elsewhere in the sample.",
+    "It demonstrates an increase in the total mass of quartz in the drum."
+  ],
+  "scores": [
+    "It describes a concrete finding that documents a discrepancy between what a musician played and what the corresponding part specified.",
+    "It describes concrete evidence that dates the first written version of the ornaments.",
+    "The diary documents what a soloist played. It gives no date for a written version of the ornaments.",
+    "Comparing the number of ornaments written by different copyists after 1780",
+    "Later notation cannot reveal what earlier players added.",
+    "Dating the paper used for each unornamented part more precisely",
+    "Better dates still leave performance practice unobserved.",
+    "Checking earlier copies against one another for agreement on the principal melody",
+    "Agreement on the melody can coexist with unwritten variations.",
+    "The diary identifies the source from which later copyists took their written embellishments.",
+    "The diary concerns one performance and gives no evidence of transmission.",
+    "It establishes that the soloist created the embellishments later printed in the score."
+  ],
+  "moss": [
+    "It presents a concrete finding that shows how a change in the area occupied by existing shoots can be reversed on drying.",
+    "It describes concrete evidence that measures the rate at which new tissue replaces old tissue during drying.",
+    "The study tracks outlines and leaf counts, not tissue turnover.",
+    "Comparing overhead photographs of different patches immediately after rainfall",
+    "Different patches do not reveal how existing leaves changed.",
+    "Counting the number of wet days on which the visible area increased",
+    "A correlation with wetting is compatible with both mechanisms.",
+    "Repeating the overhead measurement at higher resolution only after each storm",
+    "Without a baseline, visible surfaces cannot be identified as new or previously folded.",
+    "The return to the original outline shows that new tissue was lost during drying.",
+    "A change in outline need not involve the loss of tissue.",
+    "It attributes the return to the original outline to a loss of newly developed tissue."
+  ]
+};
+
 for (const [index,data] of studies.entries()) {
   const [name,observation,claim,mechanism,evidence,conclusion,word,meanings,alternative,unsupported,overreach,test,repeat,method]=data;
+  const [role, mistakenRole, roleReason, controlA, reasonA, controlB, reasonB, controlC, reasonC, inference, limit, overstatedRole] = studyContrasts[name];
   const passage = 'Text 1: '+observation+' '+claim+'\n\nText 2: '+mechanism+' '+evidence+' '+conclusion;
   const tasks = [
     ['central','Which choice best summarizes the argument of Text 2?',mechanism,
@@ -763,25 +908,23 @@ for (const [index,data] of studies.entries()) {
       [meanings[0],`The sentence describes the implication of the finding. Here “${word}” means “${meanings[0]}.”`],
       ...meanings.slice(1).map(value=>[value,`“${value}” does not describe the relationship in the sentence “${conclusion}”`])],
     ['purpose',`What function does the following sentence serve in Text 2? “${evidence}”`,mechanism,
-      ['It offers a concrete finding that makes the alternative interpretation plausible.',alternative],
-      ['It presents the observation that originally motivated the explanation in Text 1.', 'The original observation is different. '+observation],
-      ['It explains why the author of Text 1 already controlled for the concern raised in Text 2.','Text 1 describes no such control.'],
-      ['It establishes the historical cause of the pattern and rules out any other contributor.','The example establishes a possibility without isolating every contributor.']],
+      [role,alternative],
+      [mistakenRole,roleReason],
+      [overstatedRole,limit],
+      [`It provides independent support for the interpretation in Text 1.`,'The finding instead raises a competing possibility. '+alternative]],
     ['evidence','Which additional finding would most directly support the proposed explanation in Text 2 over that in Text 1?',evidence,
       [test,alternative+' The additional evidence examines that mechanism.'],
       [repeat,'Repeating the original observation cannot separate the two accounts.'],
       [unsupported,'This proposes another relationship without testing the suggested mechanism.'],
       [overreach,'This would not specifically demonstrate the process described in Text 2.']],
     ['connections','How would the author of Text 2 most likely respond to the interpretation in Text 1?',conclusion,
-      [`It overlooks this possibility: ${alternative}`,mechanism],
-      [`It is confirmed by the following finding: ${evidence}`,'The finding complicates the interpretation rather than confirming it.'],
-      [`It should be accepted because of the original observation: ${observation}`,'The writers disagree about what can be inferred from this observation.'],
-      [`It is correct, but only because of an additional factor: ${unsupported}`,'Text 2 does not establish this factor.']],
+      [alternative,mechanism],
+      [inference,limit],
+      [unsupported,'The evidence supports a different inference. '+alternative],
+      [overreach,'This exceeds what the following finding can establish. '+evidence]],
     ['inferences','Which approach would most directly address the interpretive problem identified in Text 2?',mechanism,
       [method,alternative+' This approach examines the distinction at issue.'],
-      ['Increasing the sample while preserving the same selection and measurement procedures','Greater precision alone cannot remove the specific limitation.'],
-      ['Excluding records that disagree with the interpretation in Text 1','Selecting records by their agreement would assume the conclusion.'],
-      ['Reporting only the original contrast without discussing how it arose','A description does not distinguish the competing explanations.']],
+      [controlA,reasonA],[controlB,reasonB],[controlC,reasonC]],
   ];
   tasks.forEach(([skill,prompt,proof,...choices],i)=>{
     const answer=answerPositions[(index*3+i)%8];
