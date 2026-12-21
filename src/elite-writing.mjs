@@ -441,15 +441,26 @@ const sampling = synthesis('sample-and-rate',[
   ['light','lamps','remained lit',150,120,200,150],
   ['books','manuscripts','received funding',160,104,250,150],
   ['stage','applicants','advanced to the next round',180,81,300,120],
-].map(([id,noun,verb,a,x,b,y])=>{
+].map(([id,noun,verb,a,x,b,y],samplingIndex)=>{
   const p=x*100/a,q=y*100/b;
   const clue=`In group B, ${y} of ${b} ${noun} ${verb}.`;
-  return [id,[`In group A, ${x} of ${a} ${noun} ${verb}.`,clue,'The groups were observed over the same period.'],clue,
-    'contrast the absolute number of successes with the success rate in each group',
-    [`More ${noun} ${verb} in B than in A, yet the success rate was lower in B (${q}%) than in A (${p}%).`,`Compare ${y} with ${x}, then compare ${y}/${b} with ${x}/${a}. The larger number in B represents a smaller share.`],
-    [`Because ${y} exceeds ${x}, B had both more successes and a higher success rate than A.`,'This uses counts without accounting for the larger group size in B.'],
-    [`The rate in B was ${p}%, while the rate in A was ${q}%, despite the smaller size of A.`,'The group labels for the percentages have been exchanged.'],
-    [`During the study, ${x} ${noun} in A and ${y} in B ${verb}.`,'Both counts are correct, but the contrast between rates is missing.']];
+  const gap = p - q;
+  const rates = `The success rates were ${p}% for A and ${q}% for B.`;
+  if (tiers[samplingIndex] === 1550) return [id,[
+    `In the initial review, ${x} of ${a} ${noun} in A ${verb}.`, clue, rates,
+    'Group B was reviewed during the same period as A, but under a different set of criteria.',
+    'A later review applied a common set of criteria to both groups. Its results have yet to be released.',
+  ], rates, 'report the initial difference in success rates and identify why it may be misleading',
+    [`The initial success rate was lower in B (${q}%) than in A (${p}%), but reviewers used different criteria for the two groups.`,'The sentence states the size and direction of the gap and explains why the assessments may be hard to compare.'],
+    [`Using common criteria, reviewers found that A’s success rate exceeded B’s by ${gap} percentage points.`,'The common criteria belong to the later review, whose results are unavailable.'],
+    [`Although the groups faced different criteria, more ${noun} in B (${y}) than in A (${x}) ${verb}.`,'The caveat is relevant, but the comparison is between counts. It omits the rates.'],
+    [`The use of different criteria reduced B’s success rate to ${q}%, ${gap} percentage points below A’s.`,'The review establishes a gap. It cannot attribute the gap to the criteria.']];
+  return [id,[`In group A, ${x} of ${a} ${noun} ${verb}.`,clue,rates,'The groups were observed over the same period.'],clue,
+    'explain why the group with more successes had a lower success rate',
+    [`B had ${y} successes to A’s ${x}, yet because B was so much larger, the rate was lower in B (${q}%) than in A (${p}%).`,'The sentence connects the larger count in B to its larger denominator, explaining the lower share.'],
+    [`Despite A’s higher success rate (${p}% versus ${q}%), both groups were observed over the same period.`,'The period is shared. It does not explain the reversal between counts and rates.'],
+    [`B had ${y} successes compared with A’s ${x}, a difference that reflects the higher likelihood of success in B.`,'The higher count belongs to B, but the higher rate belongs to A.'],
+    [`Of the ${a+b} ${noun} observed over the same period, ${x+y} ${verb}, including ${y} in B and ${x} in A.`,'Combining the groups removes the separate denominators needed to explain the contrast.']];
 }));
 
 const overlap = synthesis('two-collections',[
@@ -459,13 +470,22 @@ const overlap = synthesis('two-collections',[
   ['garden','plants','flowering','fruiting',100,52,64,27],
   ['stars','objects','cataloged','photographed',160,88,102,51],
   ['books','volumes','indexed','illustrated',240,169,134,90],
-].map(([id,noun,a,b,total,x,y,both])=>{
+].map(([id,noun,a,b,total,x,y,both],index)=>{
   const clue=`Of these, ${both} were both ${a} and ${b}.`;
-  return [id,[`The sample comprised ${total} ${noun}.`,`${x} were ${a} and ${y} were ${b}.`,clue],clue,
-    'explain how accounting for overlap yields the number with neither attribute',
-    [`Counting the ${both} shared ${noun} just once gives ${x+y-both} with at least one attribute, leaving ${total-x-y+both} with neither.`,'The two category counts include the shared group twice. Subtract the overlap once before taking the complement.'],
-    [`Excluding every shared item from both counts leaves ${x+y-2*both} with at least one attribute and ${total-x-y+2*both} with neither.`,'Subtracting the overlap twice drops shared items from the union altogether.'],
-    [`The sample included ${both} ${noun} that were both ${a} and ${b}, so the remaining ${total-both} had neither attribute.`,'Items with just one attribute are also outside the intersection.'],
-    [`The ${x} ${a} ${noun} included ${both} that were also ${b}, leaving ${x-both} that were only ${a}.`,'This correctly identifies one exclusive subset but does not address the group with neither attribute.']];
+  const either = x+y-both, neither = total-either;
+  const notes = [`The sample comprised ${total} ${noun}.`,`${x} were ${a} and ${y} were ${b}.`,clue,
+    `The researchers found ${either} ${noun} with at least one attribute and ${neither} with neither.`];
+  if (tiers[index] === 1550) return [id,[...notes,
+    `An earlier report listed ${x+y} observations, one per attribute present on each item.`],clue,
+    'reconcile the earlier observation count with the number of distinct items exhibiting either or both attributes',
+    [`Removing one duplicate per shared item from the ${x+y} observations gives ${either} with at least one attribute, leaving ${neither} with neither.`,'Each shared item contributed two observations. Removing the extra one for each such item reconciles the counts.'],
+    [`The earlier report omitted the ${neither} ${noun} with neither attribute, so its ${x+y} observations represent only part of the sample.`,'This explains which items were observed but leaves the difference between observations and distinct items unexplained.'],
+    [`Of the ${either} ${noun} with at least one attribute, ${both} had both, while ${neither} other ${noun} in the sample had neither.`,'The sample breakdown is accurate, but it makes no connection to the earlier count.'],
+    [`The increase from ${either} individual ${noun} to ${x+y} observations resulted from adding ${both} previously unexamined ${noun}.`,'The additional observations come from counting two attributes on the same items. No expansion of the sample is documented.']];
+  return [id,notes,clue,'explain how the researchers avoided double counting when determining how many items had neither attribute',
+    [`Counting the ${both} shared ${noun} just once gives ${either} with at least one attribute, leaving ${neither} with neither.`,'The two category counts include the shared group twice. Deduplicating it permits the researchers to find the complement.'],
+    [`The researchers excluded the ${both} shared ${noun} from both categories to obtain the ${either} with at least one attribute.`,'The shared items belong in the total once. Excluding them from both categories removes them entirely.'],
+    [`The researchers classified ${neither} of the ${total} ${noun} as having neither attribute and ${both} as having both.`,'The two counts are accurate, but the sentence omits the procedure used to account for overlap.'],
+    [`The ${x} ${a} ${noun} included ${both} that were also ${b}, leaving ${x-both} that were only ${a}.`,'This identifies one exclusive subset without addressing the group with neither attribute.']];
 }));
 export const eliteWriting = [clauseBoundary, colonElaboration, pairedDashes, restrictiveModifier, coordinatingComma, conjunctiveAdverb, seriesPunctuation, sentenceTerminal, agreement, sequenceTense, parallelism, possessive, comparison, modifierAgent, subjunctive, concession, illustration, consequence, replacement, parallelTransition, specificComparison, evidenceLimit, chronology, sampling, overlap].flat();

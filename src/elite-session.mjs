@@ -28,9 +28,14 @@ export function elitePlan(bank, state, { section, tier, mode, replay = false }, 
   const items = [], used = new Set(), skillCount = new Map(), domainCount = new Map();
   const order = new Map(pool.map((item,i) => [item.id, (i * 137 + ids.size * 31) % 997]));
   const weights = {algebra:.35, advanced:.35, data:.15, geometry:.15, info:.26, craft:.28, expression:.20, conventions:.26};
+  let multipleChoice = 0;
   const rank = item => {
     const domain = skills[item.skill].domain;
-    return Number(ids.has(item.id)) * 10000 + (families.get(item.family) ?? 0) * 100 +
+    // A module targets roughly three selected responses per four Math items.
+    // Freshness takes precedence when an item format is in short supply.
+    const preferChoice = multipleChoice < Math.round((items.length + 1) * .75);
+    const formatCost = math && mode === 'module' && Boolean(item.choices) !== preferChoice ? 10 : 0;
+    return formatCost + Number(ids.has(item.id)) * 10000 + (families.get(item.family) ?? 0) * 100 +
       (domainCount.get(domain) ?? 0) / weights[domain] + (skillCount.get(item.skill) ?? 0) * 2 -
       Number(priorities.includes(item.skill)) * 1.5 + order.get(item.id) / 1000;
   };
@@ -38,6 +43,7 @@ export function elitePlan(bank, state, { section, tier, mode, replay = false }, 
     const next = pool.filter(item => !used.has(item.family)).sort((a,b) => rank(a) - rank(b))[0];
     if (!next) break;
     items.push(next);
+    if (next.choices) multipleChoice++;
     used.add(next.family);
     const domain = skills[next.skill].domain;
     domainCount.set(domain, (domainCount.get(domain) ?? 0) + 1);

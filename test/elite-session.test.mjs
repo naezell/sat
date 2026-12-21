@@ -26,7 +26,7 @@ test('every training band offers complete native-timing modules and shorter pres
 test('an opened guided question also protects the entire passage in elite sets', () => {
   const settings = {section:'reading',tier:1550,mode:'set'};
   const first = elitePlan(eliteBank, emptyState(), settings);
-  const original = first.items[0];
+  const original = first.items.find(q => eliteBank.some(other => other.family === q.family && other.tier !== q.tier));
   const sibling = eliteBank.find(item => item.family === original.family && item.tier !== original.tier);
   const state = { ...emptyState(),coachOpened:[sibling.id] };
   const next = elitePlan(eliteBank, state, settings);
@@ -40,7 +40,7 @@ test('an opened guided question also protects the entire passage in elite sets',
 test('exhausted sets require explicit replay and cannot claim fresh work', () => {
   const settings = {section:'math',tier:1500,mode:'module'};
   const state = validateState({ ...emptyState(),coachOpened:eliteBank.map(item => item.id) });
-  assert.equal(state.coachOpened.length,600);
+  assert.equal(state.coachOpened.length,1000);
   assert.equal(elitePlan(eliteBank,state,settings).items.length,0);
   const retry = elitePlan(eliteBank,state,{...settings,replay:true});
   assert.equal(retry.repeats,22);

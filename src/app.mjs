@@ -1,3 +1,5 @@
+import { advanceVisual, visualExamples, proofView } from './visual-lessons.mjs';
+import { checkingPanel, checkingCues, endurancePicker, endurancePlan, enduranceReport } from './training.mjs';
 import { createReadingCoach } from './advanced-reading-coach.mjs';
 import { scoreStrategy } from './score-strategy.mjs';
 import { elitePlan, challengeView } from './elite-session.mjs';
@@ -1171,6 +1173,7 @@ function practiceView() {
   return `${heading('Practice', 'Rehearse test timing, revisit weak skills, and track official benchmarks in Bluebook.')}
   <div class="actions course-nav"><a href="#elite" class="btn primary">Elite challenge</a>
     <a href="#reading-coach" class="btn">Reading and Writing coach</a></div>
+  ${endurancePicker(eliteBank,state)}
   <details class="card full-mock">
     <summary>Full-length mock exams · 2 h 24 min</summary>
     <p>98 questions in four timed modules with a 10-minute break. Each section adapts separately. You’ll see raw accuracy and worked solutions.</p>
@@ -1182,6 +1185,7 @@ function practiceView() {
     <p class="muted small">Choose an unopened form for a fresh check. Retakes count as rehearsal. Use Bluebook for a scaled score.</p>
     ${mockComparisonCard()}
   </details>
+  ${checkingPanel(state.attempts)}
   <details class="card"><summary>Practice recurring mistakes</summary>
     <ul class="line-list">${Object.values(mistakePatterns).map(pattern => {
       const available = labAvailable(diagnosisItems, state, pattern.skill).some(row => row.id === pattern.practice.id);
@@ -2002,6 +2006,9 @@ function learnView() {
     <a class="btn" href="#desmos">Desmos speed course</a></div>
     ${lessonDrafts.size ? `<div class="actions speed-panel">${action('resume-focused', 'Resume lesson', 'primary',
       `data-skill="${[...lessonDrafts.values()].at(-1).skill}"`)}</div>` : ''}
+    <details class="card training-note"><summary>Visual walkthroughs</summary>
+      <p>Reveal one step at a time. Try to predict the next move before you open it.</p>
+      ${visualExamples()}</details>
     <section class="card speed-panel"><h2>Step-by-step lessons</h2><div class="actions">
       ${Object.values(focusedLessons).map(lesson => action('show-lesson', esc(lesson.title), '', `data-skill="${lesson.skill}"`)).join('')}
     </div></section>
@@ -2888,7 +2895,10 @@ function questionNavigator() {
 
 function finishPrompt(name) {
   const blanks = run.items.filter(id => !run.answers[id]?.trim()).length;
-  return 'Finish this ' + name + '?' + (blanks ? ' Unanswered questions · ' + blanks + '.' : '');
+  const cues = name === 'module' ? [] : checkingCues(state.attempts,
+    run.items.map(id => skills[quizById[id].skill].section));
+  return 'Finish this ' + name + '?' + (blanks ? ' Unanswered questions · ' + blanks + '.' : '') +
+    (cues.length ? '\n\n' + cues.join('\n') + '\nChoose Cancel to check your answers.' : '');
 }
 
 function breakView() {
@@ -2917,7 +2927,8 @@ function quizView() {
   const title = run.elite ? esc(run.elite.title) : run.accuracy ? accuracyForms[run.accuracy.form] : run.walkStage === 'retest' ? 'Fresh retest' : mock ? 'Form ' + (mockFormIds.includes(run.mockForm) ? run.mockForm : 'a').toUpperCase() + ' · ' + mockStages[run.stage].title :
     run.readingForm ? spec.title + ' · Form ' + run.readingForm.toUpperCase() : spec.title;
   const scaffold = run.kind === 'clinic' && item.reasoningStage === undefined ? scaffoldFor(run.index, run.items.length, item.skill, run.focusCause) : '';
-  const subtitle = run.elite ? (run.elite.mode === 'pressure' ?
+  const subtitle = run.elite?.endurance ? 'Keep a steady pace. Compare your first and last groups after you finish.' :
+    run.elite ? (run.elite.mode === 'pressure' ?
     'Flag slower questions, move on, then come back with 90 seconds remaining.' :
     'Work independently under time. Training bands do not predict scores.') : run.readingOrder === 'grammar' ? 'Start with grammar, transitions, and notes. Next takes you back to the earlier questions after that pass. You can jump to any question.' :
     run.readingOrder === 'linear' ? 'Start at question 1 and use your usual linear order.' : run.kind === 'clinic' ? 'Write your reasoning, check it against the solution, then try a fresh variant.' : run.walkStage === 'retest' ? 'Try this question on your own. Your first answer counts.' : adaptive ? esc(adaptiveModes[adaptive.mode].detail) : run.kind === 'lesson' ? esc(skills[item.skill].label) :
@@ -3021,7 +3032,7 @@ function currentPaceKey() {
 
 function reviewCue() {
   if (run.passes?.[currentPaceKey()]) return 'Review pass. Start with unanswered questions, then return to your flags.';
-  const budget = run.elite ? (run.elite.mode === 'module' ? 300 : 90) : run.kind === 'recovery-sprint' ? 90 : ['mock', 'module', 'reading-module'].includes(run.kind) ? 300 : 120;
+  const budget = run.elite ? (run.elite.mode === 'module' || (run.elite.endurance && run.items.length >= 18) ? 300 : 90) : run.kind === 'recovery-sprint' ? 90 : ['mock', 'module', 'reading-module'].includes(run.kind) ? 300 : 120;
   if (run.endsAt - Date.now() <= budget * 1000) return 'You’re at your review budget. Visit any unseen questions, then start the review pass.';
   return 'First pass. If you can’t name the next step, flag the question and keep going.';
 }
@@ -3260,6 +3271,8 @@ function resultsView() {
     ${metrics.readingForm || diagnosticReading ? sectionSkillReport('Reading and Writing', result.items, metrics.repeated) : ''}
     ${metrics.kind === 'balanced-diagnostic' ? Object.values(coachSections).map(section =>
       sectionSkillReport(section, result.items.filter(item => skills[item.skill].section === section), metrics.repeated)).join('') : ''}
+    ${metrics.endurance ? enduranceReport(result.items,metrics.endurance) : ''}
+    <div data-habits>${checkingPanel(state.attempts)}</div>
     ${metrics.kind === 'elite' ? eliteDebrief(result.items, metrics) : ''}
     ${metrics.kind === 'hard-math' ? sectionSkillReport('Math', result.items, metrics.repeated) : ''}
     ${adaptiveReport(metrics, result.items)}
@@ -3286,6 +3299,11 @@ function resultsView() {
       ${entry.work ? `<p><strong>Your setup:</strong> ${esc(entry.work)}</p>` : ''}
       <p><strong>Answer:</strong> ${esc(item.choices?.[item.answer] ?? item.answer)}</p>
       <p>${esc(item.explanation)}</p>
+      ${proofView(item)}
+      ${entry.outcome !== 'correct' ? visualExamples(item.skill) : ''}
+      ${!entry.trial && entry.outcome === 'miss' && !metrics.accuracy ? `<label class="field">What could have caught this?
+        <select name="check-issue" data-entry="${esc(entry.id)}"><option value="">Optional · choose a check</option>
+        ${options(checkIssues, entry.checkIssue)}</select></label>` : ''}
       ${entry.outcome === 'miss' ? selectedChoiceFeedback(item, entry.answer) : ''}
       ${['miss', 'guess'].includes(entry.outcome) ? mathTechniqueButton(item.skill) : ''}
       ${item.choiceReasons ? `<details><summary>Why each choice works or fails</summary><ul class="line-list">${item.choices.map((choice, i) =>
@@ -3508,7 +3526,7 @@ function start(kind, skill, walkStage, coach = false, focusCause = '', proof = f
   const orderSequence = readingOrder ? readingSequence(items, readingOrder) : undefined;
   run = {
     id: uid(), kind, items: items.map(item => item.id), index: orderSequence?.[0] ?? 0, date: localDate(),
-    ...(challenge ? { elite: { title: challenge.title, mode: challenge.mode, familiar: challenge.familiar },
+    ...(challenge ? { elite: { title: challenge.title, mode: challenge.mode, familiar: challenge.familiar, endurance: challenge.endurance },
       repeated: challenge.familiar.length === items.length } : {}),
     ...(orderSequence ? { readingOrder, orderSequence } : {}),
     endsAt: seconds ? Date.now() + seconds * 1000 : null, answers: {}, certainty: {},
@@ -3723,6 +3741,7 @@ function finish() {
   const summary = {
     id: completed.id, date: completed.date, title: completed.elite?.title ?? specs[completed.kind].title +
       (completed.readingForm === 'hard' ? ' · Harder Module 2' : completed.readingForm || completed.mockForm ? ' · Form ' + (completed.readingForm ?? completed.mockForm).toUpperCase() : ''), kind: completed.kind, total: scored.length,
+    ...(completed.elite?.endurance ? { endurance: completed.elite.endurance } : {}),
     ...(completed.elite ? { repeated: completed.elite.familiar.length > 0 } : {}),
     ...(completed.readingForm ? { readingForm: completed.readingForm, repeated: completed.repeated } :
       ['hard-math', 'reading-diagnostic'].includes(completed.kind) ? { repeated: completed.repeated } : {}),
@@ -4009,6 +4028,8 @@ root.addEventListener('change', async event => {
     try {
       write({ ...state, attempts: state.attempts.map(row => row.id === entry.id ? { ...row, checkIssue: reason } : row) });
       entry.checkIssue = reason;
+      const panel = root.querySelector('[data-habits]');
+      if (panel) panel.innerHTML = checkingPanel(state.attempts);
       flash('Accuracy note saved.');
     } catch (error) { flash(error.message); }
     return;
@@ -4163,6 +4184,12 @@ root.addEventListener('click', event => {
   if (!button) return;
   const { action: type, id, skill, index } = button.dataset;
   if (draftMoved && run && page() === 'practice') return flash('Reload this tab to use the latest saved timed practice.');
+  if (type === 'visual-next' || type === 'visual-back') return advanceVisual(button);
+  if (type === 'start-endurance') {
+    const plan = endurancePlan(eliteBank, state, id);
+    if (!plan || plan.items.length !== plan.count) return flash('Choose another section for fresh questions.');
+    return start('elite', undefined, undefined, false, '', false, undefined, undefined, null, plan);
+  }
   if (type.startsWith('arc-')) {
     try { return readingCoach.click(button); }
     catch (error) { return flash(error.message); }

@@ -430,3 +430,20 @@ progress { width: 100%; height: .7rem; accent-color: var(--green); }
   #short-set select { font-size: 1rem; }
   .full-mock > .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.training-note { margin-block: .9rem; }
+.training-note[open] > p, .training-note p + p, .training-note .grid, .training-note button { margin-top: .65rem; }
+.training-note progress { width: 100%; height: .75rem; accent-color: #126549; }
+.visual-example { border-block-start: 1px solid #d4e2dd; margin-block: .8rem; padding-top: .7rem; }
+.visual-example summary { color: #125942; min-height: 44px; padding-block: .5rem; }
+.worked-steps { max-width: 40rem; }
+.worked-drawing, .evidence-text { background: #f3f8f5; color: #163f35; margin-block: .8rem; border-radius: 1rem; padding: .85rem; }
+.worked-svg { display: block; width: 100%; max-width: 26rem; margin: auto; font: 15px system-ui, sans-serif; fill: #163f35; }
+.formula-steps { font: 1.25rem/1.6 Georgia, serif; }
+.formula-steps .current { border-inline-start: 4px solid #126549; padding-left: .65rem; font-weight: bold; }
+.visual-example mark { background: #ffeb99; color: #3c3411; }
+.evidence-text { white-space: pre-line; line-height: 1.8; }
+@media (max-width: 600px) {
+  .training-note .grid { grid-template-columns: minmax(0,1fr); }
+  .training-note button { max-width: 100%; white-space: normal; }
+}

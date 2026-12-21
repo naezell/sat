@@ -1,3 +1,7 @@
+import { stretchAlgebra } from './stretch-algebra.mjs';
+import { stretchApplied } from './stretch-applied.mjs';
+import { stretchReading } from './stretch-reading.mjs';
+import { stretchWriting } from './stretch-writing.mjs';
 import { eliteMath } from './elite-math.mjs';
 import { eliteWriting } from './elite-writing.mjs';
 import { eliteReading } from './elite-reading.mjs';
@@ -30,7 +34,8 @@ import { proofGuided, proofRetests } from './reading-proof.mjs';
 import { diagnosisItems, mixedTransferItems } from './skill-lab.mjs';
 import { teachingItems } from './teaching.mjs';
 
-export const eliteBank = [...eliteMath, ...eliteReading, ...eliteWriting];
+export const stretchBank = [...stretchAlgebra, ...stretchApplied, ...stretchReading, ...stretchWriting];
+export const eliteBank = [...eliteMath, ...eliteReading, ...eliteWriting, ...stretchBank];
 export const questionBank = [...new Set([
   ...eliteBank,
   ...hardMathDepth, ...focusedLessonItems, ...playbookMethodItems, ...reasoningItems, ...Object.values(progressForms).flat(), ...dailyPractice, ...questions, ...readingPractice, ...expandedPractice, ...lessonItems, ...pacingItems, ...adaptiveItems,

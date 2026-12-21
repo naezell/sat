@@ -222,6 +222,8 @@ export function validateState(data) {
       ...(inRange(record.studySeconds, 0, 14400) ? { studySeconds: record.studySeconds } : {}),
       ...(dailyStep ? { dailyStep: record.dailyStep } : {}),
       ...(['elite', 'reading-coach', 'diagnostic', 'module', 'hard-math', 'review', 'lesson', 'reading', 'reading-module', 'retest', 'mock', 'pacing', 'adaptive', 'calc-lesson', 'calc-mix', 'calc-compare', 'coach-check', 'hard-skill', 'reading-diagnostic', 'balanced-diagnostic', 'progress-baseline', 'progress-followup', 'recovery-sprint', 'clinic', 'transfer', 'coach-mix', 'daily-mix', 'mastery-mix', 'mastery-sprint', 'mastery-desmos', 'mixed-transfer', 'accuracy-trial', 'warm-up', 'method-lab', 'short-check', 'short-study'].includes(record.kind) ? { kind: record.kind } : {}),
+      ...(record.kind === 'elite' && ['math','reading'].includes(record.endurance) &&
+        [6,12,18,record.endurance === 'math' ? 22 : 27].includes(record.total) ? { endurance: record.endurance } : {}),
       ...(record.kind === 'reading-module' && !record.repeated && ['linear', 'grammar'].includes(record.readingOrder) &&
         inRange(record.orderBlank, 0, record.total) ? { readingOrder: record.readingOrder, orderBlank: record.orderBlank } : {}),
       ...(record.kind === 'reading-module' && ['a', 'b', 'hard'].includes(record.readingForm) ?
