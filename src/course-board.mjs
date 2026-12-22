@@ -1,3 +1,4 @@
+import {roadmapPanel,sketchpad} from './course-map.mjs';
 import {lessons} from './lessons.mjs';
 import {skills,addDays} from './model.mjs';
 import {rankDailySkills} from './daily-session.mjs';
@@ -54,33 +55,48 @@ export function schedule(old,today,clean){
  return {last:today,level,due:addDays(today,[1,2,4,7][level])};
 }
 const h=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export function classroom(key){
+export function classroom(key,ask){
  const read=()=>{try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}};
  let board;
  function paths(state,today){
   const history=read();
-  return '<section class="card speed-panel"><h2>Your next lessons</h2><p>Chosen from independent work over 28 days. Board reminders stay on this device and do not change your score.</p><div class="course-pair">'+['Math','Reading and Writing'].map(section=>{
+  return roadmapPanel(state,today,history)+'<section class="card speed-panel"><h2>Your next lessons</h2><p>Chosen from independent work over 28 days. Board reminders stay on this device and do not change your score.</p><div class="course-pair">'+['Math','Reading and Writing'].map(section=>{
    const list=course(state.attempts,today,history,section);
    const due=Object.keys(history).filter(k=>skills[k]?.section===section&&history[k].due>today).sort((a,b)=>history[a].due.localeCompare(history[b].due))[0];
    return '<div><h3>'+section+'</h3>'+list.map((x,i)=>'<p><button class="btn '+(i?'':'primary')+'" data-action="show-lesson" data-skill="'+x.id+'">'+(i+1)+'. '+h(lessons[x.id].title)+'</button><br><small>'+h(x.why)+'</small></p>').join('')+(due?'<small>Next recall · '+h(skills[due].label)+' · '+h(history[due].due)+'</small>':'')+'</div>'
   }).join('')+'</div></section>'
  }
  function view(id){
-  const l=lessons[id], [ask,right,wrong,why]=prompts[id];
+  const l=lessons[id], [prediction,right,wrong,why]=prompts[id];
   if(board?.id!==id)board={id,n:0,flip:Math.random()<.5};
   const {n,flip,miss,help,done}=board;
   const btn=(act,label)=>'<button class="btn" data-board="'+act+'">'+h(label)+'</button>';
   const choices=[btn('yes',right),btn('no',wrong)];
   return '<section class="card chalk" data-whiteboard><small>WHITEBOARD · '+n+' / '+l.steps.length+'</small><h2>'+h(l.problem)+'</h2>'+
-   '<div aria-live="polite">'+(n?l.steps.slice(0,n).map((step,i)=>'<p class="'+(i===n-1?'ink':'')+'">'+(i+1)+' · '+h(step)+'</p>').join(''):'<p>'+h(ask)+'</p><div class="actions">'+(flip?choices.reverse():choices).join('')+'</div>')+
+   '<div aria-live="polite">'+(n?l.steps.slice(0,n).map((step,i)=>'<p class="'+(i===n-1?'ink':'')+'">'+(i+1)+' · '+h(step)+'</p>').join(''):'<p>'+h(prediction)+'</p><div class="actions">'+(flip?choices.reverse():choices).join('')+'</div>')+
    ((help||miss&&!n)?'<p><mark>'+h(n?l.cue:why)+'</mark></p>':'')+(done?'<p>'+h(done)+'</p>':'')+'</div><div class="actions">'+
    (n?btn('back','Back'):'')+(n&&n<l.steps.length?btn('next','Reveal next step'):'')+btn('hint','Why?')+btn('speak','Read aloud')+btn('stop','Stop audio')+'</div>'+
-   (n===l.steps.length?'<label class="field">Explain the key step in your own words<textarea maxlength="500"></textarea></label>'+btn('finish','Compare with the method')+' <button class="btn primary" data-action="lesson" data-skill="'+id+'">Start guided practice</button>':'')+'</section>';
+   btn('draw','Sketch')+'<div data-pad></div>'+
+   (n===l.steps.length?'<label class="field">Explain the key step in your own words<textarea maxlength="500"></textarea></label>'+btn('finish','Compare with the method')+(ask?'<p>Optional · Send only your typed explanation or question to the AI tutor. Keep personal information out.</p>'+btn('coach','Ask the coach')+'<p data-reply role="status"></p>':'')+' <button class="btn primary" data-action="lesson" data-skill="'+id+'">Start guided practice</button>':'')+'</section>';
  }
  function click(e,today){
   const button=e.target.closest('[data-board]');if(!button)return;
   const act=button.dataset.board, box=button.closest('[data-whiteboard]'),l=lessons[board.id],field=box.querySelector('textarea');
-  const draft=field?.value??'';
+  const draft=field?.value??board.draft??'';
+  board.draft=draft;
+  if(act==='draw'){
+   const pad=box.querySelector('[data-pad]');
+   if(!board.pad){board.pad=sketchpad();pad.append(board.pad)}
+   board.visible=!board.visible;pad.hidden=!board.visible;return
+  }
+  if(act==='coach'&&ask){
+   if(!draft.trim()){field.focus();return}
+   const response=box.querySelector('[data-reply]');
+   response.className='coach-answer';response.textContent='Checking your reasoning…';button.disabled=true;
+   ask(board.id,draft).then(r=>{response.textContent=(r.ai?'AI coach · ':'Practice prompt · ')+r.reply})
+    .catch(e=>{response.textContent=e.message||'Try the method comparison instead.'}).finally(()=>{button.disabled=false});
+   return
+  }
   window.speechSynthesis?.cancel();
   if(act==='stop')return;
   if(act==='speak'){
@@ -100,6 +116,7 @@ export function classroom(key){
   }
   const temp=document.createElement('template');temp.innerHTML=view(board.id);
   const next=temp.content.firstElementChild;box.replaceWith(next);
+  if(board.pad){const pad=next.querySelector('[data-pad]');pad.append(board.pad);pad.hidden=!board.visible}
   if(next.querySelector('textarea'))next.querySelector('textarea').value=draft;
   next.tabIndex=-1;next.focus({preventScroll:true});
  }

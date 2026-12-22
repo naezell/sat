@@ -1,3 +1,4 @@
+import { lessons } from '../src/lessons.mjs';
 import { teachBack } from './teach-back.mjs';
 import { masteryProjection } from './mastery.mjs';
 import { questionById, wrongChoiceReason } from '../src/question-bank.mjs';
@@ -80,6 +81,17 @@ export async function tutorResponse(request, env, account) {
   } catch { return privateJson({ error: 'Choose a saved answer.' }, 400); }
   let input;
   try { input = JSON.parse(body); } catch { return privateJson({ error: 'Choose a saved answer.' }, 400); }
+  if(input?.step==='board'){
+    if(typeof input.id!=='string'||!Object.hasOwn(lessons,input.id)||typeof input.text!=='string'||!input.text.trim()||input.text.length>500)
+      return privateJson({error:'Choose a lesson and enter up to 500 characters.'},400);
+    const lesson=lessons[input.id],owner=progressOwner(env,account.uid),day=tutorLocalDay(Date.now(),request.cf?.timezone,'America/Chicago');
+    const key=[owner,day,'board:'+input.id];
+    if(env.AI){
+      await env.DB.prepare(`INSERT OR IGNORE INTO sat_tutor_hints (owner_id, day, attempt_id, move, ai)
+        SELECT ?, ?, ?, 'check', 0 WHERE (SELECT COUNT(*) FROM sat_tutor_hints WHERE owner_id=? AND day=?) < ?`).bind(...key,owner,day,tutorDailyLimit).run();
+    }
+    return teachBack(env,key,{text:input.text},{section:skills[input.id].section,question:lesson.problem,solution:lesson.steps.join(' '),skill:skills[input.id].label,board:true});
+  }
   if (typeof input?.id !== 'string' || input.id.length > 80 || !['hint', 'solution', 'explain'].includes(input.step)) {
     return privateJson({ error: 'Choose a saved answer.' }, 400);
   }

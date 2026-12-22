@@ -1990,7 +1990,7 @@ function focusedLessonView() {
   </section>`;
 }
 
-const classroomUI = classroom(accountKey('sat-classroom-v1'));
+const classroomUI = classroom(accountKey('sat-classroom-v1'),familyAccount?(id,text)=>familyRequest('tutor',familyAccount.uid,{id,step:'board',text}):null);
 root.addEventListener('click', e=>classroomUI.click(e,localDate()));
 window.addEventListener('hashchange',classroomUI.reset);
 function learnView() {
