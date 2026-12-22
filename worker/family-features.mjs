@@ -1,3 +1,5 @@
+import { lessons } from '../src/lessons.mjs';
+import { teachBack } from './teach-back.mjs';
 import { masteryProjection } from './mastery.mjs';
 import { questionById, wrongChoiceReason } from '../src/question-bank.mjs';
 import { unpackProgress } from '../src/sync-storage.mjs';
@@ -73,13 +75,24 @@ export async function tutorResponse(request, env, account) {
   try {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       body += decoder.decode(chunk.value, { stream: true });
-      if (body.length > 512) { await reader.cancel(); return privateJson({ error: 'Request is too large.' }, 413); }
+      if (body.length > 4096) { await reader.cancel(); return privateJson({ error: 'Request is too large.' }, 413); }
     }
     body += decoder.decode();
   } catch { return privateJson({ error: 'Choose a saved answer.' }, 400); }
   let input;
   try { input = JSON.parse(body); } catch { return privateJson({ error: 'Choose a saved answer.' }, 400); }
-  if (typeof input?.id !== 'string' || input.id.length > 80 || !['hint', 'solution'].includes(input.step)) {
+  if(input?.step==='board'){
+    if(typeof input.id!=='string'||!Object.hasOwn(lessons,input.id)||typeof input.text!=='string'||!input.text.trim()||input.text.length>500)
+      return privateJson({error:'Choose a lesson and enter up to 500 characters.'},400);
+    const lesson=lessons[input.id],owner=progressOwner(env,account.uid),day=tutorLocalDay(Date.now(),request.cf?.timezone,'America/Chicago');
+    const key=[owner,day,'board:'+input.id];
+    if(env.AI){
+      await env.DB.prepare(`INSERT OR IGNORE INTO sat_tutor_hints (owner_id, day, attempt_id, move, ai)
+        SELECT ?, ?, ?, 'check', 0 WHERE (SELECT COUNT(*) FROM sat_tutor_hints WHERE owner_id=? AND day=?) < ?`).bind(...key,owner,day,tutorDailyLimit).run();
+    }
+    return teachBack(env,key,{text:input.text},{section:skills[input.id].section,question:lesson.problem,solution:lesson.steps.join(' '),skill:skills[input.id].label,board:true});
+  }
+  if (typeof input?.id !== 'string' || input.id.length > 80 || !['hint', 'solution', 'explain'].includes(input.step)) {
     return privateJson({ error: 'Choose a saved answer.' }, 400);
   }
   const attempt = tutorAttempt((await savedProgress(env, account.uid)).state, input.id);
@@ -87,6 +100,14 @@ export async function tutorResponse(request, env, account) {
   const { item, choice, row } = attempt;
   const owner = progressOwner(env, account.uid);
   const day = tutorLocalDay(Date.now(), input.zone, request.cf?.timezone);
+  if (input.step === 'explain') {
+    return teachBack(env, [owner, day, row.id], input, {
+      section: skills[item.skill].section, skill: skills[item.skill].label, confidence: row.confidence,
+      passage: item.passage, figure: item.figure?.description, question: item.prompt, choices: item.choices,
+      chosen: choice, misconception: wrongChoiceReason(item, attempt.response),
+      correct: item.choices?.[item.answer] ?? item.answer, solution: item.explanation,
+    });
+  }
   if (input.step === 'solution') {
     const opened = await env.DB.prepare('SELECT 1 AS opened FROM sat_tutor_hints WHERE owner_id = ? AND day = ? AND attempt_id = ?')
       .bind(owner, day, row.id).first();
