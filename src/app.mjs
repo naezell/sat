@@ -1,3 +1,4 @@
+import {classroom} from './course-board.mjs';
 import { advanceVisual, visualExamples, proofView } from './visual-lessons.mjs';
 import { checkingPanel, checkingCues, endurancePicker, endurancePlan, enduranceReport } from './training.mjs';
 import { createReadingCoach } from './advanced-reading-coach.mjs';
@@ -1989,6 +1990,9 @@ function focusedLessonView() {
   </section>`;
 }
 
+const classroomUI = classroom(accountKey('sat-classroom-v1'));
+root.addEventListener('click', e=>classroomUI.click(e,localDate()));
+window.addEventListener('hashchange',classroomUI.reset);
 function learnView() {
   if (focusedSession) return focusedLessonView();
   const lesson = activeLesson && lessons[activeLesson];
@@ -2014,6 +2018,7 @@ function learnView() {
     const focused = focusedLessons[activeLesson];
     return `${heading(lesson.title, lesson.intro)}
       <button class="btn quiet" data-action="learn-home">Back to Learn</button>
+      ${classroomUI.view(activeLesson)}
       ${focused ? `<section class="card speed-panel"><h2>${esc(focused.title)}</h2>
         <div class="actions">${lessonDrafts.has(focused.skill) ?
           action('resume-focused', 'Resume lesson', 'primary', `data-skill="${focused.skill}"`) :
@@ -2040,6 +2045,7 @@ function learnView() {
     <a class="btn" href="#desmos">Desmos speed course</a></div>
     ${lessonDrafts.size ? `<div class="actions speed-panel">${action('resume-focused', 'Resume lesson', 'primary',
       `data-skill="${[...lessonDrafts.values()].at(-1).skill}"`)}</div>` : ''}
+    ${classroomUI.paths(state,localDate())}
     <details class="card training-note"><summary>Visual walkthroughs</summary>
       <p>Reveal one step at a time. Try to predict the next move before you open it.</p>
       ${visualExamples()}</details>
@@ -4621,6 +4627,7 @@ root.addEventListener('click', event => {
     navigate('learn');
     window.scrollTo(0, 0);
   } else if (type === 'learn-home') {
+    classroomUI.reset();
     if (activeGraph) activeGraph = undefined;
     else activeLesson = undefined;
     render();
