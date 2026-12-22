@@ -726,44 +726,78 @@ function parentView() {
     </section>`).join('')}</div>`;
 }
 
+function tutorConversation(report, id, item) {
+  const math = skills[item.skill].section === 'Math';
+  const turns = report.turns ?? [];
+  const left = report.left ?? 3;
+  return `<section class="teach-back">
+    <h3>Explain it back</h3>
+    <p>${math ? 'Which step did you try first, and why?' : 'Which words or rule made your choice seem right?'}</p>
+    <div aria-live="polite">${turns.map(turn => `<p><strong>You</strong> · ${esc(turn.text)}</p>
+      <p class="coach-reply" tabindex="-1"><strong>${turn.ai ? 'AI coach' : 'Self-check · AI unavailable'}</strong> · ${esc(turn.reply)}</p>`).join('')}</div>
+    ${left ? `<form class="explain-answer" data-id="${id}">
+      <label class="field">${turns.length ? 'Try again or ask a follow-up' : 'Your reasoning or question'}
+      <textarea name="reasoning" rows="3" maxlength="500" required ${report.busy ? 'disabled' : ''}>${esc(report.draft ?? '')}</textarea></label>
+      <p class="small muted">Your message and the previous exchange go to Cloudflare AI. Leave out personal details. Check AI feedback against the worked answer.</p>
+      <button class="btn" ${report.busy ? 'disabled' : ''}>${report.busy ? 'Checking…' : 'Check my reasoning'}</button>
+      <span class="small muted">${left} of 3 replies left today for this answer</span>
+    </form>` : '<p>Review the worked answer, then try the same check on your next question.</p>'}
+  </section>`;
+}
+
 function tutorPanel(entry) {
+  const item = quizById[entry.question];
   if (!familyAccount || entry.outcome !== 'miss' || entry.trial || !entry.answer) return '';
   const saved = state.attempts.find(row => row.id === entry.id);
   const firstResponse = saved?.initialResponse ?? (saved?.guided && !saved?.timed ? saved.response : '');
   if (!firstResponse || grade(quizById[entry.question], firstResponse)) return '';
   const id = esc(entry.id);
   const report = tutorState.get(entry.id);
-  return `<details class="tutor-panel"><summary>Why was my answer wrong?</summary>
+  return `<details class="tutor-panel" data-id="${id}"><summary>Why was my answer wrong?</summary>
+    ${passageView(item)}<p class="prompt">${esc(item.prompt)}</p>
     ${saved.confidence === 'unknown' ? `<form class="tutor-confidence" data-id="${id}">
       <label class="field">How confident were you?<select name="confidence" required>
         <option value="">Choose confidence</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
       </select></label><button class="btn">Save confidence</button></form>` :
-      action('ask-tutor-hint', report?.busy ? 'Loading hint…' : 'Get a hint', '', `data-id="${id}" ${report?.busy ? 'disabled' : ''}`)}
-    ${report?.error ? `<p role="alert">${esc(report.error)}</p>` : ''}
+      report?.hint ? '' : action('ask-tutor-hint', report?.busy ? 'Loading hint…' : 'Get a hint', '', `data-id="${id}" ${report?.busy ? 'disabled' : ''}`)}
+    ${report?.error ? `<p tabindex="-1" role="alert">${esc(report.error)}</p>` : ''}
     ${report?.hint ? `<p><strong>Your answer</strong> · ${esc(report.choice)}</p>
       <p><strong>${report.ai ? 'AI-selected hint' : 'Reviewed hint'}</strong> · ${esc(report.hint)}</p>
-      ${action('ask-tutor-solution', 'Reveal worked answer', '', `data-id="${id}" ${report.busy ? 'disabled' : ''}`)}` : ''}
+      ${report.explanation ? '' : action('ask-tutor-solution', 'Reveal worked answer', '', `data-id="${id}" ${report.busy ? 'disabled' : ''}`)}` : ''}
     ${report?.explanation ? `<p><strong>Answer</strong> · ${esc(report.answer)}</p><p>${esc(report.explanation)}</p>
-      ${report.reason ? `<p>${esc(report.reason)}</p>` : ''}` : ''}
+      ${report.reason ? `<p>${esc(report.reason)}</p>` : ''}
+      ${tutorConversation(report, id, item)}` : ''}
   </details>`;
 }
 
 function refreshTutor(id) {
-  render();
-  const button = [...root.querySelectorAll('.tutor-panel [data-id]')].find(node => node.dataset.id === id);
-  const panel = button?.closest('.tutor-panel');
-  if (panel) { panel.open = true; panel.querySelector('summary').focus(); }
+  const entry = result?.items.find(row => row.id === id);
+  const panel = [...root.querySelectorAll('.tutor-panel')].find(node => node.dataset.id === id);
+  if (!entry || !panel) return;
+  const template = document.createElement('template');
+  template.innerHTML = tutorPanel(entry);
+  const next = template.content.firstElementChild;
+  if (!next) return;
+  next.open = true;
+  panel.replaceWith(next);
+  const target = next.querySelector('[role=alert]') ?? [...next.querySelectorAll('.coach-reply')].at(-1)
+    ?? next.querySelector('textarea, button:not(:disabled)') ?? next.querySelector('summary');
+  if (!tutorState.get(id)?.busy) target?.focus();
 }
 
-async function askTutor(id, step) {
+async function askTutor(id, step, text) {
   const prior = tutorState.get(id) ?? {};
   if (prior.busy || !familyAccount) return;
-  tutorState.set(id, { ...prior, error: undefined, busy: true });
+  const previous = prior.turns?.at(-1);
+  const extra = text ? { text, previous: previous && { text: previous.text, reply: previous.reply } } : {};
+  tutorState.set(id, { ...prior, draft: text, error: undefined, busy: true });
   refreshTutor(id);
   try {
-    const next = await familyRequest('tutor', familyAccount.uid, { id, step, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-    tutorState.set(id, { ...prior, ...next, error: undefined, busy: false });
-  } catch (error) { tutorState.set(id, { ...prior, error: error.message, busy: false }); }
+    const next = await familyRequest('tutor', familyAccount.uid, { id, step, ...extra, zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    const update = text ? { turns: [...(prior.turns ?? []), { text, reply: next.reply, ai: next.ai }],
+      left: next.left ?? 0, draft: undefined } : next;
+    tutorState.set(id, { ...prior, ...update, error: undefined, busy: false });
+  } catch (error) { tutorState.set(id, { ...prior, draft: text, error: error.message, busy: false, left: text && error.status === 409 ? 0 : prior.left }); }
   if (page() === 'practice' && result) refreshTutor(id);
 }
 
@@ -4808,6 +4842,13 @@ root.addEventListener('submit', event => {
       render();
     } catch (error) { flash(error.message); }
     return;
+  }
+  if (form.matches('.explain-answer')) {
+    event.preventDefault();
+    const text = form.elements.reasoning.value.trim();
+    if (text) return askTutor(form.dataset.id, 'explain', text);
+    form.elements.reasoning.value = '';
+    return form.elements.reasoning.reportValidity();
   }
   if (form.matches('.tutor-confidence')) {
     event.preventDefault();

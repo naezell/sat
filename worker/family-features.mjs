@@ -1,3 +1,4 @@
+import { teachBack } from './teach-back.mjs';
 import { masteryProjection } from './mastery.mjs';
 import { questionById, wrongChoiceReason } from '../src/question-bank.mjs';
 import { unpackProgress } from '../src/sync-storage.mjs';
@@ -73,13 +74,13 @@ export async function tutorResponse(request, env, account) {
   try {
     for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
       body += decoder.decode(chunk.value, { stream: true });
-      if (body.length > 512) { await reader.cancel(); return privateJson({ error: 'Request is too large.' }, 413); }
+      if (body.length > 4096) { await reader.cancel(); return privateJson({ error: 'Request is too large.' }, 413); }
     }
     body += decoder.decode();
   } catch { return privateJson({ error: 'Choose a saved answer.' }, 400); }
   let input;
   try { input = JSON.parse(body); } catch { return privateJson({ error: 'Choose a saved answer.' }, 400); }
-  if (typeof input?.id !== 'string' || input.id.length > 80 || !['hint', 'solution'].includes(input.step)) {
+  if (typeof input?.id !== 'string' || input.id.length > 80 || !['hint', 'solution', 'explain'].includes(input.step)) {
     return privateJson({ error: 'Choose a saved answer.' }, 400);
   }
   const attempt = tutorAttempt((await savedProgress(env, account.uid)).state, input.id);
@@ -87,6 +88,14 @@ export async function tutorResponse(request, env, account) {
   const { item, choice, row } = attempt;
   const owner = progressOwner(env, account.uid);
   const day = tutorLocalDay(Date.now(), input.zone, request.cf?.timezone);
+  if (input.step === 'explain') {
+    return teachBack(env, [owner, day, row.id], input, {
+      section: skills[item.skill].section, skill: skills[item.skill].label, confidence: row.confidence,
+      passage: item.passage, figure: item.figure?.description, question: item.prompt, choices: item.choices,
+      chosen: choice, misconception: wrongChoiceReason(item, attempt.response),
+      correct: item.choices?.[item.answer] ?? item.answer, solution: item.explanation,
+    });
+  }
   if (input.step === 'solution') {
     const opened = await env.DB.prepare('SELECT 1 AS opened FROM sat_tutor_hints WHERE owner_id = ? AND day = ? AND attempt_id = ?')
       .bind(owner, day, row.id).first();
