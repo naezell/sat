@@ -25,7 +25,7 @@ export async function teachBack(env, key, input, problem) {
   try {
     const row = await env.DB.prepare(`UPDATE sat_tutor_hints SET turns = turns + 1
       WHERE owner_id = ? AND day = ? AND attempt_id = ? AND turns < 3 RETURNING turns`).bind(...key).first();
-    if (!row) return privateJson({ error: 'Open today’s hint first. Each missed question allows three replies per day.' }, 409);
+    if (!row) return privateJson({ error: problem.board ? 'Daily coaching limit reached. Compare with the method or try again tomorrow.' : 'Open today’s hint first. Each missed question allows three replies per day.' }, 409);
     const context = { ...problem, finalTurn: row.turns === 3,
       previous: previous && { text: previous.text, reply: previous.reply }, student: text.trim() };
     let timer;
